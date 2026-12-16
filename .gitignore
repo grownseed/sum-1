@@ -1,4 +1,5 @@
 build/
+backups/
 *.o
 *.elf
 __pycache__/
