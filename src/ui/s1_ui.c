@@ -1939,29 +1939,46 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
             }
         }
 
-        /* Top pad row (0..7): Green FX 1..8 or 9..16 (via </> page) */
-        uint8_t fx_base = (ui->pad_fx_page != 0u) ? 8u : 0u;
+        /* Top pad row (0..7): Green for FX 1..8 (page 0), Teal for FX 9..16 (page 1) */
+        static const uint8_t k_fx_pad_pal[2][5][3] = {
+            /* Page 0 (FX 1..8): Green */
+            {
+                { 16u, 112u, 28u }, /* [0] active / focused-bright */
+                { 44u,  80u, 48u }, /* [1] focused-active-dim */
+                {  8u,  44u, 14u }, /* [2] focused-inactive-bright */
+                {  2u,  10u,  4u }, /* [3] focused-inactive-dim */
+                {  2u,  12u,  4u }, /* [4] inactive-idle */
+            },
+            /* Page 1 (FX 9..16): Teal */
+            {
+                {  8u, 100u, 104u }, /* [0] active / focused-bright */
+                { 36u,  76u,  84u }, /* [1] focused-active-dim */
+                {  4u,  40u,  44u }, /* [2] focused-inactive-bright */
+                {  1u,  10u,  11u }, /* [3] focused-inactive-dim */
+                {  1u,  12u,  14u }, /* [4] inactive-idle */
+            },
+        };
+        uint8_t page_idx = (ui->pad_fx_page != 0u) ? 1u : 0u;
+        uint8_t fx_base  = (page_idx != 0u) ? 8u : 0u;
         for (uint8_t p = 0u; p < 8u; p++) {
             uint8_t fx = (uint8_t)(fx_base + p);
             if (scope < 0 && fx_is_ch_only(fx)) {
                 /* Channel-only FX are inactive on Master scope -> dark */
-            } else if (km == S1_KMODE_FX && fx == eff_focus) {
+                continue;
+            }
+            uint8_t st = 4u;
+            if (km == S1_KMODE_FX && fx == eff_focus) {
                 if (active_fx & S1_FX_BIT(fx)) {
-                    if (phase < 400u) {
-                        leds->pad_rgb[p][0] = 16u; leds->pad_rgb[p][1] = 112u; leds->pad_rgb[p][2] = 28u;
-                    } else {
-                        leds->pad_rgb[p][0] = 44u; leds->pad_rgb[p][1] = 80u; leds->pad_rgb[p][2] = 48u;
-                    }
-                } else if (phase < 300u) {
-                    leds->pad_rgb[p][0] = 8u; leds->pad_rgb[p][1] = 44u; leds->pad_rgb[p][2] = 14u;
+                    st = (phase < 400u) ? 0u : 1u;
                 } else {
-                    leds->pad_rgb[p][0] = 2u; leds->pad_rgb[p][1] = 10u; leds->pad_rgb[p][2] = 4u;
+                    st = (phase < 300u) ? 2u : 3u;
                 }
             } else if (active_fx & S1_FX_BIT(fx)) {
-                leds->pad_rgb[p][0] = 16u; leds->pad_rgb[p][1] = 112u; leds->pad_rgb[p][2] = 28u;
-            } else {
-                leds->pad_rgb[p][0] = 2u; leds->pad_rgb[p][1] = 12u; leds->pad_rgb[p][2] = 4u;
+                st = 0u;
             }
+            leds->pad_rgb[p][0] = k_fx_pad_pal[page_idx][st][0];
+            leds->pad_rgb[p][1] = k_fx_pad_pal[page_idx][st][1];
+            leds->pad_rgb[p][2] = k_fx_pad_pal[page_idx][st][2];
         }
 
         /* Bottom row left (8..11): Blue Channel 1..4 Select; right (12..15): Orange Channel 1..4 Mute */

@@ -4708,6 +4708,7 @@ static void test_smk37_flash_ota_and_tier2(void) {
         if (leds.pad_rgb[p][0] || leds.pad_rgb[p][1] || leds.pad_rgb[p][2]) nonzero_pads++;
     }
     assert(nonzero_pads == 16u);
+    assert(leds.pad_rgb[0][1] > leds.pad_rgb[0][0] && leds.pad_rgb[0][1] > 2u * leds.pad_rgb[0][2]); /* Page 0 top row = green */
     assert(leds.pad_rgb[8][2] > leds.pad_rgb[8][0]);   /* CH1 select pad = blue */
     assert(leds.pad_rgb[12][0] > leds.pad_rgb[12][2]); /* CH1 mute pad = orange */
 
@@ -4764,7 +4765,7 @@ static void test_smk37_flash_ota_and_tier2(void) {
 
     s1_ui_compute_leds(&ui, &mix, 555u, &leds);
     assert(leds.ext_btn[S1_EXT_BTN_NEXT] == 2u); /* > lit on page 1 (FX 9..16) */
-    assert(leds.pad_rgb[0][1] > leds.pad_rgb[0][0]); /* Top row FX pad = green */
+    assert(leds.pad_rgb[0][1] > leds.pad_rgb[0][0] && leds.pad_rgb[0][2] >= leds.pad_rgb[0][1]); /* Page 1 top row FX pad = teal */
     assert(leds.pad_rgb[9][0] == 16u && leds.pad_rgb[9][1] == 56u && leds.pad_rgb[9][2] == 112u); /* CH2 select = bright blue */
     assert(leds.pad_rgb[12][0] == 112u && leds.pad_rgb[12][1] == 48u && leds.pad_rgb[12][2] == 4u); /* CH1 mute = bright orange */
 
