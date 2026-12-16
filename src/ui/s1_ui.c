@@ -189,23 +189,33 @@ static uint16_t extract_wkey_mask(uint32_t keys) {
     return m;
 }
 
-static void voc_sync_notes(const s1_ui_t *ui, s1_mixer_t *mix, uint32_t keys_down) {
-    if (!ui || !mix || mix->voc_ch < 0 || mix->voc_ch >= (int8_t)S1_MAX_CH) return;
-    uint16_t held_w = extract_wkey_mask(keys_down);
-    if (ui->ext_prev_keys != 0ULL) {
-        /* Map outer white keys (C3 D3 E3 -> w0..w2, A5 B5 C6 -> w13..w15) so all 37 keys play vocoder */
-        static const uint8_t k_outer_k[6] = { 0u, 2u, 4u, 33u, 35u, 36u };
-        static const uint8_t k_outer_w[6] = { 4u, 5u, 6u,  9u, 10u, 11u };
-        for (uint8_t i = 0u; i < 6u; i++) {
-            if (ui->ext_prev_keys & (1ULL << k_outer_k[i])) {
-                held_w |= (uint16_t)(1u << k_outer_w[i]);
-            }
-        }
+static const uint8_t k_smk_voc_wkeys[22] = {
+    0u, 2u, 4u, 5u, 7u, 9u, 11u, 12u, 14u, 16u, 17u,
+    19u, 21u, 23u, 24u, 26u, 28u, 29u, 31u, 33u, 35u, 36u
+};
+
+static uint32_t extract_ext_wkey_mask(uint64_t ext_keys) {
+    uint32_t m = 0u;
+    for (uint8_t w = 0u; w < 22u; w++) {
+        if (ext_keys & (1ULL << k_smk_voc_wkeys[w])) m |= (1u << w);
     }
-    uint16_t act_w  = ui->voc_hold ? (ui->voc_latch_wmask | held_w) : held_w;
+    return m;
+}
+
+static void voc_sync_notes(const s1_ui_t *ui, s1_mixer_t *mix, uint32_t keys_down,
+                           bool ext_valid, uint64_t ext_down) {
+    if (!ui || !mix || mix->voc_ch < 0 || mix->voc_ch >= (int8_t)S1_MAX_CH) return;
     uint8_t notes[S1_VOC_VOICES];
     s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)mix->voc_ch);
-    s1_voc_build_notes(&eff, act_w, ui->voc_last_wkey, notes);
+    if (ext_valid) {
+        uint32_t held_w = extract_ext_wkey_mask(ext_down);
+        uint32_t act_w  = ui->voc_hold ? (ui->voc_latch_ext_wmask | held_w) : held_w;
+        s1_voc_build_notes32(&eff, act_w, 22u, ui->voc_last_wkey, notes);
+    } else {
+        uint16_t held_w = extract_wkey_mask(keys_down);
+        uint16_t act_w  = ui->voc_hold ? (ui->voc_latch_wmask | held_w) : held_w;
+        s1_voc_build_notes(&eff, act_w, ui->voc_last_wkey, notes);
+    }
     for (uint8_t v = 0u; v < S1_VOC_VOICES; v++) mix->voc_notes[v] = notes[v];
 }
 
@@ -337,10 +347,11 @@ static void ui_process_faders(s1_ui_t *ui, const s1_input_t *in, s1_mixer_t *mix
 }
 
 static void voc_exit(s1_ui_t *ui, s1_mixer_t *mix, s1_kmode_t next_mode) {
-    ui->k_mode          = next_mode;
-    ui->voc_hold        = 0u;
-    ui->voc_latch_wmask = 0u;
-    mix->voc_ch         = -1;
+    ui->k_mode              = next_mode;
+    ui->voc_hold            = 0u;
+    ui->voc_latch_wmask     = 0u;
+    ui->voc_latch_ext_wmask = 0u;
+    mix->voc_ch             = -1;
     for (uint8_t v = 0u; v < S1_VOC_VOICES; v++) mix->voc_notes[v] = 0u;
 }
 
@@ -577,6 +588,8 @@ void s1_ui_process_input(s1_ui_t *ui,
             s1_midi_ctrl_release_live(&ui->midi, &act->midi_out);
             ui->midi.edit_open = 0u;
             ui->midi_sel_held  = 0u;
+        } else if (ui->screen == S1_SCR_MIXER && in->ext_keys_valid) {
+            s1_midi_ctrl_release_live(&ui->midi, &act->midi_out);
         }
         if (ui->screen == S1_SCR_MIXER || ui->screen == S1_SCR_MIDI) {
             ui->screen = S1_SCR_GLO;
@@ -956,16 +969,18 @@ void s1_ui_process_input(s1_ui_t *ui,
 
     /* ---- Keyboard Input: Vocoder Mode (LFO) vs Normal Mixer/FX Mode ---- */
     if (ui->k_mode == S1_KMODE_VOC) {
-        /* Black keys 1..4 select target input channel directly (never Master) */
+        /* Black keys 1..4 (and bottom-left pads 8..11 on SMK-37) select target input channel directly */
         for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
-            if (k_press & (1u << s1_ch_black_keys[ch])) {
+            bool sel_ch = (k_press & (1u << s1_ch_black_keys[ch])) != 0u ||
+                          (in->ext_keys_valid && (pad_press & (1u << (8u + ch))) != 0u);
+            if (sel_ch) {
                 ui->selected_ch = (int8_t)ch;
                 ui->held_ch     = -1;
                 if (mix->voc_ch != (int8_t)ch) {
                     mix->voc_ch = (int8_t)ch;
                     s1_voc_reset_state(&mix->voc_st);
                 }
-                voc_sync_notes(ui, mix, k_down);
+                voc_sync_notes(ui, mix, k_down, in->ext_keys_valid != 0u, ext_k_down);
                 char msg[40];
                 snprintf(msg, sizeof(msg), "VOC -> CH%u", (unsigned)(ch + 1u));
                 s1_ui_hud(ui, msg, now_ms);
@@ -975,19 +990,35 @@ void s1_ui_process_input(s1_ui_t *ui,
         /* Rightmost black key toggles HOLD latch */
         if (k_press & (1u << S1_VOC_HOLD_KEY)) {
             ui->voc_hold = ui->voc_hold ? 0u : 1u;
-            ui->voc_latch_wmask = ui->voc_hold ? extract_wkey_mask(k_down) : 0u;
+            ui->voc_latch_wmask     = ui->voc_hold ? extract_wkey_mask(k_down) : 0u;
+            ui->voc_latch_ext_wmask = (ui->voc_hold && in->ext_keys_valid)
+                                          ? extract_ext_wkey_mask(ext_k_down) : 0u;
             s1_ui_hud(ui, ui->voc_hold ? "VOC HOLD ON" : "VOC HOLD OFF", now_ms);
         }
-        /* All 16 white keys play melody / chords */
-        uint16_t press_w = extract_wkey_mask(k_press);
-        uint16_t held_w  = extract_wkey_mask(k_down);
-        if (press_w != 0u) {
-            for (uint8_t w = 0u; w < S1_VOC_WHITE_KEYS; w++) {
-                if (press_w & (uint16_t)(1u << w)) ui->voc_last_wkey = w;
+        /* White keys play melody / chords (16 on FM-1, all 22 white keys across C3..C6 on SMK-37) */
+        if (in->ext_keys_valid) {
+            uint32_t press_w32 = extract_ext_wkey_mask(ext_k_down & ~ext_prev_k);
+            uint32_t held_w32  = extract_ext_wkey_mask(ext_k_down);
+            if (press_w32 != 0u) {
+                for (uint8_t w = 0u; w < 22u; w++) {
+                    if (press_w32 & (1u << w)) ui->voc_last_wkey = w;
+                }
+                if (ui->voc_hold) {
+                    ui->voc_latch_ext_wmask = held_w32;
+                    ui->voc_latch_wmask     = extract_wkey_mask(k_down);
+                }
             }
-            if (ui->voc_hold) ui->voc_latch_wmask = held_w;
+        } else {
+            uint16_t press_w = extract_wkey_mask(k_press);
+            uint16_t held_w  = extract_wkey_mask(k_down);
+            if (press_w != 0u) {
+                for (uint8_t w = 0u; w < S1_VOC_WHITE_KEYS; w++) {
+                    if (press_w & (uint16_t)(1u << w)) ui->voc_last_wkey = w;
+                }
+                if (ui->voc_hold) ui->voc_latch_wmask = held_w;
+            }
         }
-        voc_sync_notes(ui, mix, k_down);
+        voc_sync_notes(ui, mix, k_down, in->ext_keys_valid != 0u, ext_k_down);
         ui->wk_held        = -1;
         ui->wk_reset_fired = 0u;
         ui->wk_was_focused = 0u;
@@ -995,7 +1026,9 @@ void s1_ui_process_input(s1_ui_t *ui,
         ui->sc_store_fired = 0u;
     } else {
         if (in->ext_keys_valid) {
-            /* On SMK-37, keep piano keys strictly musical; feed Mixer FX/CH/Mute from split RGB pads */
+            /* On SMK-37 MIXER: 37 velocity keys play active MIDI synth(s) while pads drive Mixer FX/CH/Mute */
+            s1_midi_ctrl_handle_ext_keys(&ui->midi, ext_k_down, ext_prev_k, in->key_vel,
+                                         mix->song_root, mix->song_scale, &act->midi_out);
             k_down  = smk_pads_to_mix_keys(in->pads, ui->pad_fx_page);
             k_press = k_down & ~ui->pad_prev_mix_keys;
             ui->pad_prev_mix_keys = k_down;
@@ -1271,18 +1304,22 @@ void s1_ui_process_input(s1_ui_t *ui,
             voc_exit(ui, mix, ui->voc_prev_mode);
             s1_ui_hud(ui, "VOCODER OFF", now_ms);
         } else {
+            if (in->ext_keys_valid) {
+                s1_midi_ctrl_release_live(&ui->midi, &act->midi_out);
+            }
             int8_t vch = (scope >= 0) ? scope : pick_first_active_ch(mix);
-            ui->selected_ch     = vch;
-            ui->held_ch         = -1;
-            ui->wk_held         = -1;
-            ui->voc_prev_mode   = ui->k_mode;
-            ui->k_mode          = S1_KMODE_VOC;
-            ui->voc_hold        = 0u;
-            ui->voc_latch_wmask = 0u;
-            ui->voc_last_wkey   = 0u;
-            mix->voc_ch         = vch;
+            ui->selected_ch         = vch;
+            ui->held_ch             = -1;
+            ui->wk_held             = -1;
+            ui->voc_prev_mode       = ui->k_mode;
+            ui->k_mode              = S1_KMODE_VOC;
+            ui->voc_hold            = 0u;
+            ui->voc_latch_wmask     = 0u;
+            ui->voc_latch_ext_wmask = 0u;
+            ui->voc_last_wkey       = 0u;
+            mix->voc_ch             = vch;
             s1_voc_reset_state(&mix->voc_st);
-            voc_sync_notes(ui, mix, k_down);
+            voc_sync_notes(ui, mix, k_down, in->ext_keys_valid != 0u, ext_k_down);
             char msg[40];
             snprintf(msg, sizeof(msg), "CH%d VOCODER", (int)vch + 1);
             s1_ui_hud(ui, msg, now_ms);
@@ -1386,7 +1423,7 @@ void s1_ui_process_input(s1_ui_t *ui,
                 int delta = (pressed & (1u << S1_BTN_OCT_P)) ? +1 : -1;
                 int8_t oct = (int8_t)clamp_i((int)mix->ch[vch].voc.octave + delta, -1, 1);
                 mix->ch[vch].voc.octave = oct;
-                voc_sync_notes(ui, mix, k_down);
+                voc_sync_notes(ui, mix, k_down, in->ext_keys_valid != 0u, ext_k_down);
                 char msg[40];
                 snprintf(msg, sizeof(msg), "VOC OCT %+d", (int)oct);
                 s1_ui_hud(ui, msg, now_ms);
@@ -1486,7 +1523,7 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->rec_reset_fired = 1u;
             if (scope >= 0) {
                 s1_mixer_reset_channel(mix, (uint8_t)scope);
-                if (ui->k_mode == S1_KMODE_VOC) voc_sync_notes(ui, mix, k_down);
+                if (ui->k_mode == S1_KMODE_VOC) voc_sync_notes(ui, mix, k_down, in->ext_keys_valid != 0u, ext_k_down);
                 char msg[40];
                 snprintf(msg, sizeof(msg), "CH%d RESET", (int)scope + 1);
                 s1_ui_hud(ui, msg, now_ms);
@@ -1589,7 +1626,7 @@ void s1_ui_process_input(s1_ui_t *ui,
                 vc->chord = (uint8_t)wrap_i((int)vc->chord + (int)d, (int)S1_VOC_CHD_COUNT);
                 snprintf(msg, sizeof(msg), "VOC CHD: %s", s1_voc_chord_name(vc->chord));
             }
-            voc_sync_notes(ui, mix, k_down);
+            voc_sync_notes(ui, mix, k_down, in->ext_keys_valid != 0u, ext_k_down);
             s1_ui_hud(ui, msg, now_ms);
         } else if (km == S1_KMODE_EDIT) {
             char msg[40];

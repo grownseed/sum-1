@@ -129,9 +129,12 @@ S1_RAMFN void s1_voc_process_block(s1_voc_state_t *st, const s1_voc_snap_t *cfg,
                                    const uint8_t notes[S1_VOC_VOICES],
                                    int32_t *bl, int32_t *br, uint32_t n);
 
-/* Map a 16-bit white-key mask into up to 4 MIDI note numbers (0 = inactive) */
+/* Map a 16-bit (FM-1) or up-to-32-bit (SMK-37 22 white keys) mask into up to 4 MIDI note numbers */
 void s1_voc_build_notes(const s1_voc_cfg_t *cfg, uint16_t wkey_mask,
                         uint8_t last_wkey, uint8_t out_notes[S1_VOC_VOICES]);
+void s1_voc_build_notes32(const s1_voc_cfg_t *cfg, uint32_t wkey_mask,
+                          uint8_t wkey_count, uint8_t last_wkey,
+                          uint8_t out_notes[S1_VOC_VOICES]);
 
 /* True if white key wkey_idx (0..15) falls on the active root degree */
 bool s1_voc_is_root_wkey(const s1_voc_cfg_t *cfg, uint8_t wkey_idx);

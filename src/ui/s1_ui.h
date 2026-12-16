@@ -231,9 +231,10 @@ typedef struct {
     uint32_t    edit_down_ms;
     uint8_t     edit_reset_fired;
 
-    /* Vocoder mode state (LFO button + HOLD right-most black key + 16 white keys) */
+    /* Vocoder mode state (LFO button + HOLD right-most black key + white keys) */
     uint8_t     voc_hold;
     uint16_t    voc_latch_wmask;
+    uint32_t    voc_latch_ext_wmask;
     uint8_t     voc_last_wkey;
     s1_kmode_t  voc_prev_mode;
 

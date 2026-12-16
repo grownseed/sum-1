@@ -117,20 +117,22 @@ void s1_voc_reset_state(s1_voc_state_t *st) {
     st->lfsr = 0xACE1u;
 }
 
-void s1_voc_build_notes(const s1_voc_cfg_t *cfg, uint16_t wkey_mask,
-                        uint8_t last_wkey, uint8_t out_notes[S1_VOC_VOICES]) {
+void s1_voc_build_notes32(const s1_voc_cfg_t *cfg, uint32_t wkey_mask,
+                          uint8_t wkey_count, uint8_t last_wkey,
+                          uint8_t out_notes[S1_VOC_VOICES]) {
     if (!out_notes) return;
     for (uint8_t i = 0; i < S1_VOC_VOICES; i++) out_notes[i] = 0u;
-    if (!cfg || wkey_mask == 0u) return;
+    if (!cfg || wkey_mask == 0u || wkey_count == 0u) return;
+    if (wkey_count > 32u) wkey_count = 32u;
 
     uint8_t chord = (cfg->chord < S1_VOC_CHD_COUNT) ? cfg->chord : (uint8_t)S1_VOC_CHD_OFF;
     if (chord == S1_VOC_CHD_OFF) {
         uint8_t cnt = 0u;
-        if (last_wkey < S1_VOC_WHITE_KEYS && (wkey_mask & (uint16_t)(1u << last_wkey))) {
+        if (last_wkey < wkey_count && (wkey_mask & (1u << last_wkey))) {
             out_notes[cnt++] = deg_to_midi(cfg, last_wkey);
         }
-        for (uint8_t w = 0u; w < S1_VOC_WHITE_KEYS && cnt < S1_VOC_VOICES; w++) {
-            if ((wkey_mask & (uint16_t)(1u << w)) && w != last_wkey) {
+        for (uint8_t w = 0u; w < wkey_count && cnt < S1_VOC_VOICES; w++) {
+            if ((wkey_mask & (1u << w)) && w != last_wkey) {
                 out_notes[cnt++] = deg_to_midi(cfg, w);
             }
         }
@@ -138,11 +140,11 @@ void s1_voc_build_notes(const s1_voc_cfg_t *cfg, uint16_t wkey_mask,
     }
 
     uint8_t lead_w = 0u;
-    if (last_wkey < S1_VOC_WHITE_KEYS && (wkey_mask & (uint16_t)(1u << last_wkey))) {
+    if (last_wkey < wkey_count && (wkey_mask & (1u << last_wkey))) {
         lead_w = last_wkey;
     } else {
-        for (uint8_t w = 0u; w < S1_VOC_WHITE_KEYS; w++) {
-            if (wkey_mask & (uint16_t)(1u << w)) { lead_w = w; break; }
+        for (uint8_t w = 0u; w < wkey_count; w++) {
+            if (wkey_mask & (1u << w)) { lead_w = w; break; }
         }
     }
 
@@ -191,6 +193,11 @@ void s1_voc_build_notes(const s1_voc_cfg_t *cfg, uint16_t wkey_mask,
     default:
         break;
     }
+}
+
+void s1_voc_build_notes(const s1_voc_cfg_t *cfg, uint16_t wkey_mask,
+                        uint8_t last_wkey, uint8_t out_notes[S1_VOC_VOICES]) {
+    s1_voc_build_notes32(cfg, (uint32_t)wkey_mask, S1_VOC_WHITE_KEYS, last_wkey, out_notes);
 }
 
 bool s1_voc_is_root_wkey(const s1_voc_cfg_t *cfg, uint8_t wkey_idx) {

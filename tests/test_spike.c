@@ -4712,13 +4712,37 @@ static void test_smk37_flash_ota_and_tier2(void) {
     assert(leds.pad_rgb[8][2] > leds.pad_rgb[8][0]);   /* CH1 select pad = blue */
     assert(leds.pad_rgb[12][0] > leds.pad_rgb[12][2]); /* CH1 mute pad = orange */
 
-    /* On SMK-37 MIXER screen (ext_keys_valid=1): piano keys must NOT trigger FX or Mutes */
+    /* On SMK-37 MIXER screen (ext_keys_valid=1): piano keys play MIDI Note On/Off and do NOT trigger FX or Mutes */
     in.ext_keys_valid = 1u;
+    in.ext_keys = (1ULL << 0) | (1ULL << 36); /* C3 and C6 */
+    in.key_vel[0] = 95u;
+    in.key_vel[36] = 60u;
     in.keys = (1u << s1_fx_white_keys[5]) | (1u << s1_mute_black_keys[0]);
     ui.focused_fx = 0u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 530u, &act);
     assert(ui.focused_fx == 0u && mix.ch[0].mute == 0u);
+    assert(act.midi_out.cnt == 2u);
+    assert(act.midi_out.evts[0].ump == s1_midi_ump_note_on(0u, 0u, 48u, 95u));
+    assert(act.midi_out.evts[1].ump == s1_midi_ump_note_on(0u, 0u, 84u, 60u));
+    in.ext_keys = 0ULL;
     in.keys = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 532u, &act);
+    assert(act.midi_out.cnt == 2u);
+    assert(act.midi_out.evts[0].ump == s1_midi_ump_note_off(0u, 0u, 48u));
+    assert(act.midi_out.evts[1].ump == s1_midi_ump_note_off(0u, 0u, 84u));
+
+    /* Vocoder mode with 37 keys: outer C3 (key 0 -> 48) and C6 (key 36 -> 84) span all 3 octaves */
+    in.buttons = (1u << S1_BTN_LFO);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 533u, &act);
+    in.buttons = 0u;
+    in.ext_keys = (1ULL << 0) | (1ULL << 36); /* C3 (48) and C6 (84), last pressed = 84 */
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 534u, &act);
+    assert(ui.k_mode == S1_KMODE_VOC && mix.voc_notes[0] == 84u && mix.voc_notes[1] == 48u);
+    in.ext_keys = 0ULL;
+    in.buttons = (1u << S1_BTN_LFO);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 534u, &act);
+    in.buttons = 0u;
+    assert(ui.k_mode == S1_KMODE_LEVELS);
 
     /* Simultaneous split pads: pad 2 -> FX 3 (page 0), > switches top row to FX 9..16 -> pad 0 -> FX 9; pad 9 -> CH2; pad 12 -> mute CH1 */
     in.pads = (1u << 2);
