@@ -209,20 +209,20 @@ static void voc_sync_notes(const s1_ui_t *ui, s1_mixer_t *mix, uint32_t keys_dow
     for (uint8_t v = 0u; v < S1_VOC_VOICES; v++) mix->voc_notes[v] = notes[v];
 }
 
-static uint32_t smk_pads_to_mix_keys(uint16_t pads, uint8_t pad_bank) {
+static uint32_t smk_pads_to_mix_keys(uint16_t pads, uint8_t fx_page) {
     uint32_t m = 0u;
-    if (pad_bank == 0u) {
-        for (uint8_t fx = 0u; fx < S1_FX_COUNT; fx++) {
-            if (pads & (1u << fx)) m |= (1u << s1_fx_white_keys[fx]);
-        }
-    } else {
-        for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
-            if (pads & (1u << ch))         m |= (1u << s1_ch_black_keys[ch]);
-            if (pads & (1u << (4u + ch)))  m |= (1u << s1_mute_black_keys[ch]);
-        }
-        for (uint8_t s = 0u; s < S1_SCENE_COUNT; s++) {
-            if (pads & (1u << (8u + s)))   m |= (1u << s1_scene_black_keys[s]);
-        }
+    uint8_t base_fx = (fx_page != 0u) ? 8u : 0u;
+    /* Top row (pads 0..7): FX 1..8 (page 0) or FX 9..16 (page 1) */
+    for (uint8_t p = 0u; p < 8u; p++) {
+        if (pads & (1u << p)) m |= (1u << s1_fx_white_keys[base_fx + p]);
+    }
+    /* Bottom row left (pads 8..11): CH1..CH4 select */
+    for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+        if (pads & (1u << (8u + ch))) m |= (1u << s1_ch_black_keys[ch]);
+    }
+    /* Bottom row right (pads 12..15): CH1..CH4 direct mute */
+    for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+        if (pads & (1u << (12u + ch))) m |= (1u << s1_mute_black_keys[ch]);
     }
     return m;
 }
@@ -994,19 +994,8 @@ void s1_ui_process_input(s1_ui_t *ui,
         ui->sc_store_fired = 0u;
     } else {
         if (in->ext_keys_valid) {
-            if (ext_pressed & (1u << S1_EXT_BTN_KNOB_BANK)) {
-                ui->pad_bank = ui->pad_bank ? 0u : 1u;
-                s1_ui_hud(ui, ui->pad_bank ? "PADS: MIX / MUTE" : "PADS: 16 FX", now_ms);
-            }
-            if (ui->pad_bank != 0u && (pad_press & (1u << 10))) {
-                ui->selected_ch = -1;
-                ui->held_ch     = -1;
-                if (fx_is_ch_only(ui->focused_fx)) ui->focused_fx = S1_FX_LPF;
-                if (ui->k_mode == S1_KMODE_EDIT) ui->edit_page = 0u;
-                s1_ui_hud(ui, "SCOPE: MASTER", now_ms);
-            }
-            /* On SMK-37, keep piano keys strictly musical; feed Mixer FX/CH/Mute/Scenes from pads */
-            k_down  = smk_pads_to_mix_keys(in->pads, ui->pad_bank);
+            /* On SMK-37, keep piano keys strictly musical; feed Mixer FX/CH/Mute from split RGB pads */
+            k_down  = smk_pads_to_mix_keys(in->pads, ui->pad_fx_page);
             k_press = k_down & ~ui->pad_prev_mix_keys;
             ui->pad_prev_mix_keys = k_down;
         }
@@ -1178,8 +1167,8 @@ void s1_ui_process_input(s1_ui_t *ui,
         }
     }
 
-    /* ---- KNOB BANK (fallback on FM-1-style ext_keys_valid==0 hosts) ---- */
-    if (!in->ext_keys_valid && (ext_pressed & (1u << S1_EXT_BTN_KNOB_BANK))) {
+    /* ---- KNOB BANK: flip K5..K8 between MIX LEVELS and FX EDIT ---- */
+    if (ext_pressed & (1u << S1_EXT_BTN_KNOB_BANK)) {
         if (ui->k_mode == S1_KMODE_VOC) voc_exit(ui, mix, S1_KMODE_LEVELS);
         if (ui->k_mode == S1_KMODE_LEVELS) {
             if (scope < 0 && fx_is_ch_only(ui->focused_fx)) ui->focused_fx = S1_FX_LPF;
@@ -1198,8 +1187,8 @@ void s1_ui_process_input(s1_ui_t *ui,
     }
 
     if (ext_pressed & ((1u << S1_EXT_BTN_PREV) | (1u << S1_EXT_BTN_NEXT))) {
-        int dir = (ext_pressed & (1u << S1_EXT_BTN_NEXT)) ? +1 : -1;
         if (ui->k_mode == S1_KMODE_EDIT) {
+            int dir = (ext_pressed & (1u << S1_EXT_BTN_NEXT)) ? +1 : -1;
             int pg = ((int)ui->edit_page + dir + 3) % 3;
             ui->edit_page = (uint8_t)pg;
             char msg[40];
@@ -1212,24 +1201,9 @@ void s1_ui_process_input(s1_ui_t *ui,
             }
             s1_ui_hud(ui, msg, now_ms);
         } else {
-            int sc = (int)ui->selected_ch + dir;
-            if (sc < -1) sc = (int)S1_MAX_CH - 1;
-            if (sc >= (int)S1_MAX_CH) sc = -1;
-            ui->selected_ch = (int8_t)sc;
-            ui->held_ch = -1;
-            if (sc < 0 && fx_is_ch_only(ui->focused_fx)) ui->focused_fx = S1_FX_LPF;
-            if (ui->k_mode == S1_KMODE_VOC && sc >= 0) {
-                mix->voc_ch = (int8_t)sc;
-                s1_voc_reset_state(&mix->voc_st);
-            }
-            if (sc < 0) s1_ui_hud(ui, "SCOPE: MASTER", now_ms);
-            else {
-                char msg[40];
-                snprintf(msg, sizeof(msg), "SELECTED CH%d", sc + 1);
-                s1_ui_hud(ui, msg, now_ms);
-            }
+            ui->pad_fx_page = ui->pad_fx_page ? 0u : 1u;
+            s1_ui_hud(ui, ui->pad_fx_page ? "FX PADS 9-16" : "FX PADS 1-8", now_ms);
         }
-        scope = s1_ui_active_scope(ui);
     }
 
     if (pressed & (1u << S1_BTN_ENV)) {
@@ -1732,34 +1706,15 @@ void s1_ui_process_input(s1_ui_t *ui,
 }
 
 void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_ms, s1_leds_t *leds) {
-    /* Distinct category colors for the 16 FX pads (R,G,B capped <= 112 for clean USB power) */
-    static const uint8_t k_fx_pad_rgb[S1_FX_COUNT][3] = {
-        {  10u, 100u, 112u }, /* LP  cyan */
-        {  20u,  76u, 112u }, /* HP  sky */
-        { 112u,  44u,  12u }, /* CR  orange */
-        { 112u,  18u,  18u }, /* DR  red */
-        { 112u,  86u,  10u }, /* GT  amber */
-        {  96u, 104u,  14u }, /* TR  yellow */
-        {  72u,  30u, 112u }, /* MN  violet */
-        { 100u,  20u,  90u }, /* KL  magenta */
-        {  24u,  68u, 112u }, /* EC  azure */
-        {  40u,  44u, 112u }, /* RV  indigo */
-        {  16u, 110u,  72u }, /* CP  mint */
-        {  20u, 112u,  40u }, /* PH  emerald */
-        {  96u,  54u,  20u }, /* ST  copper */
-        {  90u,  30u, 112u }, /* TN  orchid */
-        {  20u,  96u,  96u }, /* CH  teal */
-        {  32u, 112u,  28u }  /* FB  lime */
-    };
     if (!ui || !mix || !leds) return;
     memset(leds, 0, sizeof(*leds));
 
     int8_t scope = s1_ui_active_scope(ui);
 
-    leds->ext_btn[S1_EXT_BTN_KNOB_BANK]  = (ui->screen == S1_SCR_MIXER && ui->pad_bank != 0u) ? 2u : 1u;
+    leds->ext_btn[S1_EXT_BTN_KNOB_BANK]  = (ui->screen == S1_SCR_MIXER && s1_ui_active_kmode(ui) == S1_KMODE_FX) ? 2u : 1u;
     leds->ext_btn[S1_EXT_BTN_FADER_BANK] = (ui->fader_bank != 0u) ? 2u : 1u;
-    leds->ext_btn[S1_EXT_BTN_PREV]       = 1u;
-    leds->ext_btn[S1_EXT_BTN_NEXT]       = 1u;
+    leds->ext_btn[S1_EXT_BTN_PREV]       = (ui->screen == S1_SCR_MIXER && ui->k_mode != S1_KMODE_EDIT && ui->pad_fx_page == 0u) ? 2u : 1u;
+    leds->ext_btn[S1_EXT_BTN_NEXT]       = (ui->screen == S1_SCR_MIXER && ui->k_mode != S1_KMODE_EDIT && ui->pad_fx_page != 0u) ? 2u : 1u;
 
     /* Screen indicator buttons */
     leds->btn[S1_BTN_HOME] = (ui->screen == S1_SCR_MIXER) ? 2u : 1u;
@@ -1954,39 +1909,62 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
         uint32_t phase = now_ms % 600u;
         for (uint8_t fx = 0; fx < S1_FX_COUNT; fx++) {
             uint8_t k = s1_fx_white_keys[fx];
-            const uint8_t *rgb = k_fx_pad_rgb[fx];
             if (scope < 0 && fx_is_ch_only(fx)) {
                 leds->key[k] = 0u;
             } else if (km == S1_KMODE_FX && fx == eff_focus) {
                 if (active_fx & S1_FX_BIT(fx)) {
                     leds->key[k] = (phase < 400u) ? 2u : 1u;
-                    if (phase < 400u) {
-                        leds->pad_rgb[fx][0] = rgb[0];
-                        leds->pad_rgb[fx][1] = rgb[1];
-                        leds->pad_rgb[fx][2] = rgb[2];
-                    } else {
-                        leds->pad_rgb[fx][0] = 36u;
-                        leds->pad_rgb[fx][1] = 36u;
-                        leds->pad_rgb[fx][2] = 36u;
-                    }
                 } else {
                     leds->key[k] = (phase < 300u) ? 1u : 0u;
-                    if (phase < 300u) {
-                        leds->pad_rgb[fx][0] = 28u;
-                        leds->pad_rgb[fx][1] = 28u;
-                        leds->pad_rgb[fx][2] = 28u;
-                    }
                 }
             } else if (active_fx & S1_FX_BIT(fx)) {
                 leds->key[k] = 2u;
-                leds->pad_rgb[fx][0] = rgb[0];
-                leds->pad_rgb[fx][1] = rgb[1];
-                leds->pad_rgb[fx][2] = rgb[2];
             } else {
                 leds->key[k] = 0u;
-                leds->pad_rgb[fx][0] = (uint8_t)(rgb[0] >> 4);
-                leds->pad_rgb[fx][1] = (uint8_t)(rgb[1] >> 4);
-                leds->pad_rgb[fx][2] = (uint8_t)(rgb[2] >> 4);
+            }
+        }
+
+        /* Top pad row (0..7): Green FX 1..8 or 9..16 (via </> page) */
+        uint8_t fx_base = (ui->pad_fx_page != 0u) ? 8u : 0u;
+        for (uint8_t p = 0u; p < 8u; p++) {
+            uint8_t fx = (uint8_t)(fx_base + p);
+            if (scope < 0 && fx_is_ch_only(fx)) {
+                /* Channel-only FX are inactive on Master scope -> dark */
+            } else if (km == S1_KMODE_FX && fx == eff_focus) {
+                if (active_fx & S1_FX_BIT(fx)) {
+                    if (phase < 400u) {
+                        leds->pad_rgb[p][0] = 16u; leds->pad_rgb[p][1] = 112u; leds->pad_rgb[p][2] = 28u;
+                    } else {
+                        leds->pad_rgb[p][0] = 44u; leds->pad_rgb[p][1] = 80u; leds->pad_rgb[p][2] = 48u;
+                    }
+                } else if (phase < 300u) {
+                    leds->pad_rgb[p][0] = 8u; leds->pad_rgb[p][1] = 44u; leds->pad_rgb[p][2] = 14u;
+                } else {
+                    leds->pad_rgb[p][0] = 2u; leds->pad_rgb[p][1] = 10u; leds->pad_rgb[p][2] = 4u;
+                }
+            } else if (active_fx & S1_FX_BIT(fx)) {
+                leds->pad_rgb[p][0] = 16u; leds->pad_rgb[p][1] = 112u; leds->pad_rgb[p][2] = 28u;
+            } else {
+                leds->pad_rgb[p][0] = 2u; leds->pad_rgb[p][1] = 12u; leds->pad_rgb[p][2] = 4u;
+            }
+        }
+
+        /* Bottom row left (8..11): Blue Channel 1..4 Select; right (12..15): Orange Channel 1..4 Mute */
+        for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+            if (scope == (int8_t)ch) {
+                leds->pad_rgb[8u + ch][0] = 16u; leds->pad_rgb[8u + ch][1] = 56u; leds->pad_rgb[8u + ch][2] = 112u;
+            } else if (mix->ch[ch].active) {
+                leds->pad_rgb[8u + ch][0] = 4u; leds->pad_rgb[8u + ch][1] = 16u; leds->pad_rgb[8u + ch][2] = 44u;
+            } else {
+                leds->pad_rgb[8u + ch][0] = 2u; leds->pad_rgb[8u + ch][1] = 6u; leds->pad_rgb[8u + ch][2] = 18u;
+            }
+
+            if (mix->ch[ch].mute) {
+                leds->pad_rgb[12u + ch][0] = 112u; leds->pad_rgb[12u + ch][1] = 48u; leds->pad_rgb[12u + ch][2] = 4u;
+            } else if (mix->ch[ch].active) {
+                leds->pad_rgb[12u + ch][0] = 28u; leds->pad_rgb[12u + ch][1] = 12u; leds->pad_rgb[12u + ch][2] = 2u;
+            } else {
+                leds->pad_rgb[12u + ch][0] = 10u; leds->pad_rgb[12u + ch][1] = 4u; leds->pad_rgb[12u + ch][2] = 1u;
             }
         }
 
@@ -2011,38 +1989,6 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
                 leds->key[k] = 2u;
             } else {
                 leds->key[k] = 1u;
-            }
-        }
-
-        if (ui->pad_bank != 0u) {
-            memset(leds->pad_rgb, 0, sizeof(leds->pad_rgb));
-            for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
-                if (scope == (int8_t)ch) {
-                    leds->pad_rgb[ch][0] = 16u; leds->pad_rgb[ch][1] = 104u; leds->pad_rgb[ch][2] = 112u;
-                } else if (mix->ch[ch].active) {
-                    leds->pad_rgb[ch][0] = 4u; leds->pad_rgb[ch][1] = 24u; leds->pad_rgb[ch][2] = 28u;
-                } else {
-                    leds->pad_rgb[ch][0] = 2u; leds->pad_rgb[ch][1] = 4u; leds->pad_rgb[ch][2] = 6u;
-                }
-                if (mix->ch[ch].mute) {
-                    leds->pad_rgb[4u + ch][0] = 112u; leds->pad_rgb[4u + ch][1] = 16u; leds->pad_rgb[4u + ch][2] = 16u;
-                } else if (mix->ch[ch].active) {
-                    leds->pad_rgb[4u + ch][0] = 8u; leds->pad_rgb[4u + ch][1] = 36u; leds->pad_rgb[4u + ch][2] = 12u;
-                }
-            }
-            for (uint8_t s = 0u; s < S1_SCENE_COUNT; s++) {
-                if (!ui->scenes[s].valid) {
-                    leds->pad_rgb[8u + s][0] = 6u; leds->pad_rgb[8u + s][1] = 6u; leds->pad_rgb[8u + s][2] = 8u;
-                } else if (ui->active_scene == (int8_t)s && s1_scene_matches(&ui->scenes[s], mix)) {
-                    leds->pad_rgb[8u + s][0] = 96u; leds->pad_rgb[8u + s][1] = 28u; leds->pad_rgb[8u + s][2] = 112u;
-                } else {
-                    leds->pad_rgb[8u + s][0] = 44u; leds->pad_rgb[8u + s][1] = 28u; leds->pad_rgb[8u + s][2] = 6u;
-                }
-            }
-            if (scope < 0) {
-                leds->pad_rgb[10][0] = 96u; leds->pad_rgb[10][1] = 96u; leds->pad_rgb[10][2] = 96u;
-            } else {
-                leds->pad_rgb[10][0] = 12u; leds->pad_rgb[10][1] = 12u; leds->pad_rgb[10][2] = 12u;
             }
         }
     }

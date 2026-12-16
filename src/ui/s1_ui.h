@@ -288,7 +288,7 @@ typedef struct {
 
     /* Tier-2 extended panel state (fader banks + soft takeover, 37-key bed, wheels) */
     uint8_t        ext_prev_btns;
-    uint8_t        pad_bank;         /* 0=16 FX pads, 1=CH select/mute/scene/master pads */
+    uint8_t        pad_fx_page;      /* 0=FX 1..8 on top pad row, 1=FX 9..16 on top pad row */
     uint16_t       prev_pads;
     uint32_t       pad_prev_mix_keys;
     uint64_t       ext_prev_keys;

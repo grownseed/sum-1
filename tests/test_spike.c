@@ -4682,7 +4682,11 @@ static void test_smk37_flash_ota_and_tier2(void) {
     assert(ui.edit_page == 0u);
     in.ext_btns = 0u;
 
-    /* Category pad RGB colors in channel-scoped FX view: all 16 pads populated non-zero */
+    /* Exit EDIT via KNOB BANK (MIX LEVELS -> FX), verify split RGB pads: top green FX, bottom-left blue CH, bottom-right orange Mute */
+    in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 515u, &act);
+    in.ext_btns = 0u;
+    assert(ui.k_mode == S1_KMODE_LEVELS);
     ui.selected_ch = 0;
     s1_leds_t leds;
     s1_ui_compute_leds(&ui, &mix, 520u, &leds);
@@ -4691,6 +4695,8 @@ static void test_smk37_flash_ota_and_tier2(void) {
         if (leds.pad_rgb[p][0] || leds.pad_rgb[p][1] || leds.pad_rgb[p][2]) nonzero_pads++;
     }
     assert(nonzero_pads == 16u);
+    assert(leds.pad_rgb[8][2] > leds.pad_rgb[8][0]);   /* CH1 select pad = blue */
+    assert(leds.pad_rgb[12][0] > leds.pad_rgb[12][2]); /* CH1 mute pad = orange */
 
     /* On SMK-37 MIXER screen (ext_keys_valid=1): piano keys must NOT trigger FX or Mutes */
     in.ext_keys_valid = 1u;
@@ -4700,19 +4706,35 @@ static void test_smk37_flash_ota_and_tier2(void) {
     assert(ui.focused_fx == 0u && mix.ch[0].mute == 0u);
     in.keys = 0u;
 
-    /* KNOB BANK toggles pad_bank (0 -> 1 = Mix/Mute/Scene pads), pad 4 mutes CH1, pad 10 -> Master */
-    in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
-    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 540u, &act);
-    assert(ui.pad_bank == 1u);
-    in.ext_btns = 0u;
-    in.pads = (1u << 4);
-    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 550u, &act);
-    assert(mix.ch[0].mute == 1u);
+    /* Simultaneous split pads: pad 2 -> FX 3 (page 0), > switches top row to FX 9..16 -> pad 0 -> FX 9; pad 9 -> CH2; pad 12 -> mute CH1 */
+    in.pads = (1u << 2);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 535u, &act);
+    assert(ui.focused_fx == 2u);
     in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 538u, &act);
+
+    in.ext_btns = (1u << S1_EXT_BTN_NEXT);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 540u, &act);
+    assert(ui.pad_fx_page == 1u);
+    in.ext_btns = 0u;
+
+    in.pads = (1u << 0) | (1u << 12); /* Top pad 0 (FX 9) + Bottom-right pad 12 (Mute CH1) */
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 545u, &act);
+    assert(ui.focused_fx == 8u && mix.ch[0].mute == 1u);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 548u, &act);
+
+    in.pads = (1u << 9); /* Bottom-left pad 9 = CH2 select (tap) */
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 550u, &act);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 552u, &act);
+    assert(ui.selected_ch == 1);
+
     s1_ui_compute_leds(&ui, &mix, 555u, &leds);
-    assert(leds.ext_btn[S1_EXT_BTN_KNOB_BANK] == 2u);
-    assert(leds.pad_rgb[4][0] == 112u && leds.pad_rgb[4][1] == 16u && leds.pad_rgb[4][2] == 16u);
-    assert(leds.pad_rgb[0][0] == 16u && leds.pad_rgb[0][1] == 104u && leds.pad_rgb[0][2] == 112u);
+    assert(leds.ext_btn[S1_EXT_BTN_NEXT] == 2u); /* > lit on page 1 (FX 9..16) */
+    assert(leds.pad_rgb[0][1] > leds.pad_rgb[0][0]); /* Top row FX pad = green */
+    assert(leds.pad_rgb[9][0] == 16u && leds.pad_rgb[9][1] == 56u && leds.pad_rgb[9][2] == 112u); /* CH2 select = bright blue */
+    assert(leds.pad_rgb[12][0] == 112u && leds.pad_rgb[12][1] == 48u && leds.pad_rgb[12][2] == 4u); /* CH1 mute = bright orange */
 
     /* Pitch Bend & Mod Wheel work globally on MIXER screen with live HUD */
     in.pitch_valid = 1u;
