@@ -8,14 +8,13 @@ Also see the [User Guide](USER_GUIDE.md) and [SMK-37 Cheatsheet](CHEATSHEET_SMK3
 ## 1. Screen Flow & Always-On Controls
 
 ```
-                  SEQ
-  ┌──────────────────────────────────┐
-  ▼                                  │
-MIXER (Home) ◄────── HOME ──────── SEQ (USB-MIDI)
-  │   ▲                              │
-  │   └──── GLO (3rd) / HOME ──┐     │
-  ▼                            │     ▼ GLO
- GLO (Settings) ── GLO ──► USB TECH ◄┘
+MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ (USB-MIDI)
+  │   ▲                                      │         ▲
+  │   └───────────┐            ┌──── GLO ────┘         │ SEQ
+  ▼ GLO           │ GLO / HOME │                       │
+ GLO (Settings) ◄─┘            └──────────► USB TECH ──┘
+       │                                       ▲
+       └───────────────── GLO ─────────────────┘
 ```
 
 | Control | Always / Global Behavior |

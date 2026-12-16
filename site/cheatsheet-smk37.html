@@ -49,16 +49,72 @@
 
       <section class="cs-sec">
         <h2>1. Screen Flow &amp; Always-On Controls</h2>
-        <div class="cs-flow" aria-label="Screen navigation flow">
-          <span class="cs-node">MIXER (Home)</span>
-          <span class="cs-arrow">&harr; <kbd>SEQ</kbd> &harr;</span>
-          <span class="cs-node">SEQ (USB-MIDI)</span>
-          <span class="cs-arrow">&rarr; <kbd>GLOBE</kbd> &rarr;</span>
-          <span class="cs-node">GLO (Settings)</span>
-          <span class="cs-arrow">&rarr; <kbd>GLOBE</kbd> &rarr;</span>
-          <span class="cs-node">USB TECH</span>
-          <span class="cs-arrow">&rarr; <kbd>GLOBE</kbd> / <kbd>PATCH</kbd> &rarr;</span>
-          <span class="cs-node">MIXER</span>
+        <div class="cs-flow" aria-label="SMK-37 2D screen navigation diagram">
+          <svg class="cs-flow-svg" viewBox="0 0 760 228" role="img"
+            aria-label="2D screen navigation flow between MIXER, SEQ, GLO, and USB TECH on M-VAVE SMK-37">
+            <defs>
+              <marker id="smk-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path class="cs-svg-arrow" d="M 0 1.5 L 9 5 L 0 8.5 z" />
+              </marker>
+              <marker id="smk-arr-dim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path class="cs-svg-arrow-dim" d="M 0 1.5 L 9 5 L 0 8.5 z" />
+              </marker>
+            </defs>
+
+            <!-- Screen nodes -->
+            <rect class="cs-svg-box cs-svg-box-home" x="20" y="18" width="210" height="58" rx="10" />
+            <text class="cs-svg-label" x="125" y="44">MIXER (Home)</text>
+            <text class="cs-svg-sub" x="125" y="62">RGB Pads · Faders · NOTE REP</text>
+
+            <rect class="cs-svg-box" x="530" y="18" width="210" height="58" rx="10" />
+            <text class="cs-svg-label" x="635" y="44">SEQ (USB-MIDI)</text>
+            <text class="cs-svg-sub" x="635" y="62">4 Ports · CC Pads · MIDI EDIT</text>
+
+            <rect class="cs-svg-box" x="20" y="152" width="210" height="58" rx="10" />
+            <text class="cs-svg-label" x="125" y="178">GLO (Settings)</text>
+            <text class="cs-svg-sub" x="125" y="196">USB Role · Poll · Wi-Fi · BLE</text>
+
+            <rect class="cs-svg-box" x="530" y="152" width="210" height="58" rx="10" />
+            <text class="cs-svg-label" x="635" y="178">USB TECH</text>
+            <text class="cs-svg-sub" x="635" y="196">PKT/S · Deliv% · Bus Load · ISR</text>
+
+            <!-- MIXER <-> SEQ -->
+            <line class="cs-svg-edge" x1="230" y1="36" x2="526" y2="36" marker-end="url(#smk-arr)" />
+            <rect class="cs-svg-pill" x="353" y="26" width="54" height="20" rx="5" />
+            <text class="cs-svg-pill-txt" x="380" y="40">SEQ</text>
+
+            <line class="cs-svg-edge" x1="530" y1="60" x2="234" y2="60" marker-end="url(#smk-arr)" />
+            <rect class="cs-svg-pill" x="331" y="50" width="98" height="20" rx="5" />
+            <text class="cs-svg-pill-txt" x="380" y="64">SEQ / PATCH</text>
+
+            <!-- MIXER <-> GLO -->
+            <line class="cs-svg-edge" x1="82" y1="76" x2="82" y2="148" marker-end="url(#smk-arr)" />
+            <rect class="cs-svg-pill" x="52" y="104" width="60" height="20" rx="5" />
+            <text class="cs-svg-pill-txt" x="82" y="118">GLOBE</text>
+
+            <line class="cs-svg-edge" x1="168" y1="152" x2="168" y2="80" marker-end="url(#smk-arr)" />
+            <rect class="cs-svg-pill" x="138" y="104" width="60" height="20" rx="5" />
+            <text class="cs-svg-pill-txt" x="168" y="118">PATCH</text>
+
+            <!-- GLO -> USB TECH -->
+            <line class="cs-svg-edge" x1="230" y1="181" x2="526" y2="181" marker-end="url(#smk-arr)" />
+            <rect class="cs-svg-pill" x="336" y="171" width="88" height="20" rx="5" />
+            <text class="cs-svg-pill-txt" x="380" y="185">GLOBE (2nd)</text>
+
+            <!-- USB TECH -> SEQ -->
+            <line class="cs-svg-edge-dim" x1="655" y1="152" x2="655" y2="80" marker-end="url(#smk-arr-dim)" />
+            <rect class="cs-svg-pill" x="630" y="104" width="50" height="20" rx="5" />
+            <text class="cs-svg-pill-txt" x="655" y="118">SEQ</text>
+
+            <!-- Crossing diagonals: USB TECH -> MIXER and SEQ -> GLO -->
+            <line class="cs-svg-edge" x1="530" y1="156" x2="234" y2="74" marker-end="url(#smk-arr)" />
+            <rect class="cs-svg-pill" x="250" y="84" width="116" height="20" rx="5" />
+            <text class="cs-svg-pill-txt" x="308" y="98">GLOBE / PATCH</text>
+
+            <line class="cs-svg-edge-dim" x1="530" y1="74" x2="234" y2="156" marker-end="url(#smk-arr-dim)" />
+            <rect class="cs-svg-pill" x="426" y="84" width="60" height="20" rx="5" />
+            <text class="cs-svg-pill-txt" x="456" y="98">GLOBE</text>
+          </svg>
         </div>
 
         <div class="table-wrap">

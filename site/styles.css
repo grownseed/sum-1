@@ -1703,32 +1703,79 @@ kbd {
 }
 
 .cs-flow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 16px;
+  padding: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   margin-bottom: 14px;
-  font-size: 0.88rem;
 }
 
-.cs-node {
-  padding: 4px 10px;
-  border-radius: 7px;
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
+.cs-flow-svg {
+  width: 100%;
+  max-width: 780px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+.cs-svg-box {
+  fill: var(--surface-2);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.cs-svg-box-home {
+  stroke: var(--mint);
+}
+
+.cs-svg-label {
+  fill: var(--text);
   font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.cs-svg-sub {
+  fill: var(--muted);
+  font-family: sans-serif;
+  font-size: 11px;
+  text-anchor: middle;
+}
+
+.cs-svg-edge {
+  fill: none;
+  stroke: #38e8b8;
+  stroke-width: 1.8;
+}
+
+.cs-svg-edge-dim {
+  fill: none;
+  stroke: #38bdf8;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.cs-svg-arrow {
+  fill: #38e8b8;
+}
+
+.cs-svg-arrow-dim {
+  fill: #38bdf8;
+}
+
+.cs-svg-pill {
+  fill: #241e12;
+  stroke: #8c6a24;
+  stroke-width: 1;
+}
+
+.cs-svg-pill-txt {
+  fill: #f6d58e;
+  font-family: var(--mono);
+  font-size: 10.5px;
   font-weight: 600;
-  color: var(--text);
-}
-
-.cs-arrow {
-  color: var(--mint);
-  font-family: var(--mono);
-  font-size: 0.82rem;
+  text-anchor: middle;
 }
 
 .cs-pad-grid {
@@ -1808,9 +1855,17 @@ kbd {
   .table-wrap td, .cs-note, .cs-pad span, p, li {
     color: #222 !important;
   }
-  .table-wrap td strong, .cs-pad strong, h1, h2, h3, .cs-node {
+  .table-wrap td strong, .cs-pad strong, h1, h2, h3 {
     color: #000 !important;
   }
+  .cs-svg-box { fill: #f7fafa !important; stroke: #8aa2a8 !important; }
+  .cs-svg-box-home { stroke: #0b4f4a !important; }
+  .cs-svg-label { fill: #000 !important; }
+  .cs-svg-sub { fill: #333 !important; }
+  .cs-svg-edge, .cs-svg-edge-dim { stroke: #0b4f4a !important; }
+  .cs-svg-arrow, .cs-svg-arrow-dim { fill: #0b4f4a !important; }
+  .cs-svg-pill { fill: #f2f4f5 !important; stroke: #999 !important; }
+  .cs-svg-pill-txt { fill: #111 !important; }
   kbd, code {
     background: #f2f4f5 !important;
     color: #111 !important;

@@ -9,14 +9,13 @@ and screen on the **SMK-37**. Also see the [User Guide](USER_GUIDE.md) and
 ## 1. Screen Flow & Always-On Controls
 
 ```
-                  SEQ
-  ┌──────────────────────────────────┐
-  ▼                                  │
-MIXER (Home) ◄───── PATCH ──────── SEQ (USB-MIDI)
-  │   ▲                              │
-  │   └── GLOBE (3rd) / PATCH ─┐     │
-  ▼                            │     ▼ GLOBE
- GLO (Settings) ─ GLOBE ► USB TECH ◄─┘
+MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (USB-MIDI)
+  │   ▲                                      │         ▲
+  │   └───────────┐            ┌─── GLOBE ───┘         │ SEQ
+  ▼ GLOBE         │GLOBE/PATCH │                       │
+ GLO (Settings) ◄─┘            └──────────► USB TECH ──┘
+       │                                       ▲
+       └──────────────── GLOBE ────────────────┘
 ```
 
 | SMK-37 Control | Always / Global Behavior |
