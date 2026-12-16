@@ -522,9 +522,9 @@ static void smk37_process_frame(void)
                 uint8_t h = (uint8_t)(((smk37_st.enc_hist[e] << 2) | s) & 0x3Fu);
                 smk37_st.enc_hist[e] = h;
                 if (h == 0x07u || h == 0x1Eu || h == 0x21u || h == 0x38u) {
-                    smk37_st.enc_sub[e]++;
-                } else if (h == 0x0Bu || h == 0x12u || h == 0x2Du || h == 0x34u) {
                     smk37_st.enc_sub[e]--;
+                } else if (h == 0x0Bu || h == 0x12u || h == 0x2Du || h == 0x34u) {
+                    smk37_st.enc_sub[e]++;
                 }
                 if (smk37_st.enc_sub[e] >= 4) {
                     smk37_st.enc_sub[e] -= 4;
