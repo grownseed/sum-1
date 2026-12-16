@@ -50,8 +50,20 @@ enum {
 };
 
 #define S1_KEY_COUNT        27u
+#define S1_EXT_BTN_COUNT    4u
 #define S1_BK_HOLD_MS       350u   /* black key held >= 350 ms -> momentary peek */
 #define S1_LONG_PRESS_MS    550u   /* white key / EDIT / REC / SEL / scene held >= 550 ms */
+
+#ifndef S1_KNOB_LABEL_BASE
+#define S1_KNOB_LABEL_BASE  1u     /* 1 on FM-1 (K1..K4), 5 on SMK-37 (K5..K8) */
+#endif
+
+enum {
+    S1_EXT_BTN_KNOB_BANK  = 0,
+    S1_EXT_BTN_FADER_BANK = 1,
+    S1_EXT_BTN_PREV       = 2,
+    S1_EXT_BTN_NEXT       = 3
+};
 
 /* First 4 black keys select inputs CH1..CH4; black keys 5..8 toggle CH1..CH4 mute;
  * black keys 9..10 hold/recall Quick Mix scenes; white keys focus/reset FX 0..S1_FX_COUNT-1;
@@ -141,6 +153,18 @@ typedef struct {
     int8_t   enc[S1_ENC_COUNT];      /* relative encoder steps since last tick */
     uint8_t  master_pot;             /* 0..255 physical master knob */
     uint8_t  master_pot_valid;       /* 1 if master_pot should update mixer->master_vol */
+
+    /* Optional Tier-2 controls (zero-init on FM-1 / host tests) */
+    uint8_t  ext_btns;               /* bits 0..3: KNOB_BANK, FADER_BANK, <, > */
+    uint8_t  ext_keys_valid;         /* 1 if 37-key velocity keybed is active */
+    uint64_t ext_keys;               /* 37-bit keybed mask (C3..C6) */
+    uint8_t  key_vel[S1_MIDI_EXT_KEY_COUNT]; /* 1..127 per key (0 = default) */
+    uint8_t  fader_valid_mask;       /* bits 0..3: physical faders 1..4 ready */
+    uint8_t  faders[S1_MAX_CH];      /* 0..255 faders 1..4 */
+    uint8_t  pitch_valid;            /* 1 if pitch wheel active */
+    int16_t  pitch_bend;             /* -8192..+8191 */
+    uint8_t  mod_valid;              /* 1 if mod wheel active */
+    uint8_t  mod_wheel;              /* 0..127 */
 } s1_input_t;
 
 /* Actions emitted by UI to platform layer */
@@ -169,6 +193,8 @@ typedef struct {
     uint8_t btn[S1_BTN_COUNT];
     uint8_t play_green;
     uint8_t key[S1_KEY_COUNT];
+    uint8_t ext_btn[S1_EXT_BTN_COUNT];
+    uint8_t pad_rgb[16][3];          /* 16 RGB pads (R,G,B 0..255) */
 } s1_leds_t;
 
 typedef struct {
@@ -258,6 +284,16 @@ typedef struct {
     uint32_t       midi_sel_down_ms;
     uint8_t        midi_sel_lyr_fired;
     uint8_t        midi_bk_used;
+
+    /* Tier-2 extended panel state (fader banks + soft takeover, 37-key bed, wheels) */
+    uint8_t        ext_prev_btns;
+    uint64_t       ext_prev_keys;
+    uint8_t        fader_bank;       /* 0=LVL, 1=PAN, 2=ECH, 3=RVB */
+    uint8_t        fader_caught[S1_MAX_CH];
+    uint8_t        fader_last[S1_MAX_CH];
+    uint8_t        fader_init_mask;
+    int16_t        last_pitch_bend;
+    uint8_t        last_mod_wheel;
 } s1_ui_t;
 
 void       s1_ui_init(s1_ui_t *ui);

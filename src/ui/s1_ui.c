@@ -192,11 +192,95 @@ static uint16_t extract_wkey_mask(uint32_t keys) {
 static void voc_sync_notes(const s1_ui_t *ui, s1_mixer_t *mix, uint32_t keys_down) {
     if (!ui || !mix || mix->voc_ch < 0 || mix->voc_ch >= (int8_t)S1_MAX_CH) return;
     uint16_t held_w = extract_wkey_mask(keys_down);
+    if (ui->ext_prev_keys != 0ULL) {
+        /* Map outer white keys (C3 D3 E3 -> w0..w2, A5 B5 C6 -> w13..w15) so all 37 keys play vocoder */
+        static const uint8_t k_outer_k[6] = { 0u, 2u, 4u, 33u, 35u, 36u };
+        static const uint8_t k_outer_w[6] = { 4u, 5u, 6u,  9u, 10u, 11u };
+        for (uint8_t i = 0u; i < 6u; i++) {
+            if (ui->ext_prev_keys & (1ULL << k_outer_k[i])) {
+                held_w |= (uint16_t)(1u << k_outer_w[i]);
+            }
+        }
+    }
     uint16_t act_w  = ui->voc_hold ? (ui->voc_latch_wmask | held_w) : held_w;
     uint8_t notes[S1_VOC_VOICES];
     s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)mix->voc_ch);
     s1_voc_build_notes(&eff, act_w, ui->voc_last_wkey, notes);
     for (uint8_t v = 0u; v < S1_VOC_VOICES; v++) mix->voc_notes[v] = notes[v];
+}
+
+static void fmt_pan(int8_t pan, char *out, size_t cap);
+
+static void ui_process_faders(s1_ui_t *ui, const s1_input_t *in, s1_mixer_t *mix, uint32_t now_ms) {
+    static const char *const k_bank_names[4] = { "LVL", "PAN", "ECHO", "REVERB" };
+    uint8_t ext_pressed = (uint8_t)(in->ext_btns & (uint8_t)~ui->ext_prev_btns);
+
+    if (ext_pressed & (1u << S1_EXT_BTN_FADER_BANK)) {
+        ui->fader_bank = (uint8_t)((ui->fader_bank + 1u) & 3u);
+        for (uint8_t c = 0u; c < S1_MAX_CH; c++) ui->fader_caught[c] = 0u;
+        char msg[40];
+        snprintf(msg, sizeof(msg), "FADER BANK: %s", k_bank_names[ui->fader_bank]);
+        s1_ui_hud(ui, msg, now_ms);
+    }
+
+    for (uint8_t c = 0u; c < S1_MAX_CH; c++) {
+        if (!(in->fader_valid_mask & (1u << c))) continue;
+        uint8_t fv = in->faders[c];
+        if (!(ui->fader_init_mask & (1u << c))) {
+            ui->fader_init_mask |= (uint8_t)(1u << c);
+            ui->fader_last[c] = fv;
+            continue;
+        }
+        int delta = (int)fv - (int)ui->fader_last[c];
+        if (delta < 2 && delta > -2 && fv != 0u && fv != 255u) continue;
+        if (delta == 0) continue;
+
+        uint8_t cur8 = 0u;
+        if (ui->fader_bank == 0u) {
+            cur8 = mix->ch[c].level;
+        } else if (ui->fader_bank == 1u) {
+            int p8 = (int)mix->ch[c].pan * 2 + 128;
+            cur8 = (uint8_t)clamp_i(p8, 0, 255);
+        } else if (ui->fader_bank == 2u) {
+            cur8 = mix->ch[c].fx[S1_FX_ECHO].p[0];
+        } else {
+            cur8 = mix->ch[c].fx[S1_FX_REVERB].p[0];
+        }
+
+        if (!ui->fader_caught[c]) {
+            uint8_t prev = ui->fader_last[c];
+            bool crossed = (prev <= cur8 && fv >= cur8) || (prev >= cur8 && fv <= cur8);
+            int dist = (int)fv - (int)cur8;
+            if (crossed || (dist >= -8 && dist <= 8)) {
+                ui->fader_caught[c] = 1u;
+            }
+        }
+        ui->fader_last[c] = fv;
+        if (!ui->fader_caught[c]) continue;
+
+        char msg[40];
+        if (ui->fader_bank == 0u) {
+            mix->ch[c].level = fv;
+            snprintf(msg, sizeof(msg), "CH%u LVL %u%%",
+                     (unsigned)(c + 1u), (unsigned)(((int)fv * 100 + 100) / 200));
+        } else if (ui->fader_bank == 1u) {
+            int pan = clamp_i(((int)fv - 128) / 2, -64, 64);
+            if (fv >= 124u && fv <= 132u) pan = 0;
+            mix->ch[c].pan = (int8_t)pan;
+            char pbuf[12];
+            fmt_pan(mix->ch[c].pan, pbuf, sizeof(pbuf));
+            snprintf(msg, sizeof(msg), "CH%u PAN %s", (unsigned)(c + 1u), pbuf);
+        } else if (ui->fader_bank == 2u) {
+            mix->ch[c].fx[S1_FX_ECHO].p[0] = fv;
+            snprintf(msg, sizeof(msg), "CH%u ECH %u%%",
+                     (unsigned)(c + 1u), (unsigned)(((int)fv * 100 + 127) / 255));
+        } else {
+            mix->ch[c].fx[S1_FX_REVERB].p[0] = fv;
+            snprintf(msg, sizeof(msg), "CH%u RVB %u%%",
+                     (unsigned)(c + 1u), (unsigned)(((int)fv * 100 + 127) / 255));
+        }
+        s1_ui_hud(ui, msg, now_ms);
+    }
 }
 
 static void voc_exit(s1_ui_t *ui, s1_mixer_t *mix, s1_kmode_t next_mode) {
@@ -368,15 +452,23 @@ void s1_ui_process_input(s1_ui_t *ui,
     memset(act, 0, sizeof(*act));
 
     uint16_t pressed = (uint16_t)(in->buttons & ~ui->prev_buttons);
+    uint8_t  ext_pressed = (uint8_t)(in->ext_btns & (uint8_t)~ui->ext_prev_btns);
     uint32_t k_down  = in->keys & 0x07FFFFFFu;
     uint32_t prev_k  = ui->prev_keys & 0x07FFFFFFu;
     uint32_t k_press = k_down & ~prev_k;
-    ui->prev_buttons = in->buttons;
-    ui->prev_keys    = k_down;
+    uint64_t ext_k_down = in->ext_keys & ((1ULL << S1_MIDI_EXT_KEY_COUNT) - 1ULL);
+    uint64_t ext_prev_k = ui->ext_prev_keys & ((1ULL << S1_MIDI_EXT_KEY_COUNT) - 1ULL);
+    ui->prev_buttons  = in->buttons;
+    ui->prev_keys     = k_down;
+    ui->ext_prev_keys = ext_k_down;
 
     ui->midi_conn_mask = s1_midi_connected_mask(sys->midi_ports);
     s1_midi_ctrl_sync_ports(&ui->midi, sys->midi_ports);
     s1_midi_ctrl_tick(&ui->midi, now_ms, &act->midi_out);
+
+    /* Tier-2 physical faders 1..4 (with FADER BANK + soft takeover) */
+    ui_process_faders(ui, in, mix, now_ms);
+    ui->ext_prev_btns = in->ext_btns;
 
     /* Dedicated physical Master Volume potentiometer (always true hardware position) */
     if (in->master_pot_valid) {
@@ -485,6 +577,8 @@ void s1_ui_process_input(s1_ui_t *ui,
     /* ---- GLO Settings Screen Navigation (PRE/K1:NAV, SEL/OCT:SET) ---- */
     if (ui->screen == S1_SCR_GLO) {
         int nav = (int)in->enc[S1_ENC_PRESETS] + (int)in->enc[S1_ENC_K1];
+        if (ext_pressed & (1u << S1_EXT_BTN_PREV)) nav -= 1;
+        if (ext_pressed & (1u << S1_EXT_BTN_NEXT)) nav += 1;
         if (nav != 0) {
             int sel = ((int)ui->glo_sel + nav) % S1_GLO_COUNT;
             if (sel < 0) sel += S1_GLO_COUNT;
@@ -531,7 +625,7 @@ void s1_ui_process_input(s1_ui_t *ui,
     if (ui->screen == S1_SCR_MIDI) {
         ui->env_held = (in->buttons & (1u << S1_BTN_ENV)) ? 1u : 0u;
 
-        if (pressed & (1u << S1_BTN_FX)) {
+        if (pressed & (1u << S1_BTN_FX) || (ext_pressed & (1u << S1_EXT_BTN_KNOB_BANK))) {
             if (ui->midi.edit_open) {
                 ui->midi.edit_open = 0u;
                 char msg[40];
@@ -585,6 +679,16 @@ void s1_ui_process_input(s1_ui_t *ui,
                 }
             }
             ui->edit_just_entered = 0u;
+        }
+
+        if (ext_pressed & ((1u << S1_EXT_BTN_PREV) | (1u << S1_EXT_BTN_NEXT))) {
+            int step = (ext_pressed & (1u << S1_EXT_BTN_NEXT)) ? 1 : 3;
+            uint8_t nxt = (uint8_t)((ui->midi.active_port + (uint8_t)step) & 3u);
+            s1_midi_ctrl_select_port(&ui->midi, nxt, &act->midi_out);
+            const char *nm = sys->midi_ports[nxt].name[0] ? sys->midi_ports[nxt].name : "EMPTY";
+            char msg[40];
+            snprintf(msg, sizeof(msg), "TARGET P%u: %s", (unsigned)(nxt + 1u), nm);
+            s1_ui_hud(ui, msg, now_ms);
         }
 
         if (pressed & (1u << S1_BTN_SEL)) {
@@ -645,7 +749,7 @@ void s1_ui_process_input(s1_ui_t *ui,
             s1_ui_hud(ui, msg, now_ms);
         }
 
-        /* 27-Key Keyboard input: CHR (full 27 keys) or SCL (white keys + BK1..4 port + F#5 hold) */
+        /* Keyboard input: 37-key velocity bed when ext_keys_valid, else 27-key FM-1 bed */
         uint8_t ap = ui->midi.active_port & 3u;
         if (ui->midi.port[ap].cfg.key_mode == S1_MIDI_KEY_SCL) {
             if (k_press & (1u << S1_VOC_HOLD_KEY)) {
@@ -676,11 +780,36 @@ void s1_ui_process_input(s1_ui_t *ui,
                     break;
                 }
             }
-            s1_midi_ctrl_handle_keys(&ui->midi, k_down & 0x05AD5AD5u, prev_k & 0x05AD5AD5u,
-                                     mix->song_root, mix->song_scale, &act->midi_out);
+            if (in->ext_keys_valid) {
+                /* All white keys across 37-key bed (0x156AD56ADULL = C3..C6 white keys) */
+                const uint64_t wmask37 = 0x156AD56ADULL;
+                s1_midi_ctrl_handle_ext_keys(&ui->midi, ext_k_down & wmask37, ext_prev_k & wmask37,
+                                             in->key_vel, mix->song_root, mix->song_scale, &act->midi_out);
+            } else {
+                s1_midi_ctrl_handle_keys(&ui->midi, k_down & 0x05AD5AD5u, prev_k & 0x05AD5AD5u,
+                                         mix->song_root, mix->song_scale, &act->midi_out);
+            }
         } else {
-            s1_midi_ctrl_handle_keys(&ui->midi, k_down, prev_k,
-                                     mix->song_root, mix->song_scale, &act->midi_out);
+            if (in->ext_keys_valid) {
+                s1_midi_ctrl_handle_ext_keys(&ui->midi, ext_k_down, ext_prev_k,
+                                             in->key_vel, mix->song_root, mix->song_scale, &act->midi_out);
+            } else {
+                s1_midi_ctrl_handle_keys(&ui->midi, k_down, prev_k,
+                                         mix->song_root, mix->song_scale, &act->midi_out);
+            }
+        }
+
+        /* Tier-2 Pitch Bend & Mod Wheel */
+        if (in->pitch_valid) {
+            int32_t dp = (int32_t)in->pitch_bend - (int32_t)ui->last_pitch_bend;
+            if ((in->pitch_bend == 0 && ui->last_pitch_bend != 0) || dp >= 64 || dp <= -64) {
+                ui->last_pitch_bend = in->pitch_bend;
+                s1_midi_ctrl_send_pitch_bend(&ui->midi, in->pitch_bend, &act->midi_out);
+            }
+        }
+        if (in->mod_valid && in->mod_wheel != ui->last_mod_wheel) {
+            ui->last_mod_wheel = in->mod_wheel;
+            s1_midi_ctrl_send_mod(&ui->midi, in->mod_wheel, &act->midi_out);
         }
 
         /* Encoders in MIDI Mode: PRESETS=BPM, SELECT=Port Audio Vol, ALGO=Program Change, K1..4=CC/EDIT/ENV */
@@ -947,6 +1076,59 @@ void s1_ui_process_input(s1_ui_t *ui,
     }
 
     /* ---- ENV (4-Channel Levels: tap to toggle/latch, hold for momentary peek) ---- */
+    if (ext_pressed & (1u << S1_EXT_BTN_KNOB_BANK)) {
+        if (ui->k_mode == S1_KMODE_VOC) voc_exit(ui, mix, S1_KMODE_LEVELS);
+        if (ui->k_mode == S1_KMODE_LEVELS) {
+            if (scope < 0 && fx_is_ch_only(ui->focused_fx)) ui->focused_fx = S1_FX_LPF;
+            ui->k_mode = S1_KMODE_FX;
+            char msg[40];
+            snprintf(msg, sizeof(msg), "K%u-%u: FX EDIT",
+                     (unsigned)S1_KNOB_LABEL_BASE, (unsigned)(S1_KNOB_LABEL_BASE + 3u));
+            s1_ui_hud(ui, msg, now_ms);
+        } else {
+            ui->k_mode = S1_KMODE_LEVELS;
+            char msg[40];
+            snprintf(msg, sizeof(msg), "K%u-%u: MIX LEVELS",
+                     (unsigned)S1_KNOB_LABEL_BASE, (unsigned)(S1_KNOB_LABEL_BASE + 3u));
+            s1_ui_hud(ui, msg, now_ms);
+        }
+    }
+
+    if (ext_pressed & ((1u << S1_EXT_BTN_PREV) | (1u << S1_EXT_BTN_NEXT))) {
+        int dir = (ext_pressed & (1u << S1_EXT_BTN_NEXT)) ? +1 : -1;
+        if (ui->k_mode == S1_KMODE_EDIT) {
+            int pg = ((int)ui->edit_page + dir + 3) % 3;
+            ui->edit_page = (uint8_t)pg;
+            char msg[40];
+            if (scope >= 0) {
+                snprintf(msg, sizeof(msg), "CH%d EDIT %u/3 %s", (int)scope + 1,
+                         (unsigned)(pg + 1), (pg == 0) ? "KEY" : ((pg == 1) ? "IN" : "EQ"));
+            } else {
+                snprintf(msg, sizeof(msg), "MST EDIT %u/3 %s",
+                         (unsigned)(pg + 1), (pg == 0) ? "KEY" : ((pg == 1) ? "EQ" : "DUCK"));
+            }
+            s1_ui_hud(ui, msg, now_ms);
+        } else {
+            int sc = (int)ui->selected_ch + dir;
+            if (sc < -1) sc = (int)S1_MAX_CH - 1;
+            if (sc >= (int)S1_MAX_CH) sc = -1;
+            ui->selected_ch = (int8_t)sc;
+            ui->held_ch = -1;
+            if (sc < 0 && fx_is_ch_only(ui->focused_fx)) ui->focused_fx = S1_FX_LPF;
+            if (ui->k_mode == S1_KMODE_VOC && sc >= 0) {
+                mix->voc_ch = (int8_t)sc;
+                s1_voc_reset_state(&mix->voc_st);
+            }
+            if (sc < 0) s1_ui_hud(ui, "SCOPE: MASTER", now_ms);
+            else {
+                char msg[40];
+                snprintf(msg, sizeof(msg), "SELECTED CH%d", sc + 1);
+                s1_ui_hud(ui, msg, now_ms);
+            }
+        }
+        scope = s1_ui_active_scope(ui);
+    }
+
     if (pressed & (1u << S1_BTN_ENV)) {
         ui->env_held            = 1u;
         ui->env_down_ms         = now_ms;
@@ -958,11 +1140,17 @@ void s1_ui_process_input(s1_ui_t *ui,
         if (!ui->env_used_while_held && dur < S1_BK_HOLD_MS) {
             if (ui->env_prev_mode == S1_KMODE_LEVELS) {
                 ui->k_mode   = S1_KMODE_FX;
-                s1_ui_hud(ui, "K1-4: FX EDIT", now_ms);
+                char msg[40];
+                snprintf(msg, sizeof(msg), "K%u-%u: FX EDIT",
+                         (unsigned)S1_KNOB_LABEL_BASE, (unsigned)(S1_KNOB_LABEL_BASE + 3u));
+                s1_ui_hud(ui, msg, now_ms);
             } else {
                 if (ui->env_prev_mode == S1_KMODE_VOC) voc_exit(ui, mix, S1_KMODE_LEVELS);
                 ui->k_mode   = S1_KMODE_LEVELS;
-                s1_ui_hud(ui, "K1-4: MIX LEVELS", now_ms);
+                char msg[40];
+                snprintf(msg, sizeof(msg), "K%u-%u: MIX LEVELS",
+                         (unsigned)S1_KNOB_LABEL_BASE, (unsigned)(S1_KNOB_LABEL_BASE + 3u));
+                s1_ui_hud(ui, msg, now_ms);
             }
         } else {
             ui->k_mode   = ui->env_prev_mode;
@@ -1441,10 +1629,34 @@ void s1_ui_process_input(s1_ui_t *ui,
 }
 
 void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_ms, s1_leds_t *leds) {
+    /* Distinct category colors for the 16 FX pads (R,G,B capped <= 112 for clean USB power) */
+    static const uint8_t k_fx_pad_rgb[S1_FX_COUNT][3] = {
+        {  10u, 100u, 112u }, /* LP  cyan */
+        {  20u,  76u, 112u }, /* HP  sky */
+        { 112u,  44u,  12u }, /* CR  orange */
+        { 112u,  18u,  18u }, /* DR  red */
+        { 112u,  86u,  10u }, /* GT  amber */
+        {  96u, 104u,  14u }, /* TR  yellow */
+        {  72u,  30u, 112u }, /* MN  violet */
+        { 100u,  20u,  90u }, /* KL  magenta */
+        {  24u,  68u, 112u }, /* EC  azure */
+        {  40u,  44u, 112u }, /* RV  indigo */
+        {  16u, 110u,  72u }, /* CP  mint */
+        {  20u, 112u,  40u }, /* PH  emerald */
+        {  96u,  54u,  20u }, /* ST  copper */
+        {  90u,  30u, 112u }, /* TN  orchid */
+        {  20u,  96u,  96u }, /* CH  teal */
+        {  32u, 112u,  28u }  /* FB  lime */
+    };
     if (!ui || !mix || !leds) return;
     memset(leds, 0, sizeof(*leds));
 
     int8_t scope = s1_ui_active_scope(ui);
+
+    leds->ext_btn[S1_EXT_BTN_KNOB_BANK]  = (ui->screen == S1_SCR_MIXER && s1_ui_active_kmode(ui) == S1_KMODE_FX) ? 2u : 1u;
+    leds->ext_btn[S1_EXT_BTN_FADER_BANK] = (ui->fader_bank != 0u) ? 2u : 1u;
+    leds->ext_btn[S1_EXT_BTN_PREV]       = 1u;
+    leds->ext_btn[S1_EXT_BTN_NEXT]       = 1u;
 
     /* Screen indicator buttons */
     leds->btn[S1_BTN_HOME] = (ui->screen == S1_SCR_MIXER) ? 2u : 1u;
@@ -1509,6 +1721,33 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
             leds->key[19] = 1u; /* C5 landmark */
             for (uint8_t k = 0u; k < S1_KEY_COUNT; k++) {
                 if (act_k & (1u << k)) leds->key[k] = 2u;
+            }
+        }
+        /* RGB Pads on SEQ screen: P1..P4 targets (0..3), Hold (4), Layer All (5), CC Banks 1..4 (8..11) */
+        for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+            if (p == ap) {
+                leds->pad_rgb[p][0] = 16u; leds->pad_rgb[p][1] = 104u; leds->pad_rgb[p][2] = 112u;
+            } else if (ui->midi.target_mask & (1u << p)) {
+                leds->pad_rgb[p][0] = 84u; leds->pad_rgb[p][1] = 28u; leds->pad_rgb[p][2] = 112u;
+            } else if (ui->midi_conn_mask & (1u << p)) {
+                leds->pad_rgb[p][0] = 4u; leds->pad_rgb[p][1] = 20u; leds->pad_rgb[p][2] = 22u;
+            }
+        }
+        if (mp->hold_on) {
+            leds->pad_rgb[4][0] = 16u; leds->pad_rgb[4][1] = 112u; leds->pad_rgb[4][2] = 40u;
+        } else {
+            leds->pad_rgb[4][0] = 3u; leds->pad_rgb[4][1] = 14u; leds->pad_rgb[4][2] = 6u;
+        }
+        if (ui->midi.layer_all) {
+            leds->pad_rgb[5][0] = 96u; leds->pad_rgb[5][1] = 24u; leds->pad_rgb[5][2] = 112u;
+        } else {
+            leds->pad_rgb[5][0] = 10u; leds->pad_rgb[5][1] = 4u; leds->pad_rgb[5][2] = 12u;
+        }
+        for (uint8_t b = 0u; b < S1_MIDI_BANK_COUNT; b++) {
+            if (ui->midi.bank == b) {
+                leds->pad_rgb[8u + b][0] = 112u; leds->pad_rgb[8u + b][1] = 72u; leds->pad_rgb[8u + b][2] = 10u;
+            } else {
+                leds->pad_rgb[8u + b][0] = 12u; leds->pad_rgb[8u + b][1] = 8u; leds->pad_rgb[8u + b][2] = 2u;
             }
         }
         return;
@@ -1591,10 +1830,13 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
             uint8_t k = s1_voc_white_keys[w];
             if (act_w & (uint16_t)(1u << w)) {
                 leds->key[k] = 2u;
+                leds->pad_rgb[w][0] = 96u; leds->pad_rgb[w][1] = 36u; leds->pad_rgb[w][2] = 112u;
             } else if (s1_voc_is_root_wkey(&eff_v, w)) {
                 leds->key[k] = 1u;
+                leds->pad_rgb[w][0] = 16u; leds->pad_rgb[w][1] = 48u; leds->pad_rgb[w][2] = 44u;
             } else {
                 leds->key[k] = 0u;
+                leds->pad_rgb[w][0] = 4u; leds->pad_rgb[w][1] = 4u; leds->pad_rgb[w][2] = 8u;
             }
         }
     } else {
@@ -1609,18 +1851,39 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
         uint32_t phase = now_ms % 600u;
         for (uint8_t fx = 0; fx < S1_FX_COUNT; fx++) {
             uint8_t k = s1_fx_white_keys[fx];
+            const uint8_t *rgb = k_fx_pad_rgb[fx];
             if (scope < 0 && fx_is_ch_only(fx)) {
                 leds->key[k] = 0u;
             } else if (km == S1_KMODE_FX && fx == eff_focus) {
                 if (active_fx & S1_FX_BIT(fx)) {
                     leds->key[k] = (phase < 400u) ? 2u : 1u;
+                    if (phase < 400u) {
+                        leds->pad_rgb[fx][0] = rgb[0];
+                        leds->pad_rgb[fx][1] = rgb[1];
+                        leds->pad_rgb[fx][2] = rgb[2];
+                    } else {
+                        leds->pad_rgb[fx][0] = 36u;
+                        leds->pad_rgb[fx][1] = 36u;
+                        leds->pad_rgb[fx][2] = 36u;
+                    }
                 } else {
                     leds->key[k] = (phase < 300u) ? 1u : 0u;
+                    if (phase < 300u) {
+                        leds->pad_rgb[fx][0] = 28u;
+                        leds->pad_rgb[fx][1] = 28u;
+                        leds->pad_rgb[fx][2] = 28u;
+                    }
                 }
             } else if (active_fx & S1_FX_BIT(fx)) {
                 leds->key[k] = 2u;
+                leds->pad_rgb[fx][0] = rgb[0];
+                leds->pad_rgb[fx][1] = rgb[1];
+                leds->pad_rgb[fx][2] = rgb[2];
             } else {
                 leds->key[k] = 0u;
+                leds->pad_rgb[fx][0] = (uint8_t)(rgb[0] >> 4);
+                leds->pad_rgb[fx][1] = (uint8_t)(rgb[1] >> 4);
+                leds->pad_rgb[fx][2] = (uint8_t)(rgb[2] >> 4);
             }
         }
 
@@ -2456,7 +2719,9 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
         if (hx < 8) hx = 8;
         s1_text(fb, hx, 221, ui->hud_msg, amber, 1);
     } else {
-        s1_text(fb, 12, 221, "PRE/K1:NAV SEL/OCT:SET GLO:USB", acc, 1);
+        s1_text(fb, 12, 221,
+                (S1_KNOB_LABEL_BASE > 1u) ? "K4/K5:NAV K2/OCT:SET GLO:USB" : "PRE/K1:NAV SEL/OCT:SET GLO:USB",
+                acc, 1);
     }
 }
 
@@ -2549,7 +2814,7 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
         uint16_t bar_col = cyan;
 
         if (ui->env_held) {
-            snprintf(top_l, sizeof(top_l), "K%u CH%u", (unsigned)(k + 1u), (unsigned)(k + 1u));
+            snprintf(top_l, sizeof(top_l), "K%u CH%u", (unsigned)(k + S1_KNOB_LABEL_BASE), (unsigned)(k + 1u));
             snprintf(top_r, sizeof(top_r), mix->ch[k].active ? "LIVE" : "OFF");
             unsigned pct = (unsigned)(((int)mix->ch[k].level * 100 + 100) / 200);
             snprintf(big, sizeof(big), "%3u%%", pct);
@@ -2559,22 +2824,22 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
             bar_col = amber;
             if (mc->edit_page == 0u) {
                 if (k == 0u) {
-                    snprintf(top_l, sizeof(top_l), "K1 CHANNEL");
+                    snprintf(top_l, sizeof(top_l), "K%u CHANNEL", (unsigned)(k + S1_KNOB_LABEL_BASE));
                     snprintf(top_r, sizeof(top_r), "1..16");
                     snprintf(big, sizeof(big), "CH%02u", (unsigned)(mp->cfg.ch + 1u));
                     bar_val = (uint16_t)(((uint32_t)mp->cfg.ch * 32767u) / 15u);
                 } else if (k == 1u) {
-                    snprintf(top_l, sizeof(top_l), "K2 VELOCITY");
+                    snprintf(top_l, sizeof(top_l), "K%u VELOCITY", (unsigned)(k + S1_KNOB_LABEL_BASE));
                     snprintf(top_r, sizeof(top_r), "1..127");
                     snprintf(big, sizeof(big), "%3u", (unsigned)mp->cfg.vel);
                     bar_val = (uint16_t)(((uint32_t)mp->cfg.vel * 32767u) / 127u);
                 } else if (k == 2u) {
-                    snprintf(top_l, sizeof(top_l), "K3 KEYMAP");
+                    snprintf(top_l, sizeof(top_l), "K%u KEYMAP", (unsigned)(k + S1_KNOB_LABEL_BASE));
                     snprintf(top_r, sizeof(top_r), "MODE");
                     snprintf(big, sizeof(big), "%s", mp->cfg.key_mode ? "SCL" : "CHR");
                     bar_val = mp->cfg.key_mode ? 32767u : 0u;
                 } else {
-                    snprintf(top_l, sizeof(top_l), "K4 MIDI CLK");
+                    snprintf(top_l, sizeof(top_l), "K%u MIDI CLK", (unsigned)(k + S1_KNOB_LABEL_BASE));
                     snprintf(top_r, sizeof(top_r), "SYNC");
                     snprintf(big, sizeof(big), "%s", mp->cfg.clk_en ? "ON" : "OFF");
                     bar_val = mp->cfg.clk_en ? 32767u : 0u;
@@ -2583,13 +2848,13 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
                 uint8_t idx = (mc->port[k].cfg.multi_cc_idx < S1_MIDI_TOTAL_CCS) ? mc->port[k].cfg.multi_cc_idx : 0u;
                 uint8_t b = (uint8_t)(idx / S1_MIDI_CC_PER_BANK);
                 uint8_t s = (uint8_t)(idx % S1_MIDI_CC_PER_BANK);
-                snprintf(top_l, sizeof(top_l), "K%u P%u:%s", (unsigned)(k + 1u), (unsigned)(k + 1u), mc->port[k].cfg.cc_lbl[b][s]);
+                snprintf(top_l, sizeof(top_l), "K%u P%u:%s", (unsigned)(k + S1_KNOB_LABEL_BASE), (unsigned)(k + 1u), mc->port[k].cfg.cc_lbl[b][s]);
                 snprintf(top_r, sizeof(top_r), "MLT");
                 snprintf(big, sizeof(big), "C%03u", (unsigned)mc->port[k].cfg.cc_num[b][s]);
                 bar_val = (uint16_t)(((uint32_t)mc->port[k].cfg.cc_num[b][s] * 32767u) / 127u);
             } else {
                 uint8_t b = mc->bank;
-                snprintf(top_l, sizeof(top_l), "K%u %s", (unsigned)(k + 1u), mp->cfg.cc_lbl[b][k]);
+                snprintf(top_l, sizeof(top_l), "K%u %s", (unsigned)(k + S1_KNOB_LABEL_BASE), mp->cfg.cc_lbl[b][k]);
                 snprintf(top_r, sizeof(top_r), "MAP");
                 snprintf(big, sizeof(big), "C%03u", (unsigned)mp->cfg.cc_num[b][k]);
                 bar_val = (uint16_t)(((uint32_t)mp->cfg.cc_num[b][k] * 32767u) / 127u);
@@ -2608,7 +2873,7 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
         } else {
             uint8_t b = mc->bank;
             uint8_t val = mp->cc_val[b][k];
-            snprintf(top_l, sizeof(top_l), "K%u %s", (unsigned)(k + 1u), mp->cfg.cc_lbl[b][k]);
+            snprintf(top_l, sizeof(top_l), "K%u %s", (unsigned)(k + S1_KNOB_LABEL_BASE), mp->cfg.cc_lbl[b][k]);
             snprintf(top_r, sizeof(top_r), "C%03u", (unsigned)mp->cfg.cc_num[b][k]);
             snprintf(big, sizeof(big), "%3u", (unsigned)val);
             bar_val = (uint16_t)(((uint32_t)val * 32767u) / 127u);

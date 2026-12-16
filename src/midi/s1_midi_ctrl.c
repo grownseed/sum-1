@@ -291,6 +291,108 @@ void s1_midi_ctrl_handle_keys(s1_midi_ctrl_t *mc, uint32_t keys_down, uint32_t p
     }
 }
 
+int s1_midi_ctrl_ext_key_to_note(const s1_midi_ctrl_t *mc, uint8_t port, uint8_t ext_key_idx,
+                                  uint8_t song_root, uint8_t song_scale) {
+    if (!mc || port >= S1_MIDI_PORTS || ext_key_idx >= S1_MIDI_EXT_KEY_COUNT) return -1;
+    const s1_midi_dev_cfg_t *c = &mc->port[port].cfg;
+    int oct = clamp_i((int)c->oct, -3, 3);
+    if (c->key_mode == S1_MIDI_KEY_SCL) {
+        static const int8_t k_semi_deg[12] = { 0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6 };
+        int semi = (int)(ext_key_idx % 12u);
+        int step_in_oct = (int)k_semi_deg[semi];
+        if (step_in_oct < 0) return -1;
+        int deg = (int)(ext_key_idx / 12u) * 7 + step_in_oct;
+        uint8_t sidx = (song_scale < S1_VOC_SCL_COUNT) ? song_scale : (uint8_t)S1_VOC_SCL_MAJ;
+        const midi_scl_def_t *sd = &k_midi_scales[sidx];
+        int octs = deg / (int)sd->len;
+        int step = deg % (int)sd->len;
+        int note = 48 + (int)(song_root % 12u) + (oct + octs) * 12 + (int)sd->iv[step];
+        return clamp_i(note, 0, 127);
+    }
+    int note = 48 + (int)ext_key_idx + oct * 12; /* key 0 = C3 (48), key 5 = F3 (53), key 36 = C6 (84) */
+    return clamp_i(note, 0, 127);
+}
+
+void s1_midi_ctrl_handle_ext_keys(s1_midi_ctrl_t *mc, uint64_t ext_down, uint64_t prev_ext,
+                                  const uint8_t key_vel[S1_MIDI_EXT_KEY_COUNT],
+                                  uint8_t song_root, uint8_t song_scale, s1_midi_out_buf_t *out) {
+    if (!mc) return;
+    uint64_t mask37   = (1ULL << S1_MIDI_EXT_KEY_COUNT) - 1ULL;
+    uint64_t down     = ext_down & mask37;
+    uint64_t prev     = prev_ext & mask37;
+    uint64_t pressed  = down & ~prev;
+    uint64_t released = prev & ~down;
+    if (!pressed && !released) return;
+
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        if (!(mc->target_mask & (1u << p))) continue;
+        s1_midi_port_t *mp = &mc->port[p];
+        uint8_t pmask = (uint8_t)(1u << p);
+
+        if (released) {
+            for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
+                uint8_t k = mp->live_keys[i];
+                uint8_t n = mp->live_notes[i];
+                if (k >= S1_MIDI_EXT_KEY_COUNT || n == 0xFFu) continue;
+                if (released & (1ULL << k)) {
+                    mp->live_keys[i]  = 0xFFu;
+                    mp->live_notes[i] = 0xFFu;
+                    if (!mp->hold_on && !note_in_arr(mp->live_notes, n) && !note_in_arr(mp->held_notes, n)) {
+                        emit_evt(out, pmask, s1_midi_ump_note_off(mp->cfg.cable, mp->cfg.ch, n), false);
+                    }
+                }
+            }
+        }
+
+        if (pressed) {
+            bool had_live = any_note_in_arr(mp->live_notes);
+            bool cleared_old_latch = false;
+            for (uint8_t k = 0u; k < S1_MIDI_EXT_KEY_COUNT; k++) {
+                if (!(pressed & (1ULL << k))) continue;
+                int note = s1_midi_ctrl_ext_key_to_note(mc, p, k, song_root, song_scale);
+                if (note < 0) continue;
+                if (mp->hold_on && !had_live && !cleared_old_latch) {
+                    cleared_old_latch = true;
+                    release_note_array(mp, p, mp->held_notes, mp->live_notes, out);
+                }
+                uint8_t n = (uint8_t)note;
+                for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
+                    if (mp->live_keys[i] == 0xFFu) {
+                        mp->live_keys[i]  = k;
+                        mp->live_notes[i] = n;
+                        break;
+                    }
+                }
+                if (mp->hold_on) (void)add_note_slot(mp->held_notes, n);
+                uint8_t vel = (key_vel && key_vel[k] > 0u) ? (uint8_t)(key_vel[k] & 0x7Fu) : mp->cfg.vel;
+                if (vel == 0u) vel = 1u;
+                emit_evt(out, pmask, s1_midi_ump_note_on(mp->cfg.cable, mp->cfg.ch, n, vel), false);
+            }
+        }
+    }
+}
+
+void s1_midi_ctrl_send_pitch_bend(s1_midi_ctrl_t *mc, int16_t bend14, s1_midi_out_buf_t *out) {
+    if (!mc) return;
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        if (!(mc->target_mask & (1u << p))) continue;
+        s1_midi_port_t *mp = &mc->port[p];
+        emit_evt(out, (uint8_t)(1u << p),
+                 s1_midi_ump_pitch_bend(mp->cfg.cable, mp->cfg.ch, bend14), false);
+    }
+}
+
+void s1_midi_ctrl_send_mod(s1_midi_ctrl_t *mc, uint8_t mod7, s1_midi_out_buf_t *out) {
+    if (!mc) return;
+    uint8_t v = (uint8_t)(mod7 & 0x7Fu);
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        if (!(mc->target_mask & (1u << p))) continue;
+        s1_midi_port_t *mp = &mc->port[p];
+        emit_evt(out, (uint8_t)(1u << p),
+                 s1_midi_ump_cc(mp->cfg.cable, mp->cfg.ch, 1u, v), true);
+    }
+}
+
 void s1_midi_ctrl_release_live(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out) {
     if (!mc) return;
     for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {

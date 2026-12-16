@@ -29,6 +29,7 @@ extern "C" {
 #define S1_MIDI_PGM_DEBOUNCE_MS 120u
 #define S1_MIDI_PGM_UNSET      0xFFu
 #define S1_MIDI_KEY_COUNT      27u
+#define S1_MIDI_EXT_KEY_COUNT  37u
 
 typedef enum {
     S1_MIDI_KEY_CHR = 0,
@@ -57,6 +58,14 @@ static inline uint32_t s1_midi_ump_cc(uint8_t cable, uint8_t ch, uint8_t cc, uin
 
 static inline uint32_t s1_midi_ump_pgm(uint8_t cable, uint8_t ch, uint8_t pgm) {
     return s1_midi_ump3(cable, 0x0Cu, (uint8_t)(0xC0u | (ch & 0x0Fu)), pgm & 0x7Fu, 0u);
+}
+
+static inline uint32_t s1_midi_ump_pitch_bend(uint8_t cable, uint8_t ch, int16_t bend14) {
+    int32_t v = (int32_t)bend14 + 8192;
+    if (v < 0) v = 0;
+    if (v > 16383) v = 16383;
+    return s1_midi_ump3(cable, 0x0Eu, (uint8_t)(0xE0u | (ch & 0x0Fu)),
+                        (uint8_t)(v & 0x7Fu), (uint8_t)((v >> 7) & 0x7Fu));
 }
 
 typedef struct {
@@ -134,6 +143,15 @@ int  s1_midi_ctrl_key_to_note(const s1_midi_ctrl_t *mc, uint8_t port, uint8_t ke
 /* Process 27-key transitions (CHR or SCL mode) across all armed target ports */
 void s1_midi_ctrl_handle_keys(s1_midi_ctrl_t *mc, uint32_t keys_down, uint32_t prev_keys,
                               uint8_t song_root, uint8_t song_scale, s1_midi_out_buf_t *out);
+
+/* Extended 37-key velocity keyboard (C3..C6) + pitch bend + mod wheel helpers */
+int  s1_midi_ctrl_ext_key_to_note(const s1_midi_ctrl_t *mc, uint8_t port, uint8_t ext_key_idx,
+                                  uint8_t song_root, uint8_t song_scale);
+void s1_midi_ctrl_handle_ext_keys(s1_midi_ctrl_t *mc, uint64_t ext_down, uint64_t prev_ext,
+                                  const uint8_t key_vel[S1_MIDI_EXT_KEY_COUNT],
+                                  uint8_t song_root, uint8_t song_scale, s1_midi_out_buf_t *out);
+void s1_midi_ctrl_send_pitch_bend(s1_midi_ctrl_t *mc, int16_t bend14, s1_midi_out_buf_t *out);
+void s1_midi_ctrl_send_mod(s1_midi_ctrl_t *mc, uint8_t mod7, s1_midi_out_buf_t *out);
 
 /* Release only unlatched live fingers (preserves held_notes on latched ports) */
 void s1_midi_ctrl_release_live(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out);
