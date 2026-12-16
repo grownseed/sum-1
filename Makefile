@@ -26,6 +26,7 @@ $(BUILD_DIR)/test_spike: tests/test_spike.c src/mix/s1_dsp.h src/mix/s1_stream.c
 test: bbs $(BUILD_DIR)/test_spike
 	./$(BUILD_DIR)/test_spike
 	node tests/test_bbs.mjs
+	node tests/test_flasher.mjs
 
 # Flashable WL82 firmware package (run inside the WL82 Docker image, see README)
 firmware: bbs

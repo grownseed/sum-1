@@ -4468,6 +4468,288 @@ static void test_midi_proto(void) {
     assert(act.midi_out.cnt == 1u && act.midi_out.evts[0].ump == s1_midi_ump_note_on(2u, 9u, 60u, 127u));
 }
 
+typedef struct {
+    uint8_t win1[2u * S1_OTA_SECTOR_SIZE]; /* [0x0A3000..0x0A5000) */
+    uint8_t win2[2u * S1_OTA_SECTOR_SIZE]; /* [0x0C2000..0x0C4000) */
+    uint32_t erase_hits;
+    uint32_t write_hits;
+} smk_split_flash_t;
+
+static int smk_split_rd(void *ctx, uint32_t off, void *dst, uint32_t n) {
+    smk_split_flash_t *f = (smk_split_flash_t *)ctx;
+    if (off >= 0x0A3000u && off + n <= 0x0A5000u) {
+        memcpy(dst, f->win1 + (off - 0x0A3000u), n);
+        return 0;
+    }
+    if (off >= 0x0C2000u && off + n <= 0x0C4000u) {
+        memcpy(dst, f->win2 + (off - 0x0C2000u), n);
+        return 0;
+    }
+    return -1;
+}
+static int smk_split_erase(void *ctx, uint32_t off) {
+    smk_split_flash_t *f = (smk_split_flash_t *)ctx;
+    f->erase_hits++;
+    if (off >= 0x0A3000u && off + S1_OTA_SECTOR_SIZE <= 0x0A5000u) {
+        memset(f->win1 + (off - 0x0A3000u), 0xFF, S1_OTA_SECTOR_SIZE);
+        return 0;
+    }
+    if (off >= 0x0C2000u && off + S1_OTA_SECTOR_SIZE <= 0x0C4000u) {
+        memset(f->win2 + (off - 0x0C2000u), 0xFF, S1_OTA_SECTOR_SIZE);
+        return 0;
+    }
+    return -1;
+}
+static int smk_split_wr(void *ctx, uint32_t off, const void *src, uint32_t n) {
+    smk_split_flash_t *f = (smk_split_flash_t *)ctx;
+    f->write_hits++;
+    if (off >= 0x0A3000u && off + n <= 0x0A5000u) {
+        memcpy(f->win1 + (off - 0x0A3000u), src, n);
+        return 0;
+    }
+    if (off >= 0x0C2000u && off + n <= 0x0C4000u) {
+        memcpy(f->win2 + (off - 0x0C2000u), src, n);
+        return 0;
+    }
+    return -1;
+}
+
+static void smk_split_get_hw(void *ctx, s1_hw_info_t *out) {
+    (void)ctx;
+    memset(out, 0, sizeof(*out));
+    out->flash_ok    = 1u;
+    out->flash_jedec = 0xEB6014u;
+    out->version     = "0.10.0";
+}
+
+static bool smk_range_safe(uint32_t lo, uint32_t hi) {
+    if (hi <= lo) return false;
+    /* Protected ranges on SMK-37: [0,0x4000) boot, [0xC0000,0xC2000) BTIF+USRTRIM, [0xF4000,0x100000) USR+key_mac */
+    if (lo < 0x004000u) return false;
+    if (lo < 0x0C2000u && hi > 0x0C0000u) return false;
+    if (hi > 0x0F4000u) return false;
+    return true;
+}
+
+static void test_smk37_flash_ota_and_tier2(void) {
+    /* 0. Verify SMK-37 flash partition map never touches protected boot/BTIF/USRTRIM/USR regions */
+    assert(smk_range_safe(0x004000u, 0x09D000u)); /* app slot */
+    assert(smk_range_safe(0x09D000u, 0x09E000u)); /* wifi cfg */
+    assert(smk_range_safe(0x09E000u, 0x0A0000u)); /* store sec0/sec1 */
+    assert(smk_range_safe(0x0A0000u, 0x0A1000u)); /* scenes */
+    assert(smk_range_safe(0x0A1000u, 0x0A3000u)); /* midi sec0/sec1 */
+    assert(smk_range_safe(0x0A3000u, 0x0BB000u)); /* Wi-Fi OTA stage1 */
+    assert(smk_range_safe(0x0BB000u, 0x0C0000u)); /* M-UPGRADE OTA_AREA */
+    assert(smk_range_safe(0x0C2000u, 0x0EB000u)); /* Wi-Fi OTA stage2 */
+    assert(!smk_range_safe(0x000000u, 0x004000u));
+    assert(!smk_range_safe(0x0C0000u, 0x0C1000u));
+    assert(!smk_range_safe(0x0C1000u, 0x0C2000u));
+    assert(!smk_range_safe(0x0F4000u, 0x100000u));
+
+    /* 1. Verify split-window OTA stage offsets skip protected BTIF/USRTRIM [0x0C0000..0x0C2000) */
+    smk_split_flash_t sf;
+    memset(&sf, 0xFF, sizeof(sf));
+    sf.erase_hits = 0u;
+    sf.write_hits = 0u;
+
+    s1_sched_t sched;
+    s1_diag_t diag;
+    s1_sched_init(&sched, S1_POLL_BULK_EMU);
+    s1_diag_init(&diag);
+    uint8_t sec_buf[S1_OTA_SECTOR_SIZE];
+    s1_rpc_ops_t ops = { 0 };
+    ops.flash_read    = smk_split_rd;
+    ops.flash_erase4k = smk_split_erase;
+    ops.flash_write   = smk_split_wr;
+    ops.get_hw        = smk_split_get_hw;
+
+    s1_rpc_t rpc;
+    s1_rpc_init(&rpc, &sched, &diag, sec_buf, 0x0A3000u, 0x0A5000u, &ops, &sf);
+    s1_rpc_set_ota_stage2(&rpc, 0x0C2000u, 0x0C4000u);
+
+    assert(s1_ota_stage_slot_off(&rpc.ota, 0u) == 0x0A3000u);
+    assert(s1_ota_stage_slot_off(&rpc.ota, 1u) == 0x0A4000u);
+    assert(s1_ota_stage_slot_off(&rpc.ota, 2u) == 0x0C2000u);
+    assert(s1_ota_stage_slot_off(&rpc.ota, 3u) == 0x0C3000u);
+    assert(s1_ota_stage_slot_off(&rpc.ota, 4u) == 0u);
+
+    /* Upload 3 sectors (slots 0, 1 -> stage1; slot 2 -> stage2 across the 0x0C0000..0x0C2000 hole) */
+    uint8_t secs[3][S1_OTA_SECTOR_SIZE];
+    uint32_t offs[3] = { 0x004000u, 0x005000u, 0x006000u };
+    uint32_t tot_crc = 0u;
+    for (uint32_t s = 0u; s < 3u; s++) {
+        for (size_t i = 0u; i < S1_OTA_SECTOR_SIZE; i++) {
+            secs[s][i] = (uint8_t)((s + 1u) * 37u + (uint32_t)i);
+        }
+        uint8_t ole[4] = {
+            (uint8_t)offs[s], (uint8_t)(offs[s] >> 8),
+            (uint8_t)(offs[s] >> 16), (uint8_t)(offs[s] >> 24)
+        };
+        tot_crc = s1_crc32_update(tot_crc, ole, 4u);
+        tot_crc = s1_crc32_update(tot_crc, secs[s], S1_OTA_SECTOR_SIZE);
+    }
+    uint8_t rep[S1_RPC_MAX_REPLY];
+    char cmd[96];
+    snprintf(cmd, sizeof(cmd), "0001 ota_begin 3 %08x", (unsigned)tot_crc);
+    size_t rn = s1_rpc_handle(&rpc, (const uint8_t *)cmd, strlen(cmd), rep, sizeof(rep));
+    assert(rn > 0u && strstr((char *)rep, "\"ok\":1") != NULL);
+
+    for (uint32_t s = 0u; s < 3u; s++) {
+        uint8_t ckt[S1_OTA_CHUNK_PKT];
+        ckt[0] = 0x01u; ckt[1] = 'O'; ckt[2] = 'T'; ckt[3] = 'A';
+        for (uint8_t ci = 0u; ci < 4u; ci++) {
+            uint16_t sq = (uint16_t)(s * 4u + ci);
+            ckt[4] = (uint8_t)sq; ckt[5] = (uint8_t)(sq >> 8);
+            ckt[6] = (uint8_t)s;  ckt[7] = ci;
+            ckt[8] = (uint8_t)offs[s]; ckt[9] = (uint8_t)(offs[s] >> 8);
+            ckt[10] = (uint8_t)(offs[s] >> 16); ckt[11] = (uint8_t)(offs[s] >> 24);
+            const uint8_t *p = secs[s] + (size_t)ci * S1_OTA_CHUNK_SIZE;
+            uint32_t cc = s1_crc32(p, S1_OTA_CHUNK_SIZE);
+            ckt[12] = (uint8_t)cc; ckt[13] = (uint8_t)(cc >> 8);
+            ckt[14] = (uint8_t)(cc >> 16); ckt[15] = (uint8_t)(cc >> 24);
+            memcpy(ckt + 16, p, S1_OTA_CHUNK_SIZE);
+            rn = s1_rpc_handle(&rpc, ckt, sizeof(ckt), rep, sizeof(rep));
+            assert(rn > 0u && strstr((char *)rep, "\"ok\":1") != NULL);
+        }
+        uint32_t sc = s1_crc32(secs[s], S1_OTA_SECTOR_SIZE);
+        snprintf(cmd, sizeof(cmd), "001%u ota_slot_check %u %08x %08x",
+                 (unsigned)s, (unsigned)s, (unsigned)offs[s], (unsigned)sc);
+        rn = s1_rpc_handle(&rpc, (const uint8_t *)cmd, strlen(cmd), rep, sizeof(rep));
+        assert(rn > 0u && strstr((char *)rep, "\"ok\":1") != NULL);
+    }
+    snprintf(cmd, sizeof(cmd), "0020 ota_commit %08x", (unsigned)tot_crc);
+    rn = s1_rpc_handle(&rpc, (const uint8_t *)cmd, strlen(cmd), rep, sizeof(rep));
+    assert(rn > 0u && strstr((char *)rep, "\"ok\":1") != NULL);
+    assert(sf.erase_hits == 3u);
+    assert(memcmp(sf.win1, secs[0], S1_OTA_SECTOR_SIZE) == 0);
+    assert(memcmp(sf.win1 + S1_OTA_SECTOR_SIZE, secs[1], S1_OTA_SECTOR_SIZE) == 0);
+    assert(memcmp(sf.win2, secs[2], S1_OTA_SECTOR_SIZE) == 0);
+
+    /* 2. Tier-2 UI & MIDI: FADER BANK cycling + soft takeover, < / > / KNOB BANK, 37-key + wheels, SEQ pads */
+    s1_mixer_t mix;
+    s1_ui_t ui;
+    s1_sys_status_t sys;
+    s1_ui_actions_t act;
+    s1_input_t in;
+    s1_mixer_init(&mix);
+    s1_ui_init(&ui);
+    memset(&sys, 0, sizeof(sys));
+    sys.midi_ports[0].connected = 1u;
+    sys.midi_ports[1].connected = 1u;
+    sys.midi_ports[2].connected = 1u;
+    mix.ch[0].active = 1u;
+    mix.ch[0].level = 180u;
+
+    /* First valid sample arms initial slider position at 40 without jumping level 180 */
+    memset(&in, 0, sizeof(in));
+    in.fader_valid_mask = 0x0Fu;
+    in.faders[0] = 40u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 100u, &act);
+    assert(mix.ch[0].level == 180u && ui.fader_caught[0] == 0u);
+
+    /* Moving 40 -> 90 still below cur8 (180): must NOT catch yet */
+    in.faders[0] = 90u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 133u, &act);
+    assert(mix.ch[0].level == 180u && ui.fader_caught[0] == 0u);
+
+    /* Crossing 180 (90 -> 190) catches fader and updates mix->ch[0].level */
+    in.faders[0] = 190u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 166u, &act);
+    assert(ui.fader_caught[0] == 1u && mix.ch[0].level == 190u);
+
+    /* FADER BANK cycles LVL(0) -> PAN(1) -> ECHO(2) -> REVERB(3) -> LVL(0) and resets catch */
+    for (uint8_t b = 1u; b <= 4u; b++) {
+        in.ext_btns = (1u << S1_EXT_BTN_FADER_BANK);
+        s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 200u + b * 20u, &act);
+        assert(ui.fader_bank == (b & 3u) && ui.fader_caught[0] == 0u);
+        in.ext_btns = 0u;
+        s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 210u + b * 20u, &act);
+    }
+
+    /* < / > step pages on MIXER EDIT, KNOB BANK switches K-mode/focus cleanly */
+    in.buttons = (1u << S1_BTN_EDIT);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 400u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 430u, &act);
+    assert(ui.k_mode == S1_KMODE_EDIT && ui.edit_page == 0u);
+    in.ext_btns = (1u << S1_EXT_BTN_NEXT);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 460u, &act);
+    assert(ui.edit_page == 1u);
+    in.ext_btns = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 480u, &act);
+    in.ext_btns = (1u << S1_EXT_BTN_PREV);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 500u, &act);
+    assert(ui.edit_page == 0u);
+    in.ext_btns = 0u;
+
+    /* Category pad RGB colors in channel-scoped FX view: all 16 pads populated non-zero */
+    ui.selected_ch = 0;
+    s1_leds_t leds;
+    s1_ui_compute_leds(&ui, &mix, 520u, &leds);
+    uint8_t nonzero_pads = 0u;
+    for (uint8_t p = 0u; p < 16u; p++) {
+        if (leds.pad_rgb[p][0] || leds.pad_rgb[p][1] || leds.pad_rgb[p][2]) nonzero_pads++;
+    }
+    assert(nonzero_pads == 16u);
+
+    /* Switch to SEQ (S1_SCR_MIDI) and exercise pads, 37-key velocity, pitch bend, mod wheel */
+    in.buttons = (1u << S1_BTN_SEQ);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 600u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 620u, &act);
+    assert(ui.screen == S1_SCR_MIDI);
+
+    /* Pads: pad 1 selects port 1; pad 4 toggles Hold; pad 5 toggles Layer All; pad 10 sets CC bank 2 */
+    in.pads = (1u << 1);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 640u, &act);
+    assert(ui.midi.active_port == 1u);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 650u, &act);
+
+    in.pads = (1u << 4);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 660u, &act);
+    assert(ui.midi.port[1].hold_on == 1u);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 670u, &act);
+
+    in.pads = (1u << 5);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 680u, &act);
+    assert(ui.midi.layer_all == 1u);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 690u, &act);
+
+    in.pads = (1u << 10);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 700u, &act);
+    assert(ui.midi.bank == 2u);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 710u, &act);
+
+    /* Turn layer all back off & re-select port 0, then trigger 37-key outer notes + wheels */
+    in.pads = (1u << 5);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 720u, &act);
+    in.pads = (1u << 0);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 730u, &act);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 740u, &act);
+
+    ui.midi.port[0].cfg.key_mode = S1_MIDI_KEY_CHR;
+    ui.midi.port[0].cfg.oct = 0;
+    in.ext_keys_valid = 1u;
+    in.ext_keys = (1ULL << 0) | (1ULL << 36); /* C3 (48) and C6 (84) */
+    in.key_vel[0] = 110u;
+    in.key_vel[36] = 45u;
+    in.pitch_valid = 1u;
+    in.pitch_bend = -4096;
+    in.mod_valid = 1u;
+    in.mod_wheel = 88u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 760u, &act);
+    assert(act.midi_out.cnt == 4u);
+    assert(act.midi_out.evts[0].ump == s1_midi_ump_note_on(0u, 0u, 48u, 110u));
+    assert(act.midi_out.evts[1].ump == s1_midi_ump_note_on(0u, 0u, 84u, 45u));
+    assert(act.midi_out.evts[2].ump == s1_midi_ump_pitch_bend(0u, 0u, -4096));
+    assert(act.midi_out.evts[3].ump == s1_midi_ump_cc(0u, 0u, 1u, 88u));
+}
+
 int main(void) {
     test_fm1_descriptor();
     test_scheduler_round_robin();
@@ -4498,6 +4780,7 @@ int main(void) {
     test_midi_proto();
     test_mini_tcp();
     test_usb_ncm_net();
-    printf("PASS: SUM-1 host tests (UAC1, scheduler, peaks, budget, stats, text, Wi-Fi cfg/mDNS, diag/capture, RPC/OTA, 4-ch mixer/FX, UI/GLO/LEDs, flash persistence, vocoder, autotune, choir, boot splash, s1_proto, mini_tcp, usb_ncm)\n");
+    test_smk37_flash_ota_and_tier2();
+    printf("PASS: SUM-1 host tests (UAC1, scheduler, peaks, budget, stats, text, Wi-Fi cfg/mDNS, diag/capture, RPC/OTA, SMK-37 split-OTA/Tier2, 4-ch mixer/FX, UI/GLO/LEDs, flash persistence, vocoder, autotune, choir, boot splash, s1_proto, mini_tcp, usb_ncm)\n");
     return 0;
 }
