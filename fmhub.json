@@ -1,10 +1,16 @@
 {
-  "what": "4-channel USB audio mixer & 4-port USB-MIDI controller firmware for M-VAVE FM-1 and SMK-37 (Pro/Elite/MKE-P37) with 3-band EQ, per-channel & master FX (Vocoder, Auto-Tune, Choir, Anti-Feedback, reverb, dub echo, ducker), Quick Mix scenes, chromatic tuner, CC banks/MULTI/Hold/Layer, clock sync, plus a self-hosted browser companion over USB Ethernet, Wi-Fi, WebMIDI, or BLE-MIDI.",
+  "what": "4-channel USB audio mixer & 4-port USB-MIDI controller with 3-band EQ, 16 FX (Vocoder, Auto-Tune, Choir, Anti-Feedback, reverb, dub echo, ducker), Quick Mix scenes, tuner, CC banks/MULTI/Hold/Layer, clock sync, and a self-hosted web companion over Wi-Fi, USB, or BLE-MIDI.",
   "kinds": [
     "other"
   ],
   "image": "docs/hub-card.png",
   "color": "#FFB400",
   "sounds": "none",
-  "verify": "hub-6f959eec"
+  "verify": "hub-6f959eec",
+  "smk37": {
+    "what": "4-channel USB audio mixer & 4-port MIDI controller for SMK-37 (Pro/Elite/MKE-P37): 16 RGB pads, 4 bankable faders, 37 velocity keys, FX Pitch/Mod wheels, sustain pedal, TRS MIDI Out, 3-band EQ, 16 FX (Vocoder/Auto-Tune/Choir/Anti-FB), scenes, and browser companion.",
+    "image": "docs/hub-card.png",
+    "install": "https://sum-1.io/#flash",
+    "guide": "https://sum-1.io/cheatsheet-smk37.html"
+  }
 }
