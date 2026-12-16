@@ -6,6 +6,8 @@
   "image": "docs/hub-card.png",
   "color": "#FFB400",
   "sounds": "none",
+  "install": "https://sum-1.io/#flash",
+  "guide": "https://sum-1.io/cheatsheet-fm1.html",
   "verify": "hub-6f959eec",
   "smk37": {
     "what": "4-channel USB audio mixer & 4-port MIDI controller for SMK-37 (Pro/Elite/MKE-P37): 16 RGB pads, 4 bankable faders, 37 velocity keys, FX Pitch/Mod wheels, sustain pedal, TRS MIDI Out, 3-band EQ, 16 FX (Vocoder/Auto-Tune/Choir/Anti-FB), scenes, and browser companion.",
