@@ -166,6 +166,8 @@ typedef struct {
     int16_t  pitch_bend;             /* -8192..+8191 */
     uint8_t  mod_valid;              /* 1 if mod wheel active */
     uint8_t  mod_wheel;              /* 0..127 */
+    uint8_t  pedal_valid;            /* 1 if sustain pedal active */
+    uint8_t  pedal_down;             /* 0/1 sustain pedal state */
 } s1_input_t;
 
 /* Actions emitted by UI to platform layer */
@@ -303,6 +305,7 @@ typedef struct {
     uint8_t        wheel_fx_pitch_active;
     uint8_t        wheel_saved_lpf;
     uint8_t        wheel_saved_hpf;
+    uint8_t        prev_pedal;
 } s1_ui_t;
 
 void       s1_ui_init(s1_ui_t *ui);

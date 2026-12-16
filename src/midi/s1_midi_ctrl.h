@@ -152,6 +152,7 @@ void s1_midi_ctrl_handle_ext_keys(s1_midi_ctrl_t *mc, uint64_t ext_down, uint64_
                                   uint8_t song_root, uint8_t song_scale, s1_midi_out_buf_t *out);
 void s1_midi_ctrl_send_pitch_bend(s1_midi_ctrl_t *mc, int16_t bend14, s1_midi_out_buf_t *out);
 void s1_midi_ctrl_send_mod(s1_midi_ctrl_t *mc, uint8_t mod7, s1_midi_out_buf_t *out);
+void s1_midi_ctrl_send_sustain(s1_midi_ctrl_t *mc, bool down, s1_midi_out_buf_t *out);
 
 /* Release only unlatched live fingers (preserves held_notes on latched ports) */
 void s1_midi_ctrl_release_live(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out);

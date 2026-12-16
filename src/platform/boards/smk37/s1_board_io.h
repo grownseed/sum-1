@@ -117,6 +117,7 @@ static void s1_board_poll_input(s1_input_t *in, uint32_t now_ms,
     uint16_t pads, batt_raw;
     int16_t  pitch_bend;
     uint8_t  mod_wheel;
+    uint8_t  pedal_down;
     uint8_t  faders[SMK37_NFADER];
     uint8_t  fader_ready[SMK37_NFADER];
     uint8_t  key_vel[SMK37_NKEY];
@@ -129,6 +130,7 @@ static void s1_board_poll_input(s1_input_t *in, uint32_t now_ms,
     batt_raw   = smk37_in.batt_raw;
     pitch_bend = smk37_in.pitch_bend;
     mod_wheel  = smk37_in.mod_wheel;
+    pedal_down = smk37_in.pedal_down;
     for (uint8_t c = 0u; c < SMK37_NFADER; c++) {
         faders[c]      = smk37_in.faders[c];
         fader_ready[c] = smk37_in.fader_ready[c];
@@ -197,6 +199,8 @@ static void s1_board_poll_input(s1_input_t *in, uint32_t now_ms,
     in->pitch_valid      = 1u;
     in->mod_wheel        = mod_wheel;
     in->mod_valid        = 1u;
+    in->pedal_down       = pedal_down;
+    in->pedal_valid      = 1u;
 }
 
 static void s1_board_apply_leds(const s1_leds_t *leds) {

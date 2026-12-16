@@ -393,6 +393,17 @@ void s1_midi_ctrl_send_mod(s1_midi_ctrl_t *mc, uint8_t mod7, s1_midi_out_buf_t *
     }
 }
 
+void s1_midi_ctrl_send_sustain(s1_midi_ctrl_t *mc, bool down, s1_midi_out_buf_t *out) {
+    if (!mc) return;
+    uint8_t v = down ? 127u : 0u;
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        if (!(mc->target_mask & (1u << p))) continue;
+        s1_midi_port_t *mp = &mc->port[p];
+        emit_evt(out, (uint8_t)(1u << p),
+                 s1_midi_ump_cc(mp->cfg.cable, mp->cfg.ch, 64u, v), false);
+    }
+}
+
 void s1_midi_ctrl_release_live(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out) {
     if (!mc) return;
     for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {

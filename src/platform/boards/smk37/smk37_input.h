@@ -120,6 +120,7 @@ static volatile struct {
     uint8_t  mod_wheel;            /* 0..127 */
     uint16_t batt_raw;             /* 0..1023 */
     uint16_t pedal_raw;            /* 0..1023 */
+    uint8_t  pedal_down;           /* 0/1 debounced sustain pedal */
     int16_t  enc_steps[SMK37_NENC];
     uint32_t adc_ok;
     uint32_t adc_miss;
@@ -176,6 +177,13 @@ static struct {
     uint8_t  mod_samples;
     int32_t  mod_min;
     int32_t  mod_max;
+
+    int16_t  pedal_med[3];
+    uint8_t  pedal_med_idx;
+    int32_t  pedal_iir_q8;
+    uint8_t  pedal_samples;
+    int32_t  pedal_rest;
+    uint8_t  pedal_deb;
 } smk37_st;
 
 static void smk37_load_default_curves(void)
@@ -327,6 +335,30 @@ static inline int16_t smk37_med3(int16_t a, int16_t b, int16_t c)
 {
     return (a <= b) ? ((b <= c) ? b : ((a <= c) ? c : a))
                     : ((a <= c) ? a : ((b <= c) ? c : b));
+}
+
+static inline int32_t smk37_analog_iir_step(int16_t med[3], uint8_t *med_idx,
+                                            int32_t *iir_q8, uint8_t *samples,
+                                            uint16_t raw)
+{
+    if (*samples == 0u) {
+        med[0] = (int16_t)raw;
+        med[1] = (int16_t)raw;
+        med[2] = (int16_t)raw;
+    } else {
+        uint8_t idx = *med_idx;
+        med[idx] = (int16_t)raw;
+        *med_idx = (uint8_t)((idx + 1u) % 3u);
+    }
+    int16_t m = smk37_med3(med[0], med[1], med[2]);
+    int32_t target_q8 = (int32_t)m << 8;
+    if (*samples == 0u) {
+        *iir_q8 = target_q8;
+    } else {
+        *iir_q8 += (target_q8 - *iir_q8) / 4;
+    }
+    if (*samples < 8u) (*samples)++;
+    return (*iir_q8 + 128) >> 8;
 }
 
 static void smk37_process_analog(uint8_t mux, uint8_t ch_idx, uint16_t raw)
@@ -509,6 +541,28 @@ static void smk37_process_analog(uint8_t mux, uint8_t ch_idx, uint16_t raw)
         }
     } else if (mux == 6u) {
         smk37_in.pedal_raw = raw;
+        uint8_t was_samples = smk37_st.pedal_samples;
+        int32_t filt = smk37_analog_iir_step(smk37_st.pedal_med, &smk37_st.pedal_med_idx,
+                                             &smk37_st.pedal_iir_q8, &smk37_st.pedal_samples, raw);
+        if (was_samples < 8u) {
+            smk37_in.pedal_down = 0u;
+            if (smk37_st.pedal_samples == 8u) {
+                smk37_st.pedal_rest = filt;
+                smk37_st.pedal_deb  = 0u;
+            }
+            return;
+        }
+        int32_t d = filt - smk37_st.pedal_rest;
+        if (d < 0) d = -d;
+        uint8_t want = smk37_in.pedal_down ? (d > 180 ? 1u : 0u) : (d >= 280 ? 1u : 0u);
+        if (want != smk37_in.pedal_down) {
+            if (++smk37_st.pedal_deb >= 3u) {
+                smk37_in.pedal_down = want;
+                smk37_st.pedal_deb  = 0u;
+            }
+        } else {
+            smk37_st.pedal_deb = 0u;
+        }
     } else {
         smk37_in.batt_raw = raw;
     }

@@ -599,9 +599,31 @@ void s1_ui_process_input(s1_ui_t *ui,
     s1_midi_ctrl_sync_ports(&ui->midi, sys->midi_ports);
     s1_midi_ctrl_tick(&ui->midi, now_ms, &act->midi_out);
 
-    /* Tier-2 physical faders 1..4 (with FADER BANK + soft takeover) & global wheels */
+    /* Tier-2 physical faders 1..4 (with FADER BANK + soft takeover) & global wheels + pedal */
     ui_process_faders(ui, in, mix, now_ms);
     ui_process_wheels(ui, in, mix, now_ms, act);
+    if (in->pedal_valid && in->pedal_down != ui->prev_pedal) {
+        ui->prev_pedal = in->pedal_down;
+        if (ui->screen == S1_SCR_MIXER && ui->k_mode == S1_KMODE_VOC) {
+            if (in->pedal_down) {
+                ui->voc_hold            = 1u;
+                ui->voc_latch_wmask     = extract_wkey_mask(k_down);
+                ui->voc_latch_ext_wmask = in->ext_keys_valid ? extract_ext_wkey_mask(ext_k_down) : 0u;
+                s1_ui_hud(ui, "VOC PEDAL HOLD", now_ms);
+            } else {
+                ui->voc_hold            = 0u;
+                ui->voc_latch_wmask     = 0u;
+                ui->voc_latch_ext_wmask = 0u;
+                voc_sync_notes(ui, mix, k_down, in->ext_keys_valid != 0u, ext_k_down);
+                s1_ui_hud(ui, "VOC PEDAL OFF", now_ms);
+            }
+        } else {
+            s1_midi_ctrl_send_sustain(&ui->midi, in->pedal_down != 0u, &act->midi_out);
+            if (ui->screen != S1_SCR_GLO) {
+                s1_ui_hud(ui, in->pedal_down ? "SUSTAIN ON" : "SUSTAIN OFF", now_ms);
+            }
+        }
+    }
     ui->ext_prev_btns = in->ext_btns;
 
     /* Dedicated physical Master Volume potentiometer (always true hardware position) */

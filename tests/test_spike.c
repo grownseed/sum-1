@@ -4911,6 +4911,34 @@ static void test_smk37_flash_ota_and_tier2(void) {
         if (leds.pad_rgb[p][0] || leds.pad_rgb[p][1] || leds.pad_rgb[p][2]) seq_lit++;
     }
     assert(seq_lit >= 13u && leds.pad_rgb[6][1] > 0u && leds.pad_rgb[7][0] > leds.pad_rgb[7][1]);
+
+    /* Sustain pedal jack: global MIDI CC #64 (127/0) on SEQ/MIXER and momentary Hold in Vocoder */
+    in.pedal_valid = 1u;
+    in.pedal_down = 1u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 800u, &act);
+    assert(act.midi_out.cnt == 1u && act.midi_out.evts[0].ump == s1_midi_ump_cc(0u, 0u, 64u, 127u));
+    in.pedal_down = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 805u, &act);
+    assert(act.midi_out.cnt == 1u && act.midi_out.evts[0].ump == s1_midi_ump_cc(0u, 0u, 64u, 0u));
+
+    /* Return to MIXER Vocoder mode and verify pedal latches Vocoder Hold cleanly */
+    in.buttons = (1u << S1_BTN_HOME);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 810u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 815u, &act);
+    in.buttons = (1u << S1_BTN_LFO);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 820u, &act);
+    in.buttons = 0u;
+    in.pedal_down = 1u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 825u, &act);
+    assert(ui.k_mode == S1_KMODE_VOC && ui.voc_hold == 1u);
+    in.pedal_down = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 830u, &act);
+    assert(ui.voc_hold == 0u);
+    in.buttons = (1u << S1_BTN_LFO);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 835u, &act);
+    in.buttons = 0u;
+    in.pedal_valid = 0u;
 }
 
 int main(void) {
