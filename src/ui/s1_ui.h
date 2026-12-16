@@ -306,6 +306,8 @@ typedef struct {
     uint8_t        wheel_saved_lpf;
     uint8_t        wheel_saved_hpf;
     uint8_t        prev_pedal;
+    uint8_t        home_held;
+    uint8_t        home_used_for_scene;
 } s1_ui_t;
 
 void       s1_ui_init(s1_ui_t *ui);

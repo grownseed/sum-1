@@ -4939,6 +4939,43 @@ static void test_smk37_flash_ota_and_tier2(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 835u, &act);
     in.buttons = 0u;
     in.pedal_valid = 0u;
+
+    /* Quick Mix/FX Scenes 1 & 2 on SMK-37: hold PATCH + pad 8/9 stores (>=550ms) and recalls (tap) */
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 840u, &act);
+    ui.selected_ch = 1;
+    mix.ch[1].level = 123u;
+    in.buttons = (1u << S1_BTN_HOME);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 850u, &act);
+    assert(ui.home_held == 1u);
+    in.pads = (1u << 8);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 860u, &act);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1450u, &act);
+    assert(ui.scenes[0].valid == 1u && ui.active_scene == 0);
+    s1_ui_compute_leds(&ui, &mix, 1455u, &leds);
+    assert(leds.pad_rgb[8][0] == 112u && leds.pad_rgb[8][2] == 112u && leds.pad_rgb[10][0] == 0u);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1460u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1465u, &act);
+    assert(ui.selected_ch == 1 && ui.home_held == 0u); /* Combo must NOT reset scope */
+
+    /* Change mix level, recall Scene 1 via PATCH + tap pad 8, then plain tap PATCH resets to Master */
+    mix.ch[1].level = 200u;
+    in.buttons = (1u << S1_BTN_HOME);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1470u, &act);
+    in.pads = (1u << 8);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1480u, &act);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1500u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1510u, &act);
+    assert(mix.ch[1].level == 123u && ui.selected_ch == 1);
+
+    in.buttons = (1u << S1_BTN_HOME);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1520u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1530u, &act);
+    assert(ui.selected_ch == -1);
 }
 
 int main(void) {
