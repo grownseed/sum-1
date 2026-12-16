@@ -2,58 +2,71 @@
   <img src="docs/assets/sum1-logo.svg" alt="SUM-1" height="64">
 </p>
 
-# SUM-1 — a pocket USB audio mixer for the M-VAVE FM-1
+# SUM-1 — a standalone USB audio mixer for the M-VAVE FM-1 & SMK-37
 
 > 🚀 **New here? Start with the [Quick Start guide](docs/QUICK_START.md)** — a 3-minute read to get mixing.
 
-**SUM-1** is replacement firmware that turns an M-VAVE FM-1 into a
-small **4-input audio mixer**. Plug up to four USB audio devices (other FM-1s,
-USB microphones, webcams, headsets…) into a USB hub, and SUM-1 mixes them
-together and plays the result out of the FM-1's **3.5 mm headphone/line jack**.
+**SUM-1** is replacement firmware that turns an **M-VAVE FM-1** or **M-VAVE SMK-37
+(Pro / Elite / MKE-P37)** into a standalone **4-input USB audio mixer &
+4-port USB-MIDI controller**. Plug up to four USB audio/MIDI devices (other FM-1s,
+USB microphones, webcams, headsets, synths…) into a USB hub, and SUM-1 mixes them
+together and plays the result out of the unit's **3.5 mm headphone/line jack**.
 
 > [!NOTE]
-> **Status: working beta.** SUM-1 runs on real FM-1 hardware with two live
-> inputs on a 4-port hub (gap-free capture, plug/unplug while playing).
-> Setups with 3–4 inputs and saving your settings are still on the to-do list
-> — see [Known limitations](#known-limitations).
+> **Status:** 4-channel simultaneous UAC1 capture (`BULK-EMU`, 0 errors) is
+> verified live on both **FM-1** and **SMK-37 Elite**, with flash persistence,
+> 3-band EQ, Talkover Ducker, Quick Mix scenes, Browser-Based "Sister" (BBS),
+> and the 4-port USB-MIDI Controller all live — see [Testing](docs/TESTING.md).
 
 ## What you can do with it
 
 - **Mix up to 4 USB audio sources** and hear them on speakers or headphones.
 - **Shape every input separately** — volume, left/right position, input strip
-  (pre-gain, stereo/L/R routing, phase, low-cut), and **16 white-key effects**
-  (13 stackable on both inputs and Master: filters, bit-crusher, overdrive,
-  rhythmic gate, tremolo, mono/width, DJ kill, dub echo, reverb,
-  compressor/pump, phaser, beat stutter; plus 3 per-input vocal/mic effects:
-  Auto-Tune, 4-voice Choir, and Anti-Feedback).
-- **Tame microphone feedback** with the per-channel *Anti-Feedback* effect on
-  key `G5` (`FB` — noise gate + low-cut + tiny pitch shift).
+  (pre-gain, stereo/L/R routing, phase, low-cut), 3-band EQ, Talkover Ducker,
+  Quick Mix Scenes 1–2, and **16 audio effects** (13 stackable on both inputs
+  and Master: filters, bit-crusher, overdrive, rhythmic gate, tremolo,
+  mono/width, DJ kill, dub echo, reverb, compressor/pump, phaser, beat stutter;
+  plus 3 per-input vocal/mic effects: Auto-Tune + dry chromatic tuner,
+  4-voice Choir, and Anti-Feedback; plus a 12-band Polyphonic Vocoder).
+- **Tame microphone feedback** with the per-channel *Anti-Feedback* effect
+  (`G5` on FM-1 / `>` + pad 8 on SMK-37 — noise gate + low-cut + pitch shift).
 - **Plug and unplug devices while playing** — the other inputs keep going and
   each input keeps its settings.
+- **Hands-on hardware on both boards:**
+  - **FM-1:** 27-key layout (black keys 1–4 select `CH1–CH4`, black keys 5–8
+    direct mute, black keys 9–10 Quick Mix Scenes 1–2, 16 white keys for FX /
+    Vocoder, `K1–K4` + `SELECT`/`ALGORITHM`/`PRESETS`/`MASTER`).
+  - **SMK-37 (Pro / Elite / MKE-P37):** 37 velocity-sensitive keys (live MIDI
+    play in `MIXER` & `SEQ`, 22-white-key Vocoder), **16 RGB pads** (Green/Teal
+    FX 1–8/9–16 via `<`/`>` + Blue `CH1–CH4` select + Orange direct mute on
+    `MIXER`; `P1–P4` / Hold / Layer / Clock / Panic / CC banks / Mute on `SEQ`),
+    **4 bankable physical faders** (`LVL`/`PAN`/`ECHO`/`REVERB` with soft
+    takeover), **8 encoders** (`K1–K8`), FX-aware **Pitch & Mod wheels**, 1/4"
+    sustain pedal jack, and 3.5 mm TRS MIDI Out.
 - **Play and control up to 4 USB-MIDI devices (`SEQ`):** Switch between
   synths/grooveboxes on hub ports `P1`–`P4` (with `iProduct` names on screen),
   play notes in Chromatic or Scale-locked mode with cross-port **Hold/Latch** and
   **Layer All**, tweak 3 × 4 CC banks plus a 4-port `MULTI` bank, send debounced
   Program Changes, adjust per-port channel volume directly, and customize CC
-  maps/templates in the browser.
-- **Keep other gear in time:** SUM-1 sends a tempo clock (BPM, hold **ARP**) to
-  connected USB-MIDI devices such as a second FM-1 running Sloop.
-- **Update the firmware like any other FM-1** — over USB from a computer, or
-  over Wi-Fi.
+  maps/templates in the browser (plus live BBS over Wi-Fi, USB-C NCM, USB WebMIDI,
+  or BLE-MIDI).
+- **Keep other gear in time:** SUM-1 sends a tempo clock (BPM, hold **ARP**, or
+  pad 7 on SMK-37 `SEQ`) to connected USB-MIDI devices (plus TRS MIDI Out on SMK-37).
+- **Update firmware cleanly** — over USB-C from your browser/CLI, or wirelessly
+  over Wi-Fi OTA (never touches boot sectors or factory `BTIF`/`USRTRIM`).
 
-Everything is on the FM-1's own keys and knobs, with as little menu-diving as
-possible. See the [User Guide](docs/USER_GUIDE.md).
+Control details are in the [User Guide](docs/USER_GUIDE.md).
 
 ## What you need
 
 | Item | Why |
 | --- | --- |
-| An **M-VAVE FM-1** | Runs SUM-1 (and is the "brain" of the mixer). |
+| An **M-VAVE FM-1** or **SMK-37** (Pro / Elite / MKE-P37) | Runs SUM-1 (and is the "brain" of the mixer). |
 | A **USB hub** (4 ports recommended) | Each device on the hub becomes one mixer channel. |
-| A **5 V power source** (power bank or phone charger) | The FM-1 can't power a hub by itself — [see why below](#why-the-special-cable). |
-| A **USB-C power/data splitter** (or an OTG "Y" cable) | Joins the FM-1's data wires with the power bank's power wires. |
-| **USB audio devices** | Anything that shows up as a plain microphone/audio input on a computer (see [limitations](#known-limitations)). |
-| Speakers or headphones | Plug into the FM-1's 3.5 mm jack. |
+| A **5 V power source** (power bank or phone charger) | Neither board can power a hub by itself — [see why below](#why-the-special-cable). |
+| A **USB-C power/data splitter** (or an OTG "Y" cable) | Joins the host's data wires with the power bank's power wires. |
+| **USB audio / MIDI devices** | Plug-and-play UAC1 mics, interfaces, headsets, other FM-1s, or USB-MIDI synths. |
+| Speakers or headphones | Plug into the 3.5 mm audio output jack. |
 
 Step-by-step wiring (with pictures-in-text) is in [docs/SETUP.md](docs/SETUP.md).
 
@@ -62,15 +75,15 @@ Step-by-step wiring (with pictures-in-text) is in [docs/SETUP.md](docs/SETUP.md)
 This is the one part that surprises people, so here it is in plain language:
 
 1. **A hub needs power from "upstream".** Normally a computer powers the hub
-   through the same cable that carries the data. The FM-1 acts like a tiny
-   computer here (it is the USB *host*), but **its USB-C port can't send power
-   out**. Without that 5 V from upstream, ordinary hubs simply stay switched off.
+   through the same cable that carries the data. Here the FM-1 or SMK-37 acts
+   as the USB *host*, but **its USB-C port can't send 5 V power out**. Without
+   5 V from upstream, ordinary hubs simply stay switched off.
 2. **USB-C hubs with a charging port are even pickier.** They wait for a
-   digital "handshake" to decide who powers whom. The FM-1 can't take part in
-   that handshake, so the hub waits forever.
+   digital "handshake" to decide who powers whom. Passive `Rd` boards can't take
+   part in that handshake, so the hub waits forever.
 3. **The fix is a splitter.** A small splitter (or Y-cable) takes *power only*
-   from a power bank and *data only* from the FM-1, and presents both to the
-   hub on one plug — the hub thinks it's plugged into a normal computer.
+   from a power bank and *data only* from the FM-1 / SMK-37, and presents both
+   to the hub on one plug — the hub thinks it's plugged into a normal computer.
 4. **Why people mention "D pins" and tape.** A USB plug has 4 wires: 2 for
    power and 2 for data (**D+ / D−**). Many power banks put a small "I can fast
    charge" signal on the data wires. If that signal reaches the hub it
@@ -83,26 +96,25 @@ Technical details: [USB power and hub requirements](docs/DESIGN.md#3-usb-power-a
 ```
  power bank / charger ──(power only)──┐
                                       ├─[ splitter ]──> USB hub ──> input 1 (CH1)
- FM-1 running SUM-1 ──(data only)─────┘                         ├─> input 2 (CH2)
+ FM-1 / SMK-37 (SUM-1) ─(data only)───┘                         ├─> input 2 (CH2)
                                                                  ├─> input 3 (CH3)
  3.5 mm out ──> speakers / headphones                            └─> input 4 (CH4)
 ```
 
 ## Known limitations
 
-SUM-1 is a young project and the FM-1 is a small, specialised chip. Honest
-list of what to expect:
+SUM-1 runs on tight WL82 microcontroller resources. Honest list of what to expect:
 
 | Limitation | In plain terms | Details |
 | --- | --- | --- |
-| **Needs a power splitter** | The hub must be powered from a power bank; the FM-1 can't do it. Your power bank's data pins must not reach the hub. | [Setup](docs/SETUP.md), [why](docs/DESIGN.md#3-usb-power-and-hub-requirements) |
-| **Up to 4 inputs** | One channel per hub port (port 1 = CH1 … port 4 = CH4). | [Design](docs/DESIGN.md#44-hot-plug-and-port-to-channel-mapping) |
-| **Only "plain" USB audio devices** | Devices must be *USB Audio Class 1* and *full speed* (the kind that works on any computer without a driver). Most phones and many high-end audio interfaces will **not** work. | [User Guide](docs/USER_GUIDE.md#which-devices-work) |
-| **Output is the 3.5 mm jack only** | While acting as a USB host, the FM-1 can't also appear as a sound card on your computer. | [Design](docs/DESIGN.md#2-hardware-constraints) |
+| **Needs a power splitter** | The hub must be powered from a power bank; the FM-1/SMK-37 can't do it. Your power bank's data pins must not reach the hub. | [Setup](docs/SETUP.md), [why](docs/DESIGN.md#3-usb-power-and-hub-requirements) |
+| **Up to 4 inputs** | One channel per hub port (port 1 = CH1 … port 4 = CH4). Four simultaneous UAC1 devices verified live (`47%` bus load, 0 errors). | [Design](docs/DESIGN.md#44-hot-plug-and-port-to-channel-mapping), [Testing](docs/TESTING.md) |
+| **Only "plain" USB audio devices** | Devices must be *USB Audio Class 1* and *full speed* (12 Mbps, no custom driver). Most phones and high-end UAC2 studio interfaces will **not** work. | [User Guide](docs/USER_GUIDE.md#which-devices-work) |
+| **Output is the 3.5 mm jack only** | While acting as a USB host, the unit can't also appear as a sound card on your computer. | [Design](docs/DESIGN.md#2-hardware-constraints) |
+| **USB-MIDI on the hub is TX-only while audio streams** | Due to a WL82 USB0 silicon erratum (dropping a NAK'd host IN request stalls `EP4` audio RX), SUM-1 sends notes, CCs, Program Changes, and clock out to synths without reading MIDI back over the USB hub. | [Design](docs/DESIGN.md#45-usb-midi-transmit-ep1ep4-tx) |
+| **First-time SMK-37 backup** | Before flashing SUM-1 onto a factory SMK-37, dump the full 1 MiB flash over mask-ROM UBOOT so you always keep its factory `BTIF`/`USRTRIM` calibration. | [Setup](docs/SETUP.md#2-flashing-the-firmware) |
 | **Short hiccup when plugging in a device** | Connecting a new device pauses the *other* inputs for roughly a tenth of a second, once. Unplugging is seamless. | [Design](docs/DESIGN.md#44-hot-plug-and-port-to-channel-mapping) |
-| **Up to 16 remembered USB devices** | Master tempo/effects and per-device channel settings are saved across reboots and matched by USB device ID (the oldest profile rotates out after 16 distinct devices). | [User Guide](docs/USER_GUIDE.md#saving-settings-and-device-memory) |
-| **3–4 inputs at once not yet fully tested** | 2 simultaneous inputs are verified gap-free; the hardware budget allows 4. | [Testing](docs/TESTING.md) |
-| **Tempo sync &amp; MIDI control** | Tempo clock follows master BPM (hold **ARP**; Sloop: *GLO → SYSTEM → SYNC = USB*); **SEQ** toggles the 4-port USB-MIDI Controller with 16 remembered MIDI device profiles. | [User Guide](docs/USER_GUIDE.md#usb-midi-controller-seq) |
+| **Up to 16 remembered USB devices** | Master tempo/effects, Quick Mix scenes, and per-device channel & MIDI profiles save across reboots by 64-bit USB ID (`oldest rotates out after 16`). | [User Guide](docs/USER_GUIDE.md#saving-settings-and-device-memory) |
 
 ## Quick start
 
@@ -111,7 +123,7 @@ flash, wire up and start mixing in a few minutes. You can also
 [build the firmware yourself](docs/DEVELOPMENT.md).
 
 > [!TIP]
-> Plug the FM-1 back into a computer at any time to update or replace the
+> Plug the FM-1 or SMK-37 back into a computer at any time to update or replace the
 > firmware — SUM-1 automatically falls back to normal USB-device mode.
 
 ## Documentation

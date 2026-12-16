@@ -22,13 +22,15 @@ the [README](../README.md), [SETUP.md](SETUP.md) and [USER_GUIDE.md](USER_GUIDE.
 
 ## 1. Overview and goals
 
-SUM-1 is bare-metal firmware for the M-VAVE FM-1 (JieLi AC7911B / WL82, `pi32v2`
-core, [felucca-bsp](https://github.com/hugelton/felucca-bsp) board support). The FM-1
-runs as a **USB host**; each UAC1 audio device behind a self-powered hub becomes
-one of four mixer channels, mixed into the CS4344 3.5 mm DAC.
+SUM-1 is bare-metal firmware for both the **M-VAVE FM-1** (JieLi AC7911B / WL82)
+and the **M-VAVE SMK-37 (Pro / Elite / MKE-P37)** (`AC791N` / WL82, `pi32v2` core,
+[felucca-bsp](https://github.com/hugelton/felucca-bsp) chip support + board I/O
+adapters). The unit runs as a **USB host**; each UAC1 audio device behind a
+self-powered hub becomes one of four mixer channels, mixed into the CS4344
+3.5 mm DAC.
 
 ```
- USB hub ports 1..4 ──► TIMER5 ISR (10 kHz, SOF-paced round-robin)
+ USB hub ports 1..4 ──► TIMER5 ISR (20 kHz, SOF-paced round-robin)
                            │ raw UAC1 PCM packets
                            ▼
                   4 × lock-free PCM ring (1024 frames, SPSC)
@@ -40,13 +42,12 @@ one of four mixer channels, mixed into the CS4344 3.5 mm DAC.
                            ▼
         Master: 13 stackable FX → Stutter → shared Echo & Reverb buses → Mono/Lim → soft limiter → DAC
 
- main loop: UI (240×240 TFT, keys, encoders, LEDs), hub polling, Wi-Fi debug/OTA, MIDI clock
+ main loop: UI (240×240 TFT, keys/pads/faders/wheels, encoders, LEDs), hub polling, Wi-Fi debug/OTA, MIDI clock
 ```
 
 Design goals: zero gaps on the audio inputs, minimal menu depth (the whole
-instrument is reachable from keys and knobs), safe to flash and recover at any
-time, and sharing the FM-1 look-and-feel (connectivity icons, GLO screen) with the
-author's other FM-1 firmware.
+instrument is reachable from the board's native controls), safe to flash and
+recover at any time, and shared chip-level code cleanly separated from board I/O.
 
 ## 2. Hardware constraints
 
@@ -59,7 +60,7 @@ author's other FM-1 firmware.
 | **No 5 V VBUS output**, passive `Rd` CC pull-downs | Hubs need external 5 V — see [§3](#3-usb-power-and-hub-requirements). |
 | Each input device has **its own clock** | One drift-locked resampler per channel before mixing. |
 | The port is **Host or Device**, never both | The mixer cannot also appear as an audio interface on a computer; output is the 3.5 mm DAC only. |
-| ~27 KiB RAM headroom (`.bss end = 0x1c6d4f4 < 0x01c74000`) | Ring sizes, echo buffer (16384 × 16-bit) and FX state are budgeted tightly; `build_fwsc.py` fails the build past the guard. |
+| ~27 KiB+ RAM headroom (`.bss end < 0x01c74000`) | Ring sizes, echo buffer (16384 × 16-bit) and FX state are budgeted tightly; `build_fwsc.py` fails the build past the guard (SMK-37 builds also pass `-Oz` on non-DSP sources to stay ≤ 65 OTA sectors / 260 KiB). |
 
 ## 3. USB power and hub requirements
 
@@ -98,8 +99,8 @@ problem as the hub's own PD port).
 
 ## 4. USB host subsystem
 
-Implementation: [`src/platform/fm1/s1_usb_host.h`](../src/platform/fm1/s1_usb_host.h)
-(included by `sum1_fm1.c` after felucca-bsp's `chip/usb.c`), descriptor parsing in
+Implementation: [`src/platform/wl82/s1_usb_host.h`](../src/platform/wl82/s1_usb_host.h)
+(included by `sum1_wl82.c` after felucca-bsp's `chip/usb.c`), descriptor parsing in
 [`src/usb/uac_host_desc.h`](../src/usb/uac_host_desc.h), channel table/stat maths in
 [`src/mix/s1_stream.[ch]`](../src/mix/).
 
@@ -175,12 +176,21 @@ Audio+MIDI composite devices and standalone MIDI-only devices, storing a
 64-bit `dev_id` fingerprint plus an 8-char uppercase `iProduct` label per hub port.
 (`TxPktRdy | FIFONotEmpty`); `0x20` = `RxStall` and `0x84` = `NAKTimeout | Error`.
 An endpoint is quarantined after 3 consecutive errors so a misbehaving device can't
-disturb audio.
+disturb audio. On SMK-37, MIDI notes, CCs, wheels, sustain pedal, and 24 PPQN
+clock are also mirrored to UART1 3.5 mm TRS MIDI Out (`PC7`, `smk37_trs_midi.h`).
+
+**Why USB-MIDI on the hub is TX-only alongside UAC1 audio:** Bench testing on the
+live WL82 SIE confirmed that Bulk `S_RXINTERVAL NAKLimit` (`1..3`), `ISO-peek`
+(`194–197 µs`), and `150 µs` in-frame Bulk IN aborts all fail to assert
+hardware `NAKTimeout` (`0x08`) on idle endpoints; clearing `ReqPkt` mid-NAK on
+`EP1..EP3 RX` immediately starves/wedges `EP4` audio RX (`NR=500`). Incoming
+controller/synth MIDI alongside live USB audio therefore uses BLE-MIDI or
+(on FM-1) the 3.5 mm TRS MIDI IN jack.
 
 ## 5. Audio pipeline
 
 Implementation: [`src/mix/s1_mixer.[ch]`](../src/mix/s1_mixer.c). Portable, no
-hardware access; the FM-1 glue lives in `sum1_fm1.c`.
+hardware access; shared WL82 ISR glue lives in `src/platform/wl82/sum1_wl82.c`.
 
 **Concurrency.** Lock-free single-producer/single-consumer: the TIMER5 ISR calls
 `s1_mixer_push_pcm()` (decodes 16/24-bit LE, 1..8 channels → stereo 16-bit ring);
@@ -231,17 +241,31 @@ Implementation: [`src/ui/s1_ui.[ch]`](../src/ui/s1_ui.c) (state machine, LEDs, s
 and [`src/ui/s1_text.[ch]`](../src/ui/s1_text.c) (5×7 bitmap font, 240×240 RGB565
 framebuffer, gradient meters). Fully portable and covered by host tests.
 
+- **Board capabilities (`S1_CAP_*`) & SMK-37 Tier-2 hardware surface:** Each
+  board provides `s1_board_cfg.h` capability defines (`S1_CAP_KEYS`,
+  `S1_CAP_PADS`, `S1_CAP_FADERS`, `S1_CAP_WHEELS`, `S1_CAP_RGB`,
+  `S1_CAP_TRS_MIDI_OUT`, `S1_KNOB_LABEL_BASE`) and `s1_board_io.h`. On SMK-37,
+  `s1_ui` renders 16 RGB pad palettes via `smk37_padled.h` (Green/Teal FX 1–8/9–16
+  via `<`/`>`, Blue `CH1–4` select, Orange `CH1–4` mute, plus `PATCH` + pad 8/9
+  Scenes 1–2 overlay; and `SEQ` port/Hold/Layer/Clock/Panic/CC-bank/mute pads),
+  4 bankable faders (`LVL`/`PAN`/`ECHO`/`REVERB`) with soft takeover & top-bar
+  `F:*` badge, FX-aware Pitch/Mod wheels (Momentary Master LPF/HPF & focused FX
+  depth on `MIXER`, Pitch Bend / CC#1 elsewhere), 37 velocity-sensitive keys (live
+  MIDI on `MIXER`/`SEQ` and 22-white-key Vocoder), and 1/4" sustain pedal (`CC#64` / Vocoder `HOLD`).
 - **Scope** = `held_ch >= 0 ? held_ch : selected_ch` (−1 = Master). Black keys 1–4
-  implement *hybrid* selection: a tap shorter than `S1_BK_HOLD_MS` (350 ms) with no
-  other input **latches** the channel; a longer press or any activity while held makes
-  it a momentary **peek** that snaps back on release. Black keys 5–8 (`D♯4`–`A♯4`)
-  toggle `CH1`–`CH4` mute directly without changing scope, and black keys 9–10
-  (`C♯5`, `D♯5`) store/recall two flash-persisted Quick Mix/FX scenes (`S1_SCENE_COUNT`,
-  stored in append-only 1024 B slots in `FL_GLOB` sector `0x0FC000` on `SAVE`, preserving Anti-Feedback, Input Strip, Ducker, and BPM).
-- **White keys 1–16** focus FX slots (`W1..W13` `LP..ST` contiguous on any scope; `W14` `TN`, `W15` `CH`, and `W16` `FB` auto-select an input channel from Master); K1–K4 edit that slot's 4 params on the active
-  scope. Long-press (`S1_LONG_PRESS_MS` 550 ms) resets the slot. On the LEDs,
-  unfocused active slots stay solid bright (`2`), while the focused slot in FX mode
-  pulses `2 ↔ 1` if active or blinks `1 ↔ 0` if off.
+  (or Blue pads 8–11 on SMK-37) implement *hybrid* selection: a tap shorter than
+  `S1_BK_HOLD_MS` (350 ms) with no other input **latches** the channel; a longer
+  press or any activity while held makes it a momentary **peek** that snaps back
+  on release. Black keys 5–8 (or Orange pads 12–15) toggle `CH1`–`CH4` mute
+  directly without changing scope, and black keys 9–10 (`C♯5`, `D♯5`, or
+  `PATCH` + pad 8/9 on SMK-37) store/recall two flash-persisted Quick Mix/FX
+  scenes (`S1_SCENE_COUNT`, skipping Anti-Feedback, Input Strip, Ducker, and BPM).
+- **White keys 1–16** (or top-row Green/Teal pads 0–7 switched by `<`/`>` on
+  SMK-37) focus FX slots (`W1..W13` `LP..ST` contiguous on any scope; `W14` `TN`,
+  `W15` `CH`, and `W16` `FB` auto-select an input channel from Master); K1–K4
+  (`K5–K8` on SMK-37) edit that slot's 4 params on the active scope. Re-tapping
+  the currently focused FX unselects back to Mix Levels; long-press
+  (`S1_LONG_PRESS_MS` 550 ms) resets the slot.
 - **Safety, bypass, fade & solo shortcuts:** `REC` requires a `550 ms` hold to reset the active
   bus (preventing accidental live wipes); `SEL` toggles channel solo on tap and clears
   all solos on a `550 ms` hold from any channel scope (or immediately in Master scope); outside Vocoder/GLO, `OCT−` toggles bus FX bypass (tap latch, `>= 350 ms` hold for momentary A-B peek) and `OCT+` triggers smooth Master Fade-Out/In.
@@ -257,8 +281,9 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   (2nd press of `GLO`).
 - **LEDs** are 3-level (off / faint / full): black keys show *connected / selected*,
   white keys show *enabled FX on the active scope*.
-- **Master level** is the physical pot (`FM1_ADC_MASTER`), not an encoder; the endless
-  SELECT encoder changes the active channel volume without pickup jumps.
+- **Master level** is the physical pot (`FM1_ADC_MASTER`) on FM-1, or virtualized on
+  encoder `K1` on SMK-37 (`s1_board_io.h`); the endless `SELECT` (`K2`) encoder
+  changes the active channel volume without pickup jumps.
 
 ## 7. Tempo and USB-MIDI clock
 
@@ -283,78 +308,86 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
 
 ## 8. Networking, debug and OTA
 
-- **Wi-Fi** ([`s1_wifi_fm1.h`](../src/platform/fm1/s1_wifi_fm1.h) + portable core in
-  `src/platform/fm1/wifi/`): cooperative, main-loop only, zero Wi-Fi IRQs so TIMER5's
+- **Wi-Fi** ([`s1_wifi_fm1.h`](../src/platform/wl82/s1_wifi_fm1.h) + portable core in
+  `src/platform/wl82/wifi/`): cooperative, main-loop only, zero Wi-Fi IRQs so TIMER5's
   USB scheduler always preempts it. Credential priority: compile-time
-  `S1_WIFI_SSID/PASS` → read-only parse of the FM-1 stored config at flash `0x097000`
-  (magic `'FM1C'`, versions 1..3; never written by SUM-1) → SoftAP `SUM-1` /
+  `S1_WIFI_SSID/PASS` → read-only parse of stored config (`0x097000` on FM-1,
+  `0x09D000` on SMK-37; magic `'FM1C'`, versions 1..3) → SoftAP `SUM-1` /
   `SUM1DEBUG` at `192.168.4.1`. mDNS name `sum1.local`.
 - **BBS Web App & Transports:** gzipped web UI (`src/net/bbs_assets.h`, packed from
   `bbs/` + `docs/USER_GUIDE.md`) served over Wi-Fi HTTP/WS (`src/net/s1_mini_tcp.[ch]`)
   and USB CDC-NCM (`src/net/s1_usb_ncm.[ch]` on `192.168.8.1/24`), plus 7-bit SysEx
   (`F0 7D 53 31 ... F7`, `src/core/s1_proto.[ch]`) over USB WebMIDI and clean-room
   BLE-MIDI (`SUM-1 XXXX`). Purely controls + meters/telemetry (zero audio).
-- **BLE-MIDI & RF Coexistence** ([`s1_ble_fm1.h`](../src/platform/fm1/s1_ble_fm1.h) +
-  `src/platform/fm1/ble/`): MPL-2.0 clean-room stack running IRQ 45 (event) + IRQ 29
+- **BLE-MIDI & RF Coexistence** ([`s1_ble_fm1.h`](../src/platform/wl82/s1_ble_fm1.h) +
+  `src/platform/wl82/ble/`): MPL-2.0 clean-room stack running IRQ 45 (event) + IRQ 29
   (RX) at priority 2 (strictly below ALNK0 prio 3 and TIMER5 prio 4), sharing the
   2.4 GHz radio with Wi-Fi via `rf_share.h` (`rfs_rf_up()`).
 - **Debug RPC:** JSON over UDP port `5891` ([`s1_rpc.[ch]`](../src/debug/s1_rpc.c)): ping
   (identity/version/RSSI), status, diag (SIE registers, hub ports, descriptors), logs,
   mode/rescan/role, reboot/uboot, timed capture runs. Client: `scripts/s1_debug.py`.
-- **Wi-Fi OTA:** the `.fwsc` is staged in SPI NOR (`0x0A0000..`) and CRC-verified,
-  then committed by `s1_ota_commit_ram`, which lives purely in `.ram_text` (verified
-  with `objdump`: no XIP calls) so it can rewrite the flash it is running from.
-- **Safety:** nothing ever writes flash `[0, 0x4000)` (SPL/UBOOT); a 2-failed-boot guard
-  returns to the USB updater; `s1_ble_stop()` + `s1w_radio_gate_off()` cleanly quiet RF
-  before reboot/UBOOT/OTA commit; USB M-UPGRADE is reachable in the first 1.5 s and in
-  Device mode.
+- **Wi-Fi OTA & Board Flash Maps:**
+  - **FM-1:** stages `.fwsc` contiguously in SPI NOR (`0x0A0000..`) up to 143 sectors.
+  - **SMK-37:** uses a **split-window staging layout** (`0x0A3000..0x0BB000` [24 sectors]
+    + `0x0C2000..0x0EB000` [41 sectors] = 65 sectors / 260 KiB max) to strictly skip
+    M-UPGRADE `OTA_AREA` (`0x0BB000..0x0C0000`) and protect factory **`BTIF`**
+    (`0x0C0000..0x0C0FFF`), **`USRTRIM`** (`0x0C1000..0x0C1FFF`), and **`USR`**
+    (`0x0F4000..0x0FFFFF`) with `_Static_assert` + `FM1_FLASH_WRITE_REGIONS` guards.
+  - Committed by `s1_ota_commit_ram` purely in `.ram_text` (verified with `objdump`: 0 XIP references).
+- **Safety:** nothing ever writes flash `[0, 0x4000)` (SPL/UBOOT) or protected SMK-37
+  calibration sectors; a 2-failed-boot guard returns to the USB updater;
+  `s1_ble_stop()` + `s1w_radio_gate_off()` cleanly quiet RF before reboot/UBOOT/OTA
+  commit; USB M-UPGRADE is reachable in the first 1.5 s and in Device mode.
 
 ## 9. Build, versioning and release
 
 Details and commands are in [DEVELOPMENT.md](DEVELOPMENT.md). In short:
 
-- `make test` builds and runs the host test-suite with `-std=c11 -Wall -Wextra -Werror`.
-- `make firmware` (inside the WL82 Docker image) runs `scripts/build_fwsc.py`: JieLi
-  `pi32v2` Clang → `sum1.bin` → felucca-bsp `fm1pkg.py` → `sum1.fwsc` with identity
-  `FM-1_8915` (compatible with M-UPGRADE / `fm1_install.py`).
+- `make test` builds and runs C host tests + `tests/test_bbs.mjs` + `tests/test_flasher.mjs`.
+- `make firmware` (FM-1) / `make firmware-smk37` / `make firmware-all` (inside the
+  WL82 Docker image) run `scripts/build_fwsc.py`: JieLi `pi32v2` Clang → `sum1.bin` →
+  20-block (`FM-1_8915`) or 36-block (`SMK-37 Elite_8915`, `SMK-37 Pro_8915`,
+  `MKE-P37_8915`) `.fwsc` packaging with M-UPGRADE + fast sector-diff loader (`ota.bin`).
 - **Version string** is injected automatically (`SUM1_VERSION` → `GITHUB_REF_NAME` →
   `GITEA_REF_NAME` → `git describe --tags --abbrev=0`, fallback `0.4.0`) and shown in
   the GLO header, the USB Tech screen and the RPC `ping`.
-- **CI/releases:** `.gitea/workflows/ci.yml` (test + firmware build on pushes/PRs) and
-  `release.yml` (on `v*` tags or manual dispatch: build, checksums, categorised
-  release notes from git history, upload to the Gitea release).
+- **CI/releases:** `.gitea/workflows/ci.yml`, `release.yml`, and `pages.yml` build
+  all 4 board packages, publish checksummed assets to Gitea/GitHub, and stage multi-board
+  packages to `site/firmware/`.
 
 ## 10. Code layout
 
 | Path | Role |
 | --- | --- |
-| `src/platform/fm1/sum1_fm1.c` | Board bring-up, TIMER5 ISR + jitter stats, DAC/ADC/LED drivers, USB & Wi-Fi OTA commit, boot guard, TFT rendering glue, buttons |
-| `src/platform/fm1/s1_usb_host.h` | Multi-device host: hub enumeration, port polling/hot-plug, SOF-paced round-robin IN scheduler, USB-MIDI TX, DRP role switching |
-| `src/platform/fm1/s1_ble_fm1.h`, `ble/*` | Clean-room MPL-2.0 BLE-MIDI peripheral (`SUM-1 XXXX`), IRQ 45/29 prio 2, `rf_share.h` RF coexistence |
-| `src/platform/fm1/s1_wifi_fm1.h` | Cooperative Wi-Fi STA/SoftAP, mDNS, UDP debug/OTA, HTTP/WS server |
+| `src/platform/wl82/sum1_wl82.c` | Shared WL82 bring-up, TIMER5/ALNK0 ISRs, DAC/CPU1 DSP, Wi-Fi OTA commit, boot guard, TFT glue |
+| `src/platform/wl82/s1_usb_host.h` | Multi-device host: hub enumeration, port polling/hot-plug, SOF-paced round-robin IN scheduler, USB-MIDI TX, DRP role switching |
+| `src/platform/wl82/s1_ble_fm1.h`, `ble/*` | Clean-room MPL-2.0 BLE-MIDI peripheral (`SUM-1 XXXX`), IRQ 45/29 prio 2, `rf_share.h` RF coexistence |
+| `src/platform/wl82/s1_wifi_fm1.h` | Cooperative Wi-Fi STA/SoftAP, mDNS, UDP debug/OTA, HTTP/WS server |
+| `src/platform/wl82/s1_libc.c`, `s1_softfp.c`, `freestanding/`, `sum1_wl82.ld`, `sum1_smk37.ld` | Minimal freestanding libc/soft-float runtime, headers and per-board linker scripts |
+| `src/platform/boards/fm1/*` | FM-1 flash map, `S1_CAP_*` config, and board key/pot/LED adapter (`s1_board_cfg.h`, `s1_board_io.h`) |
+| `src/platform/boards/smk37/*` | SMK-37 split flash map, LCD driver, WS2812 RGB pad LEDs, UART1 TRS MIDI Out, 37-key velocity/ADC/encoder input, RAM loader, board adapter |
 | `src/net/s1_mini_tcp.[ch]`, `s1_usb_ncm.[ch]` | Minimal TCP/HTTP/WS server and USB CDC-NCM (`192.168.8.1`) network bridge |
 | `src/core/s1_proto.[ch]` | Portable BBS binary protocol + 7-bit SysEx codec (`F0 7D 53 31 ... F7`) |
-| `src/platform/fm1/wifi/*` | Portable MPL-2.0 Wi-Fi core (`wifi_sta`, `wifi_ap`, `wifi_ap_dhcp`, `wifi_ip`, `wifi_crypto`, `fm1_wifi_wlc.h`) |
-| `src/platform/fm1/s1_libc.c`, `s1_softfp.c`, `freestanding/`, `sum1_fm1.ld` | Minimal freestanding libc/soft-float runtime, headers and linker script |
+| `src/platform/wl82/wifi/*` | Portable MPL-2.0 Wi-Fi core (`wifi_sta`, `wifi_ap`, `wifi_ap_dhcp`, `wifi_ip`, `wifi_crypto`, `fm1_wifi_wlc.h`) |
 | `src/mix/s1_stream.[ch]` | Channel table, round-robin order, hub-port→slot mapping, stats windows, bus-load/delivery maths, PCM peak metering |
 | `src/mix/s1_vocoder.[ch]` | 12-band half-rate (22.05 kHz) fixed-point polyphonic channel vocoder & scale helpers |
 | `src/mix/s1_autotune.[ch]` | Half-rate (22.05 kHz) fixed-point YIN pitch detector & pitch-synchronous granular Auto-Tune |
 | `src/mix/s1_choir.[ch]` | Half-rate (22.05 kHz) 4-voice Choir / Harmonizer sharing Auto-Tune ring & YIN tracker |
 | `src/mix/s1_mixer.[ch]` | 4-channel drift-locked mixer, Stage-0 Input Strip, 16 white-key FX (13 stackable + 3 ch-only), echo/reverb/stutter, limiter |
-| `src/store/s1_store.[ch]` | Ping-pong flash persistence (v3 2048 B slots with v1/v2 → v3 migration, 16 USB device profiles, `0x0FC000` scenes, plus `FL_AUTO` `0x0E5000..0x0E7000` 16-device USB-MIDI profile store) |
-| `src/midi/s1_midi_ctrl.[ch]` | Portable 4-port USB-MIDI Controller engine (CC banks, MULTI, Hold, Layer, PGM debounce, Panic) |
-| `src/ui/s1_ui.[ch]` | Portable UI state machine, Home/MIDI/GLO/USB Tech screens, LED logic |
+| `src/store/s1_store.[ch]` | Ping-pong flash persistence (v3 2048 B slots with v1/v2 → v3 migration, 16 USB device profiles, Quick Mix scenes, plus `FL_AUTO` 16-device USB-MIDI profile store) |
+| `src/midi/s1_midi_ctrl.[ch]` | Portable 4-port USB-MIDI Controller engine (CC banks, MULTI, Hold, Layer, PGM debounce, Panic, 37-key/wheels/sustain) |
+| `src/ui/s1_ui.[ch]` | Portable UI state machine, Home/MIDI/GLO/USB Tech screens, LED & RGB pad palettes |
 | `src/ui/s1_text.[ch]` | Framebuffer text, icons, gradient meters |
 | `src/usb/uac_host_desc.h` | UAC1 + USB-MIDI descriptor parser |
 | `src/debug/s1_diag.[ch]` | Event log ring, hub/descriptor snapshots, ISR jitter stats, timed capture recorder |
 | `src/debug/s1_rpc.[ch]` | UDP JSON RPC dispatcher, CRC32, OTA staging verifier |
-| `src/debug/s1_wifi_cfg.h` | Read-only FM-1 flash Wi-Fi credential parser and mDNS A-record builder |
-| `tests/test_spike.c` | Host unit tests for everything portable |
-| `scripts/build_fwsc.py` | `pi32v2` build + `.fwsc` packaging |
-| `scripts/fm1_flash.py` | Zero-dependency Linux ALSA RawMIDI USB flasher wrapper |
-| `scripts/s1_debug.py` | Wireless UDP debugger, test runner, Wi-Fi OTA flasher |
-| `scripts/publish_gitea_release.py` | Gitea release notes + asset upload |
-| `.gitea/workflows/`, `docker/` | CI/release workflows; builder and WL82 cross-compile images |
+| `src/debug/s1_wifi_cfg.h` | Read-only flash Wi-Fi credential parser and mDNS A-record builder |
+| `tests/test_spike.c`, `test_bbs.mjs`, `test_flasher.mjs` | Host C unit tests, BBS protocol tests, and 20/36-block WebMIDI flasher tests |
+| `scripts/build_fwsc.py` | Multi-board `pi32v2` build + 20/36-block `.fwsc` packaging |
+| `scripts/fm1_flash.py` | Zero-dependency Linux ALSA RawMIDI USB flasher (FM-1 & SMK-37) |
+| `scripts/s1_debug.py` | Wireless UDP debugger, test runner, Wi-Fi OTA flasher (contiguous & split-window) |
+| `scripts/publish_gitea_release.py`, `publish_github_release.py` | Gitea/GitHub release notes + asset upload |
+| `.gitea/workflows/`, `docker/` | CI/release/Pages workflows; builder and WL82 cross-compile images |
 
 ## 11. Roadmap and open questions
 
@@ -366,20 +399,16 @@ Details and commands are in [DEVELOPMENT.md](DEVELOPMENT.md). In short:
 | 2 | Presets saved in flash, optional 3-band EQ, CPU1 offload | ✅ live (flash store + CPU1 parallel DSP) |
 | 3 | Browser-Based Sister (Wi-Fi WS, USB CDC-NCM, USB WebMIDI, BLE-MIDI `SUM-1 XXXX`) | ✅ live |
 | 4 | 4-Port USB-MIDI Controller (`SEQ` screen, 3×4 CC banks + `MULTI`, Hold/Layer, BBS MIDI Deck, `FL_AUTO` profiles) | ✅ live |
+| 5 | Multi-board WL82 architecture & M-VAVE SMK-37 (Pro / Elite / MKE-P37) support + 4-ch UAC1 hub soak | ✅ live |
 
 Open items:
 
-- Verify 3–4 simultaneous 44.1/48 kHz stereo devices and confirm EP4's ~384 B FIFO handles
-  24-bit stereo 48 kHz packets (288 B) on every channel in turn.
-- Test the USB-C 3-port power/data splitter (no tape) with the UGREEN hub.
-- Remove or shorten the single ~70–200 ms pause on other channels when a new device is
-  plugged into a Full-Speed hub (e.g. a click-free fade on underrun/re-prime).
+- Test 24-bit stereo 48 kHz streams across 4 channels (confirm EP4 FIFO margin at max payload).
+- Test a dedicated 3-port USB-C power/data splitter board (no tape) alongside the verified OTG Y-cable topology.
+- Remove or shorten the single ~70–200 ms pause on other channels when a new device is plugged into a Full-Speed hub (e.g. a click-free fade on underrun/re-prime).
 - Make echo settings per bus instead of one shared bus configuration.
 
-Answered questions: the SIE *does* accept `FADDR` changes between back-to-back
-transactions within a frame (via SOF-paced `BULK-EMU`); devices behind a high-speed
-hub on a full-speed upstream link behave like on an FS hub; hubs do **not** enumerate
-without 5 V upstream VBUS (see [§3](#3-usb-power-and-hub-requirements)).
+Answered questions: the SIE *does* accept `FADDR` changes between back-to-back transactions within a frame (via SOF-paced `BULK-EMU`); 4 simultaneous UAC1 inputs stream cleanly (`47%` bus load, `0` errors); USB-MIDI host IN polling (`NAKLimit`, ISO-peek, and 150 µs in-frame abort) cannot run concurrently with `EP4` audio RX on WL82; hubs do **not** enumerate without 5 V upstream VBUS (see [§3](#3-usb-power-and-hub-requirements)).
 
 ## 12. Appendix: Phase 0 feasibility verdict
 

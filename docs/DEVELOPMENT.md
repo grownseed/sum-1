@@ -13,21 +13,22 @@ How to build, flash, test and release SUM-1. For architecture see
 
 | For | You need |
 | --- | --- |
-| Host unit tests | Any Linux/macOS with a C11 compiler (`cc`) and `make` |
+| Host unit tests | Any Linux/macOS with a C11 compiler (`cc`), Node.js, and `make` |
 | Firmware build | Docker (the WL82 cross-compile image) |
-| USB flashing | Linux with ALSA raw-MIDI (`scripts/fm1_flash.py`), or `fm1_install.py` / The Firmware Hub elsewhere |
-| Wi-Fi flashing / debugging | Python 3 on the same LAN as the FM-1 |
+| USB flashing | Linux with ALSA raw-MIDI (`scripts/fm1_flash.py`), or `fm1_install.py` / WebMIDI flasher elsewhere |
+| Wi-Fi flashing / debugging | Python 3 on the same LAN as the FM-1 / SMK-37 |
 
 ## Host tests
 
 ```sh
-make test      # builds build/test_spike with -std=c11 -Wall -Wextra -Werror and runs it
+make test      # runs test_spike, test_bbs.mjs, and test_flasher.mjs
 ```
 
 Covers every portable module: UAC1/USB-MIDI descriptor parsing, hub-port→channel
 scheduler, PCM peaks, bus budget, stats, text/icon rendering, Wi-Fi config and mDNS,
-diagnostics/capture, RPC/OTA staging, the 4-channel multi-rate mixer, FX, Anti-Feedback
-and limiter, and the UI/GLO/LED state machine.
+diagnostics/capture, RPC/OTA staging (including SMK-37 split-window bounds),
+the 4-channel multi-rate mixer, FX, Anti-Feedback and limiter, UI/GLO/LED/Tier-2
+SMK-37 state machine, BBS protocol, and 20/36-block `.fwsc` WebMIDI flasher guards.
 
 ## Building the firmware
 
@@ -37,24 +38,31 @@ SDK ([`docker/Dockerfile.wl82`](../docker/Dockerfile.wl82)).
 
 ```sh
 docker build -f docker/Dockerfile.wl82 -t sum1-wl82:local .      # once (downloads the toolchain + SDK)
-docker run --rm -u $(id -u):$(id -g) -v $PWD:/work -w /work sum1-wl82:local make firmware
+docker run --rm -u $(id -u):$(id -g) -v $PWD:/work -w /work sum1-wl82:local make firmware      # FM-1 only
+docker run --rm -u $(id -u):$(id -g) -v $PWD:/work -w /work sum1-wl82:local make firmware-all  # FM-1 + all 3 SMK-37 models
 ```
 
-Outputs in `build/fm1/`:
+Target selection variables (`make firmware`): `BOARD=fm1|smk37` and
+`MODEL=elite|pro|mke` (e.g. `make BOARD=smk37 MODEL=elite firmware` or `make firmware-smk37`).
+
+Outputs in `build/fm1/` (and `build/smk37-{elite,pro,mke}/`):
 
 | File | Purpose |
 | --- | --- |
-| `sum1.fwsc` | Flashable package (identity `FM-1_8915`) |
+| `sum1.fwsc` / `sum1-smk37-<model>.fwsc` | Flashable package (`FM-1_8915`, `SMK-37 Elite_8915`, `SMK-37 Pro_8915`, `MKE-P37_8915`) |
 | `sum1.bin` | Raw application image |
 | `fm1_install.py` | Official FM-1 installer, copied from felucca-bsp |
 | `LICENSE-*`, `NOTICE-*` | Third-party notices to redistribute |
 
-The build fails if `.bss` ends past `0x01c74000` or the image overlaps another section.
-Current headroom: ~27 KiB RAM, `sum1.bin` ≈ 97 kB of the 581 kB slot.
+Size & safety guards enforced by `scripts/build_fwsc.py`: `.bss` must end below
+`0x01c74000`, `.ram_text` must fit within `24,576 B` with `0` XIP references from
+`s1_ota_commit_ram`, FM-1 `sum1.bin` must fit in its `581,564 B` (143-sector) slot,
+and SMK-37 `sum1.bin` stays within its `65`-sector (`266,240 B`) split-window Wi-Fi
+OTA staging cap (aided by `-fdata-sections` and `-Oz` on non-DSP sources).
 
 To bake Wi-Fi credentials into a development build, pass
-`-e S1_WIFI_SSID=… -e S1_WIFI_PASS=…` to `docker run` (otherwise the FM-1's stored
-config or the `SUM1-DBG` hotspot is used).
+`-e S1_WIFI_SSID=… -e S1_WIFI_PASS=…` to `docker run` (otherwise the unit's stored
+config or the `SUM-1` hotspot is used).
 
 ## Versioning
 
@@ -72,12 +80,12 @@ The leading `v` is stripped. So tagging `v1.0.1` and building shows `SUM-1 v1.0.
 
 | Method | Command | Notes |
 | --- | --- | --- |
-| **USB** (FM-1 connected to the computer) | `python3 scripts/fm1_flash.py build/fm1/sum1.fwsc --yes` | Linux ALSA raw-MIDI; or `build/fm1/fm1_install.py` |
-| **Wi-Fi OTA** (FM-1 in the hub setup) | `python3 scripts/s1_debug.py ota build/fm1/sum1.fwsc` | Add `--host <IP>` if mDNS discovery fails; `--dry-run` stages and verifies in RAM only |
+| **USB** (connected to the computer) | `python3 scripts/fm1_flash.py build/fm1/sum1.fwsc --yes` (or `build/smk37-elite/sum1-smk37-elite.fwsc`) | Linux ALSA raw-MIDI (20-block FM-1 & 36-block SMK-37) |
+| **Wi-Fi OTA** (in the hub setup) | `python3 scripts/s1_debug.py ota build/fm1/sum1.fwsc` (or `build/smk37-elite/sum1-smk37-elite.fwsc`) | Add `--host <IP>` if mDNS discovery fails; `--dry-run` stages and verifies in RAM only |
 
-OTA stages the image in RAM, verifies CRCs, and commits from `.ram_text` — see
-[DESIGN §8](DESIGN.md#8-networking-debug-and-ota). After an OTA the FM-1 reboots and may
-take ~30 s to re-join Wi-Fi (its IP can change).
+OTA stages the image in flash/RAM, verifies CRCs, and commits from `.ram_text` — see
+[DESIGN §8](DESIGN.md#8-networking-debug-and-ota). After an OTA the unit reboots and may
+take ~15–30 s to re-join Wi-Fi (its IP can change).
 
 ## Packaging
 
@@ -86,9 +94,10 @@ make dist          # runs tests, then builds build/dist/ and build/sum1-dist.tar
 make docker-build  # the exact CI container flow: make clean && make all && make dist
 ```
 
-`build/dist/` contains `sum1.fwsc`, `sum1.bin`, `fm1_install.py`, `fm1_flash.py`,
-`s1_debug.py`, `README.md`, `LICENSE`, third-party notices and `SHA256SUMS.txt`
-(firmware files appear only if `make firmware` was run first).
+`build/dist/` contains `sum1.fwsc`, any built `sum1-smk37-{elite,pro,mke}.fwsc`
+packages, `sum1.bin`, `fm1_install.py`, `fm1_flash.py`, `s1_debug.py`, `README.md`,
+`LICENSE`, third-party notices and `SHA256SUMS.txt` (firmware files appear after
+`make firmware` or `make firmware-all`).
 
 ## CI and releases
 
@@ -96,8 +105,8 @@ Gitea Actions workflows live in [`.gitea/workflows/`](../.gitea/workflows/):
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `ci.yml` | push to `main`/`master`/`dev`, PRs, manual | Host tests, firmware build (when the WL82 variables below are set), `make dist`, uploads artifacts (14 days) |
-| `release.yml` | tag `v*`, or manual dispatch (tag + prerelease input) | Builds with `SUM1_VERSION` set from the tag, creates `sum1-<tag>.fwsc`, `sum1-<tag>-app.bin`, `fm1_install.py`, `fm1_flash.py`, `sum1-<tag>.tar.gz`, `SHA256SUMS.txt`, publishes them to the Gitea release with generated notes, and optionally mirrors `main`, the release tag, and release assets to GitHub when `GH_MIRROR_REPO` and `GH_MIRROR_TOKEN` are set |
+| `ci.yml` | push to `main`/`master`/`dev`, PRs, manual | Host tests, `make firmware-all` (when the WL82 variables below are set), `make dist`, uploads artifacts (14 days) |
+| `release.yml` | tag `v*`, or manual dispatch (tag + prerelease input) | Builds with `SUM1_VERSION` set from the tag, creates `sum1-<tag>.fwsc`, `sum1-smk37-{elite,pro,mke}-<tag>.fwsc`, `sum1-<tag>-app.bin`, `fm1_install.py`, `fm1_flash.py`, `sum1-<tag>.tar.gz`, `SHA256SUMS.txt`, publishes to Gitea, mirrors to GitHub, and stages multi-board assets for Cloudflare Pages |
 
 Release notes come from `scripts/publish_gitea_release.py` (and `scripts/publish_github_release.py` for the GitHub mirror): commits since the previous
 `v*` tag are grouped into **New Features**, **Improvements** and **Fixes** (Conventional
@@ -128,12 +137,12 @@ git push origin v1.0.0       # triggers release.yml
 The static project homepage for `https://sum-1.io` lives in [`site/`](../site/)
 with zero build step required for hosting.
 
-To regenerate the FM-1 screen renders (`sim-*.png`), BBS screenshots
-(`bbs-*.png`), Open Graph card (`og-card.png`), and staged firmware artifact
-(`site/firmware/sum1-latest.fwsc` + `latest.json`):
+To regenerate the hardware screen renders (`sim-*.png`), BBS screenshots
+(`bbs-*.png`), Open Graph card (`og-card.png`), and staged firmware manifests
+(`site/firmware/sum1-*-latest.fwsc` + `latest.json` across built boards):
 
 ```sh
-python3 scripts/gen_site_assets.py
+python3 scripts/gen_site_assets.py --release-dir build/dist   # or without --release-dir to stage from build/
 ```
 
 Two deployment options are supported for Cloudflare Pages:
@@ -153,9 +162,9 @@ Two deployment options are supported for Cloudflare Pages:
 
 - Commit sensibly as you go, using Conventional Commit prefixes (`feat:`, `fix:`,
   `ci:`, `docs:`, `usb-host:` …) so release notes sort themselves.
-- Keep portable logic in `src/mix`, `src/ui`, `src/usb`, `src/debug` with host tests;
-  hardware-specific code stays in `src/platform/fm1`.
-- **Safety rules** for any flash-touching change: never write flash `[0, 0x4000)`,
+- Keep portable logic in `src/mix`, `src/ui`, `src/midi`, `src/store`, `src/core`, `src/net`, `src/usb`, `src/debug` with host tests;
+  shared WL82 silicon drivers live in `src/platform/wl82/` and board hardware adapters live in `src/platform/boards/{fm1,smk37}/`.
+- **Safety rules** for any flash-touching change: never write flash `[0, 0x4000)` or SMK-37 protected calibration ranges (`BTIF` `0x0C0000`, `USRTRIM` `0x0C1000`, `USR` `0x0F4000`),
   keep the 2-failed-boot guard and the USB M-UPGRADE path intact, and check
   `objdump` that `s1_ota_commit_ram` calls nothing outside `.ram_text` before pushing OTA.
-- Keep the product identity `FM-1_8915` (compatible with M-UPGRADE/`fm1_install.py`).
+- Keep the board product identities (`FM-1_8915`, `SMK-37 Elite_8915`, `SMK-37 Pro_8915`, `MKE-P37_8915`) compatible with M-UPGRADE / WebMIDI / `fm1_flash.py`.

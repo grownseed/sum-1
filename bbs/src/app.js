@@ -2107,7 +2107,7 @@ function wireStaticControls() {
       showToast(`Sent Wi-Fi creds for "${ssid}"`);
       $('modal-wifi').classList.add('hidden');
     } else {
-      showToast('Connect FM-1 first to provision Wi-Fi');
+      showToast('Connect SUM-1 first to provision Wi-Fi');
     }
   };
   $('btn-midi-apply').onclick = () => {
@@ -2154,9 +2154,9 @@ function wireStaticControls() {
     if (transport.sendParam(SCOPE.SYS, PARAM_GROUP.ACTION, 0, P_ACT.SAVE, 0)) {
       state.saveDirty = false;
       renderHeaderState();
-      showToast('Saved to FM-1 flash');
+      showToast('Saved to SUM-1 flash');
     } else {
-      showToast('Not connected — connect FM-1 first');
+      showToast('Not connected — connect SUM-1 first');
     }
   };
   $('btn-clear-solos').onclick = () => {

@@ -23,29 +23,28 @@ results. For build commands see [DEVELOPMENT.md](DEVELOPMENT.md); for architectu
 make test
 ```
 
-Runs `tests/test_spike.c` (`-std=c11 -Wall -Wextra -Werror`). Must print
-`PASS: SUM-1 host tests (...)`. Run before every commit.
+Runs `tests/test_spike.c` (`-std=c11 -Wall -Wextra -Werror`), `tests/test_bbs.mjs`, and `tests/test_flasher.mjs` (covering UAC1/MIDI host code, SMK-37 Tier-2 controls & split-OTA bounds, BBS protocol, and 20/36-block `.fwsc` WebMIDI flasher guards). Run before every commit.
 
 ## 2. Hardware smoke test
 
-You need: an FM-1 flashed with SUM-1, a hub + power splitter ([SETUP.md](SETUP.md#1-hardware-setup)),
+You need: an FM-1 or SMK-37 flashed with SUM-1, a hub + power splitter ([SETUP.md](SETUP.md#1-hardware-setup)),
 and **at least two UAC1 audio inputs** that are producing sound (e.g. a second FM-1 running
 Sloop, a USB webcam/mic/headset). Speakers or headphones on the 3.5 mm jack.
 
 | # | Check | Expected |
 | --- | --- | --- |
-| 1 | Boot with the FM-1 connected to the computer | Shows USB DEVICE; flasher can reach it |
+| 1 | Boot connected directly to a computer | Shows USB DEVICE; flasher can reach it (`FM-1` or `SMK-37`) |
 | 2 | Unplug from the computer, power via the hub setup | ≤ ~2 s later: host mode; top bar USB icon turns green once a channel streams |
-| 3 | Home screen | `n/4` matches the number of connected inputs; their black keys glow faintly; unused ones are dark |
+| 3 | Home screen | `n/4` matches connected inputs; FM-1 black keys 1–4 glow faintly, or SMK-37 bottom-left Blue pads light |
 | 4 | Play audio on each input | Its meter moves (green→yellow→red) and it is audible on the 3.5 mm jack |
-| 5 | Hold black key *n* + turn **SELECT** | Only CH *n* volume changes; releasing returns to `MST` |
-| 6 | Tap black key *n* (lock), turn **K1** on an FX white key | FX applies to CH *n* only; white-key LED lights; FX tag appears under CH *n*'s meter |
-| 7 | Long-press the same white key | FX resets to 0 %, LED turns off |
-| 8 | **EDIT** on a mic channel | Anti-Feedback strip; `AMT/GAT/SHF/HPF` respond |
+| 5 | Hold CH *n* key/pad + turn **SELECT** (`K2` on SMK-37) | Only CH *n* volume changes; releasing returns to `MST` |
+| 6 | Lock CH *n*, focus an FX (white key or SMK-37 Green/Teal pad), raise **K1** (`K5` on SMK-37) | FX applies to CH *n* only; re-tapping unselects back to Mix Levels; hold (~½ s) resets FX |
+| 7 | **SMK-37 Tier-2 controls** | Faders 1–4 (`FADER BANK`: `LVL`/`PAN`/`ECHO`/`REVERB`) use soft takeover; 37 velocity keys play MIDI on `MIXER`/`SEQ`; Pitch/Mod wheels sweep FX when focused (else Pitch Bend / Mod); 1/4" sustain pedal sends CC#64 (or Vocoder Hold); **`PATCH`** + pad 9/10 recalls/saves Scenes 1–2; 3.5 mm TRS MIDI Out tracks notes/clock |
+| 8 | **EDIT** (`PARA` on SMK-37) on a mic channel | `KEY` / `IN` / `EQ` pages cycle cleanly; `G5` (`>` + pad 8 on SMK-37) `ANTI-FB` `AMT/GAT/SHF/HPF` respond |
 | 9 | Unplug one input | That channel greys out; the others keep playing **without a gap** |
 | 10 | Replug into the same port | Channel returns with its previous level/pan/FX; other channels may pause once for ~0.1–0.2 s |
-| 11 | Turn **PRESETS**, press **SEQ** with a Sloop FM-1 set to `SYNC = USB` | BPM follows (with Sloop's small display delay); non-MIDI devices cause no errors |
-| 12 | Plug the FM-1 into the computer again | Falls back to USB device mode; flashing works |
+| 11 | Turn **PRESETS** (`K4` on SMK-37), press **SEQ** with a Sloop FM-1 set to `SYNC = USB` | BPM follows (with Sloop's small display delay); non-MIDI devices cause no errors |
+| 12 | Plug the unit into the computer again / run Wi-Fi OTA | Falls back to USB device mode; Wi-Fi OTA (contiguous on FM-1, 65-sector split-window on SMK-37) commits and reboots cleanly |
 
 Record anything unexpected with the debugger ([§4](#4-wireless-debugger-and-wi-fi-ota))
 using `status`, `diag --raw` and `logs`.
@@ -185,6 +184,28 @@ Same hub setup (Port 3 webcam, Port 4 FM-1 B with Sloop):
 - USB-MIDI clock to Sloop (`MIDI TX OK A5 EP1`), following after setting Sloop `SYNC = USB`.
 - Hot-unplug of the webcam preserves CH4 audio and all settings; hot-plug restores CH3's
   settings. A single ~70–200 ms pause on CH4 at plug-in was observed and accepted for now.
+
+### 2026-12-16 — 4-channel simultaneous UAC1 pass on SMK-37 Elite (`v0.10.0`, `SMK-37 Elite_8915`)
+
+4 simultaneous UAC1 inputs behind a 4-port USB hub (including composite audio+MIDI devices on Ports 2 and 4):
+
+```
+Date: 2026-12-16
+Firmware: sum1 0.10.0 (SMK-37 Elite_8915, 65-sector split Wi-Fi OTA)
+Hub: 4P USB hub (5V injected)
+Mode: BULK-EMU
+
+Header: HUB: 4P   CH: 4   STATUS: STREAMING   BUS LOAD: 47%   TXN/S: 4000   ISR: 46..53 us (ovr=0)
+
+CH | Device          | Port | Format     | Deliv % | PKT/S | ERR/S | NR/DE/ST/TO
+1  | Webcam (A2)     | P1   | 16.0K 1x16 | 100%    | 1000  | 0     | 0/0/0/0
+2  | FELUCCA (A3)    | P2   | 44.1K 2x16 | 100%    | 1000  | 0     | 0/0/0/0
+3  | USB Audio (A4)  | P3   | 44.1K 2x16 | 100%    | 1000  | 0     | 0/0/0/0
+4  | M-VAVE F (A5)   | P4   | 44.1K 2x16 | 100%    | 1000  | 0     | 0/0/0/0
+
+Notes: All 4 channels streaming cleanly at 47% bus load with 0 errors and concurrent USB-MIDI TX (A3 EP1, A5 EP1).
+Also confirmed experimentally on WL82 USB0 that host IN polling (Bulk NAKLimit, ISO-peek, and 150 us in-frame abort) cannot run alongside UAC1 EP4 RX without dropping CH1 (NR=500); USB-MIDI hub traffic remains TX-only during audio capture.
+```
 
 ## 8. Results log template
 

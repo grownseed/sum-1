@@ -4,8 +4,9 @@ Everything you need to *use* SUM-1. For wiring and flashing see
 [SETUP.md](SETUP.md); for how it works inside see [DESIGN.md](DESIGN.md).
 
 **Contents:** [The big idea: scopes](#the-big-idea-master-or-one-input) ·
-[Screens](#screens) · [Keys and knobs](#keys-and-knobs) ·
-[Effects](#effects) · [Multi-page EDIT](#multi-page-edit-keyscale--input-strip) ·
+[Screens](#screens) · [FM-1 keys and knobs](#keys-and-knobs) ·
+[SMK-37 controls](#smk-37-pro--elite--mke-p37-controls) · [Effects](#effects) ·
+[Multi-page EDIT](#multi-page-edit-keyscale--input-strip) ·
 [Vocoder](#vocoder-lfo) · [USB-MIDI Controller](#usb-midi-controller-seq) ·
 [Tempo / BPM and MIDI clock](#tempo-bpm-and-midi-clock) ·
 [Plugging devices in and out](#plugging-devices-in-and-out) ·
@@ -25,7 +26,7 @@ merged **Master** mix. Every control — volume, pan, effects — acts on the cu
 | **Master** (`MST`) — default | Nothing selected, or press **HOME** on the Home screen | The merged output |
 | **One input** (`CH1`…`CH4`) | Use the first **four black keys** (see below) | Only that input |
 
-The first four **black keys** on the FM-1 (`F♯3, G♯3, A♯3, C♯4`) *are* the four inputs:
+The first four **black keys** on the FM-1 (`F♯3, G♯3, A♯3, C♯4`) — or the **bottom-left Blue pads (9–12)** on the SMK-37 — *are* the four inputs:
 
 | Key light | Meaning |
 | --- | --- |
@@ -68,9 +69,11 @@ Selected scope is always shown as a pill in the **top bar** (`MST` or `CH2`…).
   bus hits full scale.
 - **Effect row** under each meter shows the 2-letter names of all 16 white-key
   effects; ones switched **on** highlight brightly, while off ones stay faded.
-- **Bottom strip:** what **K1–K4** currently control — by default **Mix Levels**
-  (`C1`–`C4` volumes); switches to effect parameters (`FX` / white key),
-  Song/Channel setup (`EDIT`), or Vocoder (`LFO`).
+- **Bottom strip:** what **K1–K4** (**K5–K8** on SMK-37) currently control — by default **Mix Levels**
+  (`C1`–`C4` volumes); switches to effect parameters (`FX` / pad or white key),
+  Song/Channel setup (`EDIT`), or Vocoder (`LFO`). On SMK-37, the top bar also
+  shows the active **Fader Bank** (`F:LVL`, `F:PAN`, `F:ECH`, `F:RVB`), and turning
+  a fader flashes a live soft-takeover hint when needed.
 - A short **banner** (about 1.5 s) confirms actions such as `CH2 MUTED` or `BPM: 128`.
 
 ### USB Tech screen
@@ -128,6 +131,23 @@ Outside Vocoder (`LFO`) mode, the middle and upper black keys provide instant li
   - **Key lights:** **Off** = empty, **faint** = saved (or modified since recall), **bright** = currently matching that scene.
   - **What a scene captures:** Channel `level`, `pan`, `mute`, `solo`, 3-band `EQ`, the 15 creative channel FX (`LP`–`CH`), Master `trim`, `balance`, `mute`, `limiter`, `mono`, Master `EQ`, Master FX (`LP`–`ST`), and Song Key/Scale. It intentionally leaves **Anti-Feedback (`G5`)**, **Input Strip (`PRE`/`IN`/`PHS`/`LC`)**, **Talkover Ducker**, **Tempo (`BPM`)**, and the physical **MASTER** pot untouched so mic safety and clock sync stay intact. Scenes recall smoothly with click-free gain slew and persist to flash when you press **SAVE**.
 
+## SMK-37 (Pro / Elite / MKE-P37) Controls
+
+The SMK-37 maps every FM-1 action onto its dedicated buttons, encoders, faders, 16 RGB pads, 37 velocity keys, wheels, and jacks:
+
+- **Encoders (`K1–K8`):** **K1** = virtual **MASTER** volume (main 3.5 mm output), **K2** = `SELECT`, **K3** = `ALGORITHM`, **K4** = `PRESETS` (BPM), **K5–K8** = context `K1–K4` knobs (`MIX LEVELS` / `FX` / `EDIT` / `VOC` / `MIDI CC`). Press **`KNOB BANK`** to toggle **K5–K8** between Mix Levels and FX Edit (or cycle CC banks in `SEQ`).
+- **Buttons:** **`GLOBE`** = `GLO`, **`PATCH`** = `HOME` (tap resets to Master; **hold `PATCH` + pad 9 or 10** for Quick Mix Scenes 1–2 with white/cyan LED overlay), **`BT`** = `SAVE`, **`PARA`** = `EDIT`, **`CHORD`** = `ENV`, **`SCALE`** = `SEL`, **`NOTE REP`** = `LFO`, plus **`FX`**, **`SEQ`**, **`ARP`**, **`PLAY`**, **`REC`**, **`OCT−`/`OCT+`**, and **`<` / `>`** (FX page / `GLO` / `EDIT` / target port step).
+- **Faders 1–4 & `FADER BANK`:** Cycle **`FADER BANK`** across `LVL` (CH1–CH4 level), `PAN`, `ECHO` send, and `REVERB` send. Faders stay inactive at boot and use smooth soft-takeover pickup so settings never jump on power-up or bank changes.
+- **16 RGB Pads on `MIXER`:**
+  - **Top row (pads 1–8):** 16 stackable FX — **`<`** lights **Green** for FX 1–8 (`LP`–`KL`), **`>`** lights **Teal** for FX 9–16 (`EC`–`FB`). Re-tap the focused pad to unselect back to Mix Levels; hold ~½ s to reset the FX to 0%.
+  - **Bottom-left (pads 9–12):** **Blue** `CH1–CH4` select (tap = lock/unlock, hold = momentary peek). Hold **`PATCH`** + pad **9** or **10** for Quick Mix Scenes 1–2.
+  - **Bottom-right (pads 13–16):** **Orange** `CH1–CH4` direct mute toggle.
+- **16 RGB Pads on `SEQ`:** Top row = **1–4** target `P1–P4` (hold multiple pads to toggle port layering), **5** MIDI Hold, **6** Layer All, **7** MIDI Clock Play/Stop, **8** MIDI Panic. Bottom row = **9–12** CC Banks 1–4, **13–16** `CH1–CH4` audio mute.
+- **37 Velocity Keys, Wheels, Pedal & TRS Out:**
+  - **37 velocity keys:** Play live velocity-sensitive USB-MIDI & TRS MIDI notes directly on **both `MIXER` and `SEQ`** (using the selected target port/channel), and play 22 white keys (`C3–C6`) in Vocoder (`LFO`) mode.
+  - **Pitch & Mod wheels:** When an effect is focused on `MIXER`, **Mod Wheel** scrubs that effect's main parameter (`0–100%`) and **Pitch Wheel** applies a momentary Master LPF (down) / HPF (up) sweep (snaps dry at center). Otherwise both wheels send MIDI Pitch Bend and CC#1 (`MOD`).
+  - **1/4" Sustain Pedal & 3.5 mm TRS MIDI Out:** Pedal sends global MIDI CC#64 (or latches **Vocoder Hold** while in `LFO` mode). TRS MIDI Out mirrors MIDI notes, CCs, wheels, sustain, and 24 PPQN clock.
+
 ## Effects
 
 All **16 white keys** hold an effect. The first 13 (`F3`–`D5`) are **contiguous and stackable** per input *and* on Master; the last three (`E5` `TN` Auto-Tune, `F5` `CH` Choir, and `G5` `FB` Anti-Feedback) are **per-input only** (`CH1–CH4`).
@@ -135,11 +155,9 @@ All **16 white keys** hold an effect. The first 13 (`F3`–`D5`) are **contiguou
 How effects work:
 
 1. Every effect **starts off (0 %)**.
-2. **Tap its white key** to focus it, then **turn K1** — the first knob is the
-   *amount* (or *mix* / *send*); above 0 % the effect is on and its white-key light turns on.
-3. K2–K4 shape the sound.
-4. The effect **stays on** until you turn K1 back to 0 or **long-press its white
-   key (~½ s)** to reset it.
+2. **Tap its white key (or top-row FX pad on SMK-37)** to focus it, then **turn K1** (**K5** on SMK-37, or move the **Mod Wheel**) — that first control is the *amount* (or *mix* / *send*); above 0 % the effect is on. **Re-tap** the currently focused key/pad to unselect it back to Mix Levels without resetting.
+3. K2–K4 (K6–K8 on SMK-37) shape the sound.
+4. The effect **stays on** until you turn K1 back to 0 or **long-press its white key / pad (~½ s)** to reset it.
 5. White-key lights always reflect **the current scope** (Master, or the
    held/locked input): **off** = unused, **dim blink (`1 ↔ 0`)** = selected for
    K1–K4 in FX mode (currently 0 %), **full glow** = effect active (> 0 %),
@@ -258,9 +276,9 @@ Press **EDIT** to open setup parameters for the current scope (press again to ad
 
 Press **LFO** to switch the currently selected input (or first active input) into a 12-band polyphonic channel vocoder. Your channel's normal effects stay active after the vocoder, and its musical key/scale comes from **EDIT** (`GLB` or `CH`). Press **LFO** again (or switch back via **HOME** / **FX** / **EDIT**) to exit cleanly.
 
-- **White keys (all 16):** play scale-quantized melodies (up to 4-voice polyphony with `CHORD = OFF`, or single-finger chords). Root-note keys glow faintly so you can see octaves; active keys glow bright. At `100%` mix, releasing all keys silences the vocoded channel cleanly.
-- **Black keys 1–4:** switch which input feeds the vocoder.
-- **Rightmost black key (`HOLD`):** glows faintly when available; press to latch active chords hands-free (bright glow while latched), press again to release.
+- **White keys (16 on FM-1, 22 across 37 keys on SMK-37):** play scale-quantized melodies (up to 4-voice polyphony with `CHORD = OFF`, or single-finger chords). Root-note keys glow faintly on FM-1; releasing all keys silences the vocoded channel cleanly at `100%` mix.
+- **Channel select:** FM-1 black keys 1–4, or SMK-37 Blue pads 9–12.
+- **Hold:** FM-1 rightmost black key (`HOLD`), or the 1/4" **sustain pedal** on SMK-37.
 - **Buttons & knobs in Vocoder mode:**
   - **OCT− / OCT+:** Octave shift (`-1`, `0`, `+1`).
   - **SELECT:** Vocoder dry/wet mix (`0–100%`, defaults to `100%`) — hold **ENV** briefly any time to tweak channel levels without stopping the vocoder.
@@ -347,7 +365,7 @@ only — no audio is streamed over BBS) reachable over four transports:
   into a computer), open `http://192.168.8.1` directly over USB-C — works even
   with Wi-Fi turned off.
 - **USB WebMIDI:** in `DEVICE (PC)` mode, click **USB MIDI** in BBS (Chrome/Edge)
-  to connect over standard 7-bit SysEx (`SUM-1 FM-1`).
+  to connect over standard 7-bit SysEx (`SUM-1 FM-1` or `SUM-1 SMK-37 ...`).
 - **BLE-MIDI (`SUM-1 XXXX`):** in Chrome/Edge (with Web Bluetooth enabled), click
   **BLE-MIDI** in BBS and select `SUM-1 XXXX` (shown in **GLO**). Works
   alongside live USB Host audio and Wi-Fi.
@@ -405,8 +423,8 @@ channel stays greyed out).
 | Everything is quiet except one channel | A channel may be **soloed** — press **SEL** in Master scope, or hold **SEL** (~½ s) from any channel, to clear solos. |
 | Howling / feedback | Use [Anti-Feedback](#anti-feedback-for-microphones-g5--fb) (`G5`) and move the mic away from the speakers. |
 | A device briefly disrupts the others when plugged in | Expected: ~0.1 s pause, once, then smooth. |
-| Another FM-1 doesn't follow the tempo | Set its sync to USB and check **MIDI CLK** is ON. |
-| Computer won't see the FM-1 for flashing | Set **USB ROLE** to `DEVICE (PC)` or power-cycle the FM-1 while connected to the computer. |
+| Another synth/FM-1 doesn't follow tempo or read back CCs | Set receiver sync to USB and check **MIDI CLK** is ON. Note: USB-MIDI over the hub is TX-only while UAC1 audio is streaming (WL82 USB0 SIE hardware limit). |
+| Computer won't see the unit for flashing | Set **USB ROLE** to `DEVICE (PC)` or power-cycle while connected to the computer. |
 
 Still stuck? Capture diagnostics with the [Wi-Fi debugger](TESTING.md#4-wireless-debugger-and-wi-fi-ota)
 and open an issue.

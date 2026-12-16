@@ -347,7 +347,7 @@ export class Fm1Transport {
     const isThrough = (name) => (name || '').toLowerCase().includes('midi through');
     const isSum1Port = (name) => {
       const n = (name || '').toLowerCase();
-      return !isThrough(n) && (n.includes('sum-1') || n.includes('sum1') || n.includes('fm-1') || n.includes('fm1'));
+      return !isThrough(n) && (n.includes('sum-1') || n.includes('sum1') || n.includes('fm-1') || n.includes('fm1') || n.includes('smk-37') || n.includes('smk37') || n.includes('mke-p37') || n.includes('mke'));
     };
 
     const autoBind = () => {
