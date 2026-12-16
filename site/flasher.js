@@ -23,11 +23,12 @@
   const TABLE        = 0xD0000000;
   const TABLE_END    = 0xE0000000;
   const BLOCKS       = 20;
+  const BLOCKS_SMK37 = 36;
   const BLK          = 0x30;
   const KEEP         = 0x2F;
   const LOADER_MARK  = new TextEncoder().encode('FELUCCA-LOADER-1');
   const STOCK_V15_SHA256 = 'db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a';
-  const PORT_RE      = /fm-?1|felucca|ota|composite|sinco|usb-midi/i;
+  const PORT_RE      = /fm-?1|smk-?37|mke-?p37|felucca|ota|composite|sinco|m-?vave|sum-?1|usb-midi/i;
 
   const DELAY = {
     open: 300,
@@ -244,13 +245,85 @@
     };
   }
 
-  function productOf(raw) {
+  function encCrypt(buf, off, size, key = 0xFFFF) {
+    let k = key & 0xFFFF;
+    for (let i = 0; i < size; i++) {
+      buf[off + i] ^= k & 0xFF;
+      k = (k & 0x8000) ? (((k << 1) ^ 0x1021) & 0xFFFF) : ((k << 1) & 0xFFFF);
+    }
+  }
+
+  function deinterleaveBlocks(src, blocks) {
+    if (src.length < blocks * BLK) return null;
+    const tailLen = src.length - blocks * BLK;
+    const out = new Uint8Array(blocks * KEEP + tailLen);
+    for (let i = 0; i < blocks; i++) {
+      out.set(src.subarray(i * BLK, i * BLK + KEEP), i * KEEP);
+    }
+    if (tailLen > 0) {
+      out.set(src.subarray(blocks * BLK), blocks * KEEP);
+    }
+    return out;
+  }
+
+  function decodeUfw(logical) {
+    if (!logical || logical.length < 0x40 + 2 * 0x50) return null;
+    const hdr = logical.slice(0, 0x40);
+    encCrypt(hdr, 0, 0x40, 0xFFFF);
+    const hdrCrc = hdr[0] | (hdr[1] << 8);
+    if (crc16(hdr.subarray(2, 0x40)) !== hdrCrc) return null;
+    const lstCrc = hdr[2] | (hdr[3] << 8);
+    const total = (hdr[4] | (hdr[5] << 8) | (hdr[6] << 16) | (hdr[7] << 24)) >>> 0;
+    const nFiles = hdr[8] | (hdr[9] << 8);
+    if (nFiles < 2 || nFiles > 32 || total > logical.length || 0x40 + nFiles * 0x50 > logical.length) {
+      return null;
+    }
+    const lst = logical.subarray(0x40, 0x40 + nFiles * 0x50);
+    if (crc16(lst) !== lstCrc) return null;
+    let hasFlash = false;
+    let hasOta = false;
+    for (let i = 0; i < nFiles; i++) {
+      const e = lst.slice(i * 0x50, (i + 1) * 0x50);
+      encCrypt(e, 0, 0x50, 0xFFFF);
+      const fcrc = e[4] | (e[5] << 8);
+      const off = (e[8] | (e[9] << 8) | (e[10] << 16) | (e[11] << 24)) >>> 0;
+      const len = (e[12] | (e[13] << 8) | (e[14] << 16) | (e[15] << 24)) >>> 0;
+      let name = '';
+      for (let j = 0x40; j < 0x50 && e[j] !== 0 && e[j] !== 0xFF; j++) {
+        name += String.fromCharCode(e[j]);
+      }
+      if (name === 'flash.bin' || name === 'ota.bin') {
+        if (off + len > logical.length) return null;
+        if (crc16(logical.subarray(off, off + len)) !== fcrc) return null;
+        if (name === 'flash.bin') hasFlash = true;
+        if (name === 'ota.bin') hasOta = true;
+      }
+    }
+    return (hasFlash && hasOta) ? { total, nFiles } : null;
+  }
+
+  function detectBlockCount(raw) {
     const src = toU8(raw);
-    if (src.length < BLOCKS * BLK) {
-      throw new Error('Not an FM-1 package (file is too short).');
+    for (const blocks of [BLOCKS_SMK37, BLOCKS]) {
+      const log = deinterleaveBlocks(src, blocks);
+      if (log && decodeUfw(log)) return blocks;
+    }
+    if (src.length >= BLOCKS_SMK37 * BLK) {
+      for (let i = BLOCKS; i < BLOCKS_SMK37; i++) {
+        if (src[i * BLK + KEEP] !== 0x7D) return BLOCKS_SMK37;
+      }
+    }
+    return BLOCKS;
+  }
+
+  function productOf(raw, blocks = null) {
+    const src = toU8(raw);
+    const nBlk = blocks || detectBlockCount(src);
+    if (src.length < nBlk * BLK) {
+      throw new Error('Not a valid firmware package (file is too short).');
     }
     let out = '';
-    for (let i = 0; i < BLOCKS; i++) {
+    for (let i = 0; i < nBlk; i++) {
       const m = src[i * BLK + KEEP];
       if (m !== 0x7D) {
         out += String.fromCharCode((m - i - 1) & 0xFF);
@@ -259,21 +332,25 @@
     return out;
   }
 
-  function logicalImage(raw) {
+  function logicalImage(raw, blocks = null) {
     const src = toU8(raw);
-    const tailLen = Math.max(0, src.length - BLOCKS * BLK);
-    const out = new Uint8Array(BLOCKS * KEEP + tailLen);
-    for (let i = 0; i < BLOCKS; i++) {
-      out.set(src.subarray(i * BLK, i * BLK + KEEP), i * KEEP);
-    }
-    if (tailLen > 0) {
-      out.set(src.subarray(BLOCKS * BLK), BLOCKS * KEEP);
+    const nBlk = blocks || detectBlockCount(src);
+    const out = deinterleaveBlocks(src, nBlk);
+    if (!out) {
+      throw new Error('Not a valid firmware package (file is too short).');
     }
     return out;
   }
 
   function modelOf(text) {
     return String(text).split('_')[0].replace(/^ota-/i, '');
+  }
+
+  function familyOf(text) {
+    const m = modelOf(text).toLowerCase();
+    if (m === 'fm-1' || m.startsWith('fm-1')) return 'fm1';
+    if (m.startsWith('smk-37') || m.startsWith('mke-p37') || m.startsWith('smk')) return 'smk37';
+    return null;
   }
 
   function containsBytes(haystack, needle) {
@@ -302,20 +379,27 @@
 
   async function validatePackage(raw, force = false) {
     const src = toU8(raw);
-    const product = productOf(src);
+    const blocks = detectBlockCount(src);
+    const product = productOf(src, blocks);
     if (!/^[^_]+_\d+$/.test(product)) {
-      throw new Error(`Not a valid FM-1 package (identity: ${JSON.stringify(product)}).`);
+      throw new Error(`Not a valid WL82 package (identity: ${JSON.stringify(product)}).`);
     }
     const sha256 = await sha256Hex(src);
     const hasLoaderMark = containsBytes(src, LOADER_MARK);
     const isOfficialV15 = sha256 === STOCK_V15_SHA256;
-    if (!hasLoaderMark && !isOfficialV15 && !force) {
-      throw new Error('This package lacks FELUCCA-LOADER-1 and is not official FM-1 V15.');
+    const image = logicalImage(src, blocks);
+    const ufwOk = Boolean(decodeUfw(image));
+    if (!ufwOk && !force) {
+      throw new Error('Invalid firmware container (UFW/flash.bin/ota.bin CRC check failed).');
     }
-    const image = logicalImage(src);
+    if (!hasLoaderMark && !isOfficialV15 && !force) {
+      throw new Error('This package lacks FELUCCA-LOADER-1 and is not official FM-1 V15 (pass force=true to override).');
+    }
     return {
       product,
       model: modelOf(product),
+      family: familyOf(product),
+      blocks,
       image,
       hasLoaderMark,
       isOfficialV15,
@@ -613,10 +697,16 @@
 
     const dev = await findDevice(midiAccess, null, portName, Boolean(portName));
     if (!dev) {
-      throw new Error('FM-1 not found. Connect it directly over USB-C (not through a hub) and try again.');
+      throw new Error('No supported device found. Connect directly over USB-C (not through a hub) and try again.');
     }
 
-    if (modelOf(dev.id.text) !== pkg.model) {
+    const pkgFam = pkg.family || familyOf(pkg.product);
+    const devFam = familyOf(dev.id.text);
+    if (!pkgFam || !devFam || pkgFam !== devFam) {
+      await dev.link.close();
+      throw new Error(`Connected device is ${dev.id.text}, but package is for ${pkg.product} (board family mismatch).`);
+    }
+    if (!dev.id.loader && modelOf(dev.id.text) !== pkg.model && !force) {
       await dev.link.close();
       throw new Error(`Connected device is ${dev.id.text}, but package is for ${pkg.product}.`);
     }
@@ -637,13 +727,13 @@
       await dev.link.close();
       if (!chkRes.finished) {
         throw new Error(
-          `FM-1 ${chkRes.lost ? 'disconnected' : 'stopped answering'} after ${chkRes.served} reads; nothing was written.`
+          `${dev.id.text} ${chkRes.lost ? 'disconnected' : 'stopped answering'} after ${chkRes.served} reads; nothing was written.`
         );
       }
       onStep('loader', null);
       onLog('Switching to update loader...');
       await sleep(DELAY.loader);
-      ota = await waitForDevice(midiAccess, (id) => id.loader, DELAY.waitLoader, '');
+      ota = await waitForDevice(midiAccess, (id) => id.loader && familyOf(id.text) === pkgFam, DELAY.waitLoader, '');
       if (!ota) {
         throw new Error('Update loader did not reconnect. Replug the USB-C cable and flash again.');
       }
@@ -708,14 +798,14 @@
     onLog('Write complete. Waiting for FM-1 to reboot...');
     await sleep(DELAY.reboot);
 
-    const back = await waitForDevice(midiAccess, (id) => !id.loader, DELAY.waitReboot, '');
+    const back = await waitForDevice(midiAccess, (id) => !id.loader && familyOf(id.text) === pkgFam, DELAY.waitReboot, '');
     if (!back) {
-      throw new Error('FM-1 did not reconnect after reboot; power-cycle it and check the screen.');
+      throw new Error('Device did not reconnect after reboot; power-cycle it and check the screen.');
     }
     await back.link.close();
 
     if (back.id.text !== pkg.product) {
-      throw new Error(`Written, but FM-1 reports ${back.id.text} (expected ${pkg.product}).`);
+      throw new Error(`Written, but device reports ${back.id.text} (expected ${pkg.product}).`);
     }
 
     onStep('done', back.id.text);
@@ -737,6 +827,7 @@
     TABLE,
     TABLE_END,
     BLOCKS,
+    BLOCKS_SMK37,
     BLK,
     KEEP,
     STOCK_V15_SHA256,
@@ -751,9 +842,11 @@
     response,
     parseRequest,
     parseIdentity,
+    detectBlockCount,
     productOf,
     logicalImage,
     modelOf,
+    familyOf,
     sha256Hex,
     validatePackage,
     requestMidiAccess,

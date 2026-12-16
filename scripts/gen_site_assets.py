@@ -489,6 +489,26 @@ def stamp_site_version(manifest: dict, site_dir: str = SITE_DIR) -> None:
             f.write(s)
 
 
+def _parse_fwsc_product(raw: bytes) -> str:
+    for blocks in (36, 20):
+        if len(raw) >= blocks * 0x30:
+            chars = []
+            ok = True
+            for i in range(blocks):
+                m = raw[i * 0x30 + 0x2F]
+                if m != 0x7D:
+                    ch = (m - i - 1) & 0xFF
+                    if ch < 0x20 or ch > 0x7E:
+                        ok = False
+                        break
+                    chars.append(chr(ch))
+            if ok:
+                parsed = "".join(chars)
+                if re.match(r"^[^_]+_\d+$", parsed):
+                    return parsed
+    return "FM-1_8915"
+
+
 def stage_firmware(version: str, fwsc_path: str = None) -> bool:
     src = fwsc_path or os.path.join(BUILD_DIR, "fm1", "sum1.fwsc")
     if not os.path.isfile(src):
@@ -497,16 +517,7 @@ def stage_firmware(version: str, fwsc_path: str = None) -> bool:
 
     with open(src, "rb") as f:
         raw = f.read()
-    product = "FM-1_8915"
-    if len(raw) >= 20 * 0x30:
-        chars = []
-        for i in range(20):
-            m = raw[i * 0x30 + 0x2F]
-            if m != 0x7D:
-                chars.append(chr((m - i - 1) & 0xFF))
-        parsed = "".join(chars)
-        if re.match(r"^[^_]+_\d+$", parsed):
-            product = parsed
+    product = _parse_fwsc_product(raw)
 
     fw_dir = os.path.join(SITE_DIR, "firmware")
     os.makedirs(fw_dir, exist_ok=True)
@@ -516,6 +527,38 @@ def stage_firmware(version: str, fwsc_path: str = None) -> bool:
 
     tag = version if version.startswith("v") else f"v{version}"
     ver_clean = version[1:] if version.startswith("v") else version
+
+    boards = {
+        "fm1": {
+            "label": "M-VAVE FM-1",
+            "product": product,
+            "fwsc": "firmware/sum1-latest.fwsc",
+            "filename": f"sum1-{tag}.fwsc",
+            "size": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
+    }
+    for model_key, label in (
+        ("smk37-elite", "M-VAVE SMK-37 Elite"),
+        ("smk37-pro", "M-VAVE SMK-37 Pro"),
+        ("smk37-mke", "M-VAVE MKE-P37"),
+    ):
+        cand = os.path.join(BUILD_DIR, model_key, f"sum1-{model_key}.fwsc")
+        if os.path.isfile(cand):
+            with open(cand, "rb") as mf:
+                mraw = mf.read()
+            m_dst_name = f"sum1-{model_key}-latest.fwsc"
+            with open(os.path.join(fw_dir, m_dst_name), "wb") as mf:
+                mf.write(mraw)
+            boards[model_key] = {
+                "label": label,
+                "product": _parse_fwsc_product(mraw),
+                "fwsc": f"firmware/{m_dst_name}",
+                "filename": f"sum1-{model_key}-{tag}.fwsc",
+                "size": len(mraw),
+                "sha256": hashlib.sha256(mraw).hexdigest(),
+            }
+
     manifest = {
         "version": ver_clean,
         "tag": tag,
@@ -523,7 +566,8 @@ def stage_firmware(version: str, fwsc_path: str = None) -> bool:
         "fwsc": "firmware/sum1-latest.fwsc",
         "filename": f"sum1-{tag}.fwsc",
         "size": len(raw),
-        "sha256": hashlib.sha256(raw).hexdigest(),
+        "sha256": boards["fm1"]["sha256"],
+        "boards": boards,
     }
     dst_json = os.path.join(fw_dir, "latest.json")
     with open(dst_json, "w", encoding="utf-8") as f:

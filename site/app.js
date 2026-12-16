@@ -197,6 +197,7 @@
   const btnResetPkg = document.getElementById('btn-flash-reset');
   const btnDetect = document.getElementById('btn-flash-detect');
   const btnFlash = document.getElementById('btn-flash-start');
+  const boardSel = document.getElementById('flash-board-sel');
   const portWrap = document.getElementById('flash-port-wrap');
   const portSel = document.getElementById('flash-port-sel');
   const classicChk = document.getElementById('flash-classic');
@@ -251,38 +252,65 @@
     progLabel.textContent = label || `${clamped}%`;
   }
 
+  function activeBoardPkg() {
+    const key = boardSel ? boardSel.value : 'fm1';
+    const b = manifest.boards && manifest.boards[key];
+    if (b && b.fwsc) {
+      return {
+        key,
+        tag: manifest.tag,
+        product: b.product,
+        fwsc: b.fwsc,
+        filename: b.filename,
+        size: b.size || 0,
+        sha256: b.sha256 || '',
+      };
+    }
+    return Object.assign({ key: 'fm1' }, manifest);
+  }
+
   function refreshPackageUi() {
+    const pkg = activeBoardPkg();
     if (pkgInfoEl) {
       if (customPkg) {
         pkgInfoEl.textContent = `${customPkg.name} · ${customPkg.info.product} · ${fmtKiB(customPkg.bytes.length)}`;
       } else {
-        pkgInfoEl.textContent = `SUM-1 ${manifest.tag} · ${manifest.product} · ${fmtKiB(manifest.size)}`;
+        const sz = pkg.size ? ` · ${fmtKiB(pkg.size)}` : '';
+        pkgInfoEl.textContent = `SUM-1 ${pkg.tag} · ${pkg.product}${sz}`;
       }
     }
     if (btnResetPkg) btnResetPkg.hidden = !customPkg;
   }
 
   function applyManifestUi() {
+    const pkg = activeBoardPkg();
     document.querySelectorAll('[data-site-tag]').forEach((el) => {
-      el.textContent = manifest.tag;
+      el.textContent = pkg.tag;
     });
     document.querySelectorAll('[data-site-fwsc]').forEach((el) => {
-      el.textContent = manifest.filename;
+      el.textContent = pkg.filename;
     });
-    if (dlTagEl) dlTagEl.textContent = manifest.tag;
+    if (dlTagEl) dlTagEl.textContent = pkg.tag;
     if (dlBtn) {
-      dlBtn.href = manifest.fwsc;
-      dlBtn.download = manifest.filename;
-      dlBtn.textContent = `Download ${manifest.filename}`;
+      dlBtn.href = pkg.fwsc;
+      dlBtn.download = pkg.filename;
+      dlBtn.textContent = `Download ${pkg.filename}`;
     }
-    if (dlSizeEl) dlSizeEl.textContent = fmtKiB(manifest.size);
-    if (dlShaEl && manifest.sha256) {
-      dlShaEl.textContent = `${manifest.sha256.slice(0, 8)}…${manifest.sha256.slice(-8)}`;
+    if (dlSizeEl) dlSizeEl.textContent = pkg.size ? fmtKiB(pkg.size) : 'Local build';
+    if (dlShaEl) {
+      dlShaEl.textContent = pkg.sha256 ? `${pkg.sha256.slice(0, 8)}…${pkg.sha256.slice(-8)}` : '—';
     }
-    if (btnCopySha && manifest.sha256) {
-      btnCopySha.setAttribute('data-sha', manifest.sha256);
+    if (btnCopySha) {
+      btnCopySha.setAttribute('data-sha', pkg.sha256 || '');
     }
     refreshPackageUi();
+  }
+
+  if (boardSel) {
+    boardSel.addEventListener('change', () => {
+      customPkg = null;
+      applyManifestUi();
+    });
   }
 
   if (typeof location !== 'undefined' && /^https?:/.test(location.protocol)) {
@@ -367,13 +395,21 @@
       }
       if (res.found) {
         detectedDevice = res.device;
+        if (boardSel && F.familyOf) {
+          const m = F.modelOf(res.device.id.text).toLowerCase();
+          if (m.includes('elite')) boardSel.value = 'smk37-elite';
+          else if (m.includes('pro')) boardSel.value = 'smk37-pro';
+          else if (m.includes('mke')) boardSel.value = 'smk37-mke';
+          else if (m.includes('fm-1')) boardSel.value = 'fm1';
+          if (!customPkg) applyManifestUi();
+        }
         const mode = res.device.id.loader ? 'update loader (ready to finish)' : 'ready';
         setStatus(`Connected: ${res.device.id.text} on "${res.device.name}" (${mode}).`, 'ok');
         btnFlash.disabled = false;
       } else {
         detectedDevice = null;
         const portsHint = res.ports.length ? `Ports seen: ${res.ports.join(', ')}` : 'No MIDI ports found';
-        setStatus(`FM-1 not detected. Plug directly via USB-C and retry. (${portsHint})`, 'err');
+        setStatus(`Device not detected. Plug directly via USB-C and retry. (${portsHint})`, 'err');
       }
     } catch (err) {
       detectedDevice = null;
@@ -399,18 +435,22 @@
         if (!midiAccess) midiAccess = await F.requestMidiAccess();
 
         let rawBytes;
+        const pkg = activeBoardPkg();
         if (customPkg) {
           rawBytes = customPkg.bytes;
         } else {
-          setStatus(`Downloading ${manifest.filename}...`, null);
-          appendLog(`Fetching ${manifest.fwsc}...`);
-          const resp = await fetch(manifest.fwsc, { cache: 'no-cache' });
-          if (!resp.ok) throw new Error(`Failed to download ${manifest.fwsc} (HTTP ${resp.status}).`);
+          if (boardSel && boardSel.value !== 'fm1' && !(manifest.boards && manifest.boards[boardSel.value])) {
+            throw new Error(`No prebuilt web package for ${boardSel.value} in latest.json yet; load a local .fwsc file instead.`);
+          }
+          setStatus(`Downloading ${pkg.filename}...`, null);
+          appendLog(`Fetching ${pkg.fwsc}...`);
+          const resp = await fetch(pkg.fwsc, { cache: 'no-cache' });
+          if (!resp.ok) throw new Error(`Failed to download ${pkg.fwsc} (HTTP ${resp.status}).`);
           rawBytes = new Uint8Array(await resp.arrayBuffer());
-          if (manifest.sha256) {
+          if (pkg.sha256) {
             const gotSha = await F.sha256Hex(rawBytes);
-            if (gotSha && gotSha !== manifest.sha256) {
-              throw new Error(`SHA-256 mismatch on ${manifest.filename}; aborting flash.`);
+            if (gotSha && gotSha !== pkg.sha256) {
+              throw new Error(`SHA-256 mismatch on ${pkg.filename}; aborting flash.`);
             }
           }
         }

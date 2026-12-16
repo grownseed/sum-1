@@ -9,8 +9,10 @@ CFLAGS  := -std=c11 -Wall -Wextra -Werror -O2 -Isrc -DS1_VERSION=\"$(SUM1_VERSIO
 
 BUILD_DIR := build
 DIST_DIR  := $(BUILD_DIR)/dist
+BOARD     ?= fm1
+MODEL     ?= elite
 
-.PHONY: all bbs test firmware dist docker-build clean
+.PHONY: all bbs test firmware firmware-smk37 firmware-all dist docker-build clean
 
 all: test
 
@@ -25,15 +27,23 @@ test: bbs $(BUILD_DIR)/test_spike
 	./$(BUILD_DIR)/test_spike
 	node tests/test_bbs.mjs
 
-# Flashable FM-1 package (run inside the WL82 Docker image, see README)
+# Flashable WL82 firmware package (run inside the WL82 Docker image, see README)
 firmware: bbs
-	python3 scripts/build_fwsc.py
+	python3 scripts/build_fwsc.py --board $(BOARD) --model $(MODEL)
+
+firmware-smk37: bbs
+	python3 scripts/build_fwsc.py --board smk37 --model elite
+	python3 scripts/build_fwsc.py --board smk37 --model pro
+	python3 scripts/build_fwsc.py --board smk37 --model mke
+
+firmware-all: firmware firmware-smk37
 
 # Package distributable firmware & helper scripts with SHA256 checksums
 dist: test
 	@rm -rf $(DIST_DIR) && mkdir -p $(DIST_DIR)
 	cp README.md LICENSE scripts/fm1_flash.py scripts/s1_debug.py $(DIST_DIR)/
 	@if [ -f $(BUILD_DIR)/fm1/sum1.fwsc ]; then cp $(BUILD_DIR)/fm1/sum1.fwsc $(BUILD_DIR)/fm1/sum1.bin $(DIST_DIR)/; fi
+	@for m in elite pro mke; do [ -f $(BUILD_DIR)/smk37-$$m/sum1-smk37-$$m.fwsc ] && cp $(BUILD_DIR)/smk37-$$m/sum1-smk37-$$m.fwsc $(DIST_DIR)/ || true; done
 	@if [ -f $(BUILD_DIR)/fm1/fm1_install.py ]; then cp $(BUILD_DIR)/fm1/fm1_install.py $(DIST_DIR)/; fi
 	@for f in $(BUILD_DIR)/fm1/LICENSE-* $(BUILD_DIR)/fm1/NOTICE-*; do [ -f "$$f" ] && cp "$$f" $(DIST_DIR)/ || true; done
 	cd $(DIST_DIR) && sha256sum * > SHA256SUMS.txt

@@ -61,7 +61,7 @@ jobs:
               fi
               docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
                 -e SUM1_VERSION="${SUM1_VERSION}" ${BSP_ENV_ARGS} "${WL82_DOCKER_IMAGE}" \
-                make firmware
+                make firmware-all
             elif [ -n "${WL82_TOOLCHAIN_URL}" ] && [ -n "${WL82_SDK_REPO}" ]; then
               docker build -f docker/Dockerfile.wl82 \
                 --build-arg WL82_TOOLCHAIN_URL="${WL82_TOOLCHAIN_URL}" \
@@ -71,7 +71,7 @@ jobs:
                 -t sum1-wl82:release .
               docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
                 -e SUM1_VERSION="${SUM1_VERSION}" sum1-wl82:release \
-                make firmware
+                make firmware-all
             fi
 
             docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
@@ -93,6 +93,11 @@ jobs:
           if [ -f build/fm1/sum1.fwsc ]; then
             cp build/fm1/sum1.fwsc "build/release/sum1-${TAG}.fwsc"
           fi
+          for m in elite pro mke; do
+            if [ -f "build/smk37-${m}/sum1-smk37-${m}.fwsc" ]; then
+              cp "build/smk37-${m}/sum1-smk37-${m}.fwsc" "build/release/sum1-smk37-${m}-${TAG}.fwsc"
+            fi
+          done
           if [ -f build/fm1/sum1.bin ]; then
             cp build/fm1/sum1.bin "build/release/sum1-${TAG}-app.bin"
           fi
@@ -123,6 +128,9 @@ jobs:
             PRE_FLAG="--prerelease"
           fi
           ASSETS="build/release/sum1-${TAG}.fwsc build/release/sum1-${TAG}-app.bin build/release/fm1_install.py build/release/fm1_flash.py build/release/sum1-${TAG}.tar.gz build/release/SHA256SUMS.txt"
+          for m in elite pro mke; do
+            [ -f "build/release/sum1-smk37-${m}-${TAG}.fwsc" ] && ASSETS="${ASSETS} build/release/sum1-smk37-${m}-${TAG}.fwsc"
+          done
           if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
             docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
               -e GITEA_TOKEN="${GITEA_TOKEN}" \
@@ -179,6 +187,9 @@ jobs:
             PRE_FLAG="--prerelease"
           fi
           GH_ASSETS="build/release/sum1-${TAG}.fwsc build/release/sum1-${TAG}-app.bin build/release/fm1_install.py build/release/fm1_flash.py build/release/SHA256SUMS.txt"
+          for m in elite pro mke; do
+            [ -f "build/release/sum1-smk37-${m}-${TAG}.fwsc" ] && GH_ASSETS="${GH_ASSETS} build/release/sum1-smk37-${m}-${TAG}.fwsc"
+          done
           if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
             docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
               -e GH_MIRROR_TOKEN="${GH_MIRROR_TOKEN}" \

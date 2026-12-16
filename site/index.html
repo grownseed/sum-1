@@ -949,13 +949,26 @@
               <span class="flash-badge">WebMIDI &middot; Chrome / Edge / Opera</span>
             </div>
             <p>
-              Connect your FM-1 directly to your computer with a USB-C data cable (not through the USB hub),
-              detect the device, and click flash.
+              Connect your FM-1 or SMK-37 directly to your computer with a USB-C data cable (not through the USB hub),
+              pick your hardware target, detect the device, and click flash. First-time SMK-37 users should back up
+              full 1 MiB flash via mask-ROM UBOOT beforehand to preserve factory <code>BTIF</code>/<code>USRTRIM</code>.
             </p>
 
             <div id="flash-unsupported" class="flash-warn" hidden>
               This browser does not support WebMIDI. Open this page in Chrome, Edge, or Opera to flash in the browser,
               or download the <code>.fwsc</code> file on the right.
+            </div>
+
+            <div class="flash-opts" style="margin-bottom:0.75rem">
+              <div class="flash-port-wrap">
+                <label for="flash-board-sel">Hardware</label>
+                <select id="flash-board-sel">
+                  <option value="fm1" selected>M-VAVE FM-1</option>
+                  <option value="smk37-elite">M-VAVE SMK-37 Elite</option>
+                  <option value="smk37-pro">M-VAVE SMK-37 Pro</option>
+                  <option value="smk37-mke">M-VAVE MKE-P37</option>
+                </select>
+              </div>
             </div>
 
             <div class="flash-pkg-row">
@@ -973,7 +986,7 @@
             </div>
 
             <div class="flash-actions">
-              <button id="btn-flash-detect" class="btn btn-secondary" type="button">Detect FM-1</button>
+              <button id="btn-flash-detect" class="btn btn-secondary" type="button">Detect Device</button>
               <button id="btn-flash-start" class="btn btn-primary" type="button" disabled>Flash Firmware</button>
             </div>
 
@@ -997,7 +1010,7 @@
             </div>
 
             <p id="flash-device-status" class="flash-status" role="status" aria-live="polite">
-              Ready &mdash; connect FM-1 via USB-C and click Detect FM-1.
+              Ready &mdash; connect FM-1 or SMK-37 via USB-C and click Detect Device.
             </p>
 
             <div id="flash-progress-wrap" class="flash-progress-wrap" hidden>
