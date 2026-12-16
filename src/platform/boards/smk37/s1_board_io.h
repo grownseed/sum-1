@@ -148,16 +148,10 @@ static void s1_board_poll_input(s1_input_t *in, uint32_t now_ms,
     in->ext_btns = s1_smk37_map_ext_btns(raw_btns);
     in->pads     = pads;
 
+    (void)pad_to_fx_keys;
     in->ext_keys       = keys64 & ((1ULL << SMK37_NKEY) - 1ULL);
     in->ext_keys_valid = 1u;
     in->keys           = (uint32_t)((keys64 >> 5) & 0x07FFFFFFu);
-    if (pad_to_fx_keys && pads != 0u) {
-        for (uint8_t p = 0u; p < S1_FX_COUNT; p++) {
-            if (pads & (uint16_t)(1u << p)) {
-                in->keys |= (1u << s1_fx_white_keys[p]);
-            }
-        }
-    }
     for (uint8_t k = 0u; k < S1_MIDI_EXT_KEY_COUNT; k++) {
         in->key_vel[k] = key_vel[k];
     }
@@ -207,12 +201,12 @@ static void s1_board_poll_input(s1_input_t *in, uint32_t now_ms,
 
 static void s1_board_apply_leds(const s1_leds_t *leds) {
     for (uint8_t b = 0u; b < S1_BTN_COUNT; b++) {
-        uint8_t on = leds->btn[b];
-        if (b == S1_BTN_PLAY && leds->play_green != 0u) on = 1u;
-        smk37_set_btn_led(k_s1_btn_to_smk[b], on != 0u ? 1u : 0u);
+        uint8_t on = (leds->btn[b] >= 2u) ? 1u : 0u;
+        if (b == S1_BTN_PLAY && leds->play_green >= 2u) on = 1u;
+        smk37_set_btn_led(k_s1_btn_to_smk[b], on);
     }
     for (uint8_t b = 0u; b < S1_EXT_BTN_COUNT; b++) {
-        smk37_set_btn_led(k_s1_ext_to_smk[b], leds->ext_btn[b] != 0u ? 1u : 0u);
+        smk37_set_btn_led(k_s1_ext_to_smk[b], (leds->ext_btn[b] >= 2u) ? 1u : 0u);
     }
     smk37_set_btn_led(18u, 0u); /* spare LED off */
 

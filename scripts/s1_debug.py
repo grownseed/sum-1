@@ -46,48 +46,73 @@ def _jl_enc(buf: bytearray, key: int = 0xFFFF) -> None:
         key = ((key << 1) ^ (0x1021 if (key & 0x8000) else 0)) & 0xFFFF
 
 
+def family_of(product: str) -> str | None:
+    m = str(product).split("_", 1)[0].lower()
+    if m.startswith("ota-"):
+        m = m[4:]
+    if m.startswith("fm-1"):
+        return "fm1"
+    if m.startswith("smk-37") or m.startswith("mke-p37") or m.startswith("smk"):
+        return "smk37"
+    return None
+
+
 def extract_fwsc_flash_bin(fwsc_bytes: bytes) -> tuple[str, bytes]:
-    """Return (product_id, flash_bin) from an FM-1 .fwsc package with full CRC16 checks."""
-    blocks, blk, keep = 20, 0x30, 0x2F
-    if len(fwsc_bytes) < blocks * blk + 0x400:
-        raise ValueError("file too short to be an FM-1 .fwsc package")
-    product = "".join(
-        chr((m - i - 1) & 0xFF)
-        for i in range(blocks)
-        if (m := fwsc_bytes[i * blk + keep]) != 0x7D
-    )
-    logical = bytearray()
-    for i in range(blocks):
-        logical += fwsc_bytes[i * blk:i * blk + keep]
-    logical += fwsc_bytes[blocks * blk:]
+    """Return (product_id, flash_bin) from a 20-block (FM-1) or 36-block (SMK-37) .fwsc."""
+    blk, keep = 0x30, 0x2F
+    last_err = "file too short to be a WL82 .fwsc package"
+    for blocks in (36, 20):
+        if len(fwsc_bytes) < blocks * blk + 0x400:
+            continue
+        raw_chars = []
+        valid_chars = True
+        for i in range(blocks):
+            m = fwsc_bytes[i * blk + keep]
+            if m != 0x7D:
+                ch = (m - i - 1) & 0xFF
+                if ch < 0x20 or ch > 0x7E:
+                    valid_chars = False
+                    break
+                raw_chars.append(chr(ch))
+        if not valid_chars:
+            continue
+        product = "".join(raw_chars)
+        logical = bytearray()
+        for i in range(blocks):
+            logical += fwsc_bytes[i * blk:i * blk + keep]
+        logical += fwsc_bytes[blocks * blk:]
 
-    hdr = bytearray(logical[0:0x40])
-    _jl_enc(hdr)
-    hdr_crc, lst_crc, total, nfiles = struct.unpack_from("<HHIH", hdr, 0)
-    if _crc16_xmodem(bytes(hdr[2:0x40])) != hdr_crc:
-        raise ValueError("UFW header CRC16 mismatch")
-    if total > len(logical) or nfiles == 0 or nfiles > 16:
-        raise ValueError(f"invalid UFW header (total={total}, nfiles={nfiles})")
+        hdr = bytearray(logical[0:0x40])
+        _jl_enc(hdr)
+        hdr_crc, lst_crc, total, nfiles = struct.unpack_from("<HHIH", hdr, 0)
+        if _crc16_xmodem(bytes(hdr[2:0x40])) != hdr_crc:
+            last_err = "UFW header CRC16 mismatch"
+            continue
+        if total > len(logical) or nfiles == 0 or nfiles > 32:
+            last_err = f"invalid UFW header (total={total}, nfiles={nfiles})"
+            continue
 
-    raw_lst = bytes(logical[0x40:0x40 + nfiles * 0x50])
-    if _crc16_xmodem(raw_lst) != lst_crc:
-        raise ValueError("UFW directory CRC16 mismatch")
+        raw_lst = bytes(logical[0x40:0x40 + nfiles * 0x50])
+        if _crc16_xmodem(raw_lst) != lst_crc:
+            last_err = "UFW directory CRC16 mismatch"
+            continue
 
-    for i in range(nfiles):
-        e = bytearray(raw_lst[i * 0x50:(i + 1) * 0x50])
-        _jl_enc(e)
-        typ, _idx, dcrc, _res, off, size, _al = struct.unpack_from("<HHHHIII", e, 0)
-        name = bytes(e[0x40:0x50]).split(b"\x00", 1)[0].decode("ascii", errors="replace")
-        if name == "flash.bin" or typ == 0:
-            if off + size > len(logical):
-                raise ValueError("flash.bin truncated in .fwsc")
-            flash_bin = bytes(logical[off:off + size])
-            if _crc16_xmodem(flash_bin) != dcrc:
-                raise ValueError("flash.bin payload CRC16 mismatch")
-            if len(flash_bin) < OTA_APP_END:
-                raise ValueError(f"flash.bin too small ({len(flash_bin)} B)")
-            return product, flash_bin
-    raise ValueError("flash.bin entry not found in .fwsc")
+        for i in range(nfiles):
+            e = bytearray(raw_lst[i * 0x50:(i + 1) * 0x50])
+            _jl_enc(e)
+            typ, _idx, dcrc, _res, off, size, _al = struct.unpack_from("<HHHHIII", e, 0)
+            name = bytes(e[0x40:0x50]).split(b"\x00", 1)[0].decode("ascii", errors="replace")
+            if name == "flash.bin" or typ == 0:
+                if off + size > len(logical):
+                    last_err = "flash.bin truncated in .fwsc"
+                    break
+                flash_bin = bytes(logical[off:off + size])
+                if _crc16_xmodem(flash_bin) != dcrc:
+                    last_err = "flash.bin payload CRC16 mismatch"
+                    break
+                return product, flash_bin
+        last_err = "flash.bin entry not found in .fwsc"
+    raise ValueError(last_err)
 
 
 # ---------------- UDP RPC client ----------------
@@ -370,24 +395,33 @@ def cmd_ota(client: S1Client, args: argparse.Namespace) -> None:
 
     info = client.call("ota_info")
     if not info.get("ok") or not info.get("flash_ok"):
-        sys.exit(f"ERROR: FM-1 flash not ready: {info}")
-    max_slots = info["max_slots"]
-    print(f"Target:  JEDEC={info['jedec']} app=[0x{info['app_lo']:x}, 0x{info['app_end']:x}) max_slots={max_slots}")
+        sys.exit(f"ERROR: Target flash not ready: {info}")
+    app_lo = int(info.get("app_lo", OTA_APP_LO))
+    app_end = int(info.get("app_end", OTA_APP_END))
+    total_sectors = int(info.get("sectors", (app_end - app_lo) // OTA_SECTOR))
+    max_slots = int(info["max_slots"])
+    dev_fam = "smk37" if app_end >= 0x9D000 else "fm1"
+    pkg_fam = family_of(product)
+    if pkg_fam and pkg_fam != dev_fam:
+        sys.exit(f"ERROR: Target is {dev_fam} (app_end=0x{app_end:x}), refusing cross-flash of {product} ({pkg_fam})")
+    if len(flash_bin) < app_end:
+        sys.exit(f"ERROR: flash.bin too small ({len(flash_bin)} B < 0x{app_end:x})")
+    print(f"Target:  JEDEC={info['jedec']} app=[0x{app_lo:x}, 0x{app_end:x}) ({total_sectors} sectors) max_slots={max_slots}")
 
-    # 1. Read all 143 sector CRCs currently in flash
+    # 1. Read all sector CRCs currently in flash
     cur_crcs: list[int] = []
-    for first in range(0, OTA_TOTAL_SECTORS, 48):
-        cnt = min(48, OTA_TOTAL_SECTORS - first)
+    for first in range(0, total_sectors, 48):
+        cnt = min(48, total_sectors - first)
         r = client.call(f"ota_crcs {first} {cnt}", timeout=3.0)
         if not r.get("ok"):
             sys.exit(f"ERROR reading flash CRCs at sector {first}: {r}")
         cur_crcs.extend(int(h, 16) for h in r["crcs"])
-    assert len(cur_crcs) == OTA_TOTAL_SECTORS
+    assert len(cur_crcs) == total_sectors
 
-    # 2. Diff against new flash.bin[0x4000:0x93000]
+    # 2. Diff against new flash.bin[app_lo:app_end]
     changed: list[tuple[int, bytes, int]] = []
-    for s in range(OTA_TOTAL_SECTORS):
-        off = OTA_APP_LO + s * OTA_SECTOR
+    for s in range(total_sectors):
+        off = app_lo + s * OTA_SECTOR
         sec = flash_bin[off:off + OTA_SECTOR]
         ncrc = zlib.crc32(sec) & 0xFFFFFFFF
         if args.force or ncrc != cur_crcs[s]:
@@ -397,7 +431,7 @@ def cmd_ota(client: S1Client, args: argparse.Namespace) -> None:
         print("Flash already matches this .fwsc identically — nothing to write!")
         return
 
-    print(f"Diff:    {len(changed)}/{OTA_TOTAL_SECTORS} sectors changed ({len(changed) * 4} KiB)")
+    print(f"Diff:    {len(changed)}/{total_sectors} sectors changed ({len(changed) * 4} KiB)")
     if len(changed) > max_slots:
         sys.exit(
             f"ERROR: {len(changed)} changed sectors exceeds OTA staging limit ({max_slots} slots = {max_slots * 4} KiB). "

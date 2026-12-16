@@ -250,6 +250,11 @@ static inline uint32_t smk37_read_rows(void)
     return (~raw) & 0xFFu;
 }
 
+static inline void smk37_blank_led_commons(void)
+{
+    SMK37_USB2_IO = (SMK37_USB2_IO | 0x1000Fu) | (1u << 17) | (1u << 18);
+}
+
 static inline void smk37_set_led_group_common(uint8_t group)
 {
     uint32_t v = SMK37_USB2_IO | 0x1000Fu;
@@ -334,12 +339,12 @@ static void smk37_process_analog(uint8_t mux, uint8_t ch_idx, uint16_t raw)
                     smk37_in.pads |= pbit;
                     smk37_st.pad_rel_cnt[pad] = 0u;
                 }
-            } else if (raw >= base + 24u) {
+            } else if (raw >= base + 36u) {
                 smk37_st.pad_peak[pad] = raw;
                 smk37_st.pad_peak_cnt[pad] = 2u;
             }
         } else {
-            if (raw < base + 12u) {
+            if (raw < base + 18u) {
                 if (++smk37_st.pad_rel_cnt[pad] >= 2u) {
                     smk37_in.pads &= (uint16_t)~pbit;
                     smk37_st.pad_rel_cnt[pad] = 0u;
@@ -596,15 +601,15 @@ static void smk37_input_init(int (*trim_read_fn)(uint32_t off, void *dst, uint32
     smk37_latch_pulse();
     smk37_st.latched_col = 0u;
     smk37_st.latched_mux = 0u;
-    smk37_st.adc_ch_idx  = 0u;
+    smk37_st.adc_ch_idx  = 0u; /* step 0 = 100 us mux settle before sampling */
     smk37_spi2_start(1u, 0u, 0u);
-    smk37_adc_start_fast(1u); /* ch1 PA8 */
 }
 
 /* Called at 10 kHz from TIMER5 / 2. Non-blocking ADC + SPI2 DMA pipeline (< 4 us ISR cost). */
 static void smk37_input_tick(void)
 {
-    static const uint8_t k_adc_ch[3] = { 1u, 8u, 2u };
+    /* 4-step mux schedule per address: 0=settle 100us, 1=ch1(PA8), 2=ch8(PC9), 3=ch2(PA10) */
+    static const uint8_t k_adc_ch[4] = { 0xFFu, 1u, 8u, 2u };
 
     /* 1. Harvest previous tick's ADC result (100 us elapsed >= 40 us conversion) */
     if (smk37_st.adc_pend) {
@@ -612,50 +617,58 @@ static void smk37_input_tick(void)
             uint16_t raw = (uint16_t)(SMK37_ADC_RES & 0x3FFu);
             smk37_adc_abort();
             smk37_in.adc_ok++;
-            smk37_process_analog(smk37_st.latched_mux, smk37_st.adc_ch_idx, raw);
+            if (smk37_st.adc_ch_idx >= 1u && smk37_st.adc_ch_idx <= 3u) {
+                smk37_process_analog(smk37_st.latched_mux,
+                                     (uint8_t)(smk37_st.adc_ch_idx - 1u), raw);
+            }
         } else {
             smk37_adc_abort();
             smk37_in.adc_miss++;
         }
     }
 
-    /* 2. Read return rows for the column latched one tick ago */
+    /* 2. Read return rows for the column latched one step ago (aligned by +1 pipeline offset) */
     uint8_t cur_col = smk37_st.latched_col;
-    smk37_st.col_raw[cur_col] = (uint8_t)smk37_read_rows();
-    if (cur_col == SMK37_NCOL - 1u) {
+    uint8_t read_col = (uint8_t)((cur_col + 1u) & 15u);
+    smk37_st.col_raw[read_col] = (uint8_t)smk37_read_rows();
+    if (read_col == SMK37_NCOL - 1u) {
         smk37_process_frame();
     }
 
-    /* 3. Advance ADC channel / mux schedule */
-    uint8_t next_ch = (uint8_t)(smk37_st.adc_ch_idx + 1u);
+    /* 3. Advance 4-step ADC channel / mux schedule */
+    uint8_t next_ch = (uint8_t)((smk37_st.adc_ch_idx + 1u) & 3u);
     uint8_t next_mux = smk37_st.latched_mux;
-    if (next_ch >= 3u) {
-        next_ch = 0u;
+    if (next_ch == 0u) {
         next_mux = (uint8_t)((next_mux + 1u) & 7u);
     }
     smk37_st.adc_ch_idx = next_ch;
 
-    /* 4. Latch the word shifted during previous tick */
+    /* 4. Latch the word shifted during previous tick (blank LED commons across latch to prevent ghosting) */
     smk37_spi2_wait();
     uint8_t new_latched_col = (uint8_t)((cur_col + 1u) & 15u);
     if (new_latched_col == 0u) {
+        smk37_blank_led_commons();
         smk37_st.led_group ^= 1u;
-        smk37_set_led_group_common(smk37_st.led_group);
     }
     smk37_latch_pulse();
+    if (new_latched_col == 0u) {
+        smk37_set_led_group_common(smk37_st.led_group);
+    }
     smk37_st.latched_col = new_latched_col;
     if (next_ch == 0u) {
-        /* Mux bits 5..3 in the just-latched word match next_mux */
+        /* New mux address just latched: step 0 lets analog muxes settle for 100 us */
         smk37_st.latched_mux = next_mux;
     }
 
-    /* 5. Start next non-blocking ADC conversion on newly latched mux */
-    smk37_adc_start_fast(k_adc_ch[next_ch]);
+    /* 5. Start next non-blocking ADC conversion (skip on settle step 0) */
+    if (k_adc_ch[next_ch] != 0xFFu) {
+        smk37_adc_start_fast(k_adc_ch[next_ch]);
+    }
 
-    /* 6. Pre-shift next column's 595 word (carrying next_mux for upcoming cycle) */
+    /* 6. Pre-shift next column's 595 word (carrying next_mux for upcoming settle cycle) */
     uint8_t preshift_col = (uint8_t)((new_latched_col + 1u) & 15u);
     uint8_t preshift_grp = (preshift_col == 0u) ? (uint8_t)(smk37_st.led_group ^ 1u) : smk37_st.led_group;
-    uint8_t preshift_mux = (next_ch == 2u) ? (uint8_t)((smk37_st.latched_mux + 1u) & 7u) : smk37_st.latched_mux;
+    uint8_t preshift_mux = (next_ch == 3u) ? (uint8_t)((smk37_st.latched_mux + 1u) & 7u) : smk37_st.latched_mux;
     smk37_spi2_start(preshift_col, preshift_mux, preshift_grp);
 }
 

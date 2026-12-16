@@ -10,11 +10,13 @@
 #pragma once
 #include <stdint.h>
 #include <string.h>
+#include "fm1_gpio.h"
 #include "fm1_lcd_hw.h"
 
 #define SMK37_PAD_COUNT      16u
-#define SMK37_PAD_RST_BYTES  256u
-#define SMK37_PAD_FRAME_LEN  (SMK37_PAD_RST_BYTES + SMK37_PAD_COUNT * 24u)
+#define SMK37_PAD_RST_BYTES  64u
+#define SMK37_PAD_TRAIL_BYTES 8u
+#define SMK37_PAD_FRAME_LEN  (SMK37_PAD_RST_BYTES + SMK37_PAD_COUNT * 24u + SMK37_PAD_TRAIL_BYTES)
 
 /* Hardware pad index (0..7 top row L..R, 8..15 bottom row L..R) -> WS2812 chain slot */
 static const uint8_t k_smk37_pad_chain[SMK37_PAD_COUNT] = {
@@ -29,8 +31,13 @@ static uint8_t smk37_pad_dirty;
 static void smk37_padled_init(void)
 {
     memset(smk37_pad_dma, 0, sizeof(smk37_pad_dma));
+    /* Pre-fill all 16x24 LED bit slots with 0xC0 (WS2812 '0' bit) so unlit pads never emit 0x00 reset pulses. */
+    memset(&smk37_pad_dma[SMK37_PAD_RST_BYTES], 0xC0u, SMK37_PAD_COUNT * 24u);
     memset(smk37_pad_rgb_cur, 0, sizeof(smk37_pad_rgb_cur));
-    /* Keep PC10 low output between LED frames so WS2812 latch is always met. */
+    /* Keep PC10 clean low push-pull output between LED frames so WS2812 latch is always met. */
+    FM1_PR(FM1_PC, FM1_PU)  &= ~(1u << 10);
+    FM1_PR(FM1_PC, FM1_PD)  &= ~(1u << 10);
+    FM1_PR(FM1_PC, FM1_DIE) |= (1u << 10);
     FM1_LCD_PC_OUT &= ~(1u << 10);
     FM1_LCD_PC_DIR &= ~(1u << 10);
     smk37_pad_dirty = 1u;
@@ -80,6 +87,7 @@ static void smk37_padled_flush(void)
     FM1_LCD_SPI_ADR = (uint32_t)(uintptr_t)smk37_pad_dma;
     FM1_LCD_SPI_CNT = (uint32_t)sizeof(smk37_pad_dma);
     (void)fm1_lcd_wait();
+    FM1_LCD_SPI_CON |= 0x4000u;
 
     FM1_LCD_PC_OUT &= ~(1u << 10);
     FM1_LCD_IOMAP_CON1 &= ~0x10u; /* Restore SPI1 group A for ST7789V LCD */

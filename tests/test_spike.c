@@ -4692,6 +4692,41 @@ static void test_smk37_flash_ota_and_tier2(void) {
     }
     assert(nonzero_pads == 16u);
 
+    /* On SMK-37 MIXER screen (ext_keys_valid=1): piano keys must NOT trigger FX or Mutes */
+    in.ext_keys_valid = 1u;
+    in.keys = (1u << s1_fx_white_keys[5]) | (1u << s1_mute_black_keys[0]);
+    ui.focused_fx = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 530u, &act);
+    assert(ui.focused_fx == 0u && mix.ch[0].mute == 0u);
+    in.keys = 0u;
+
+    /* KNOB BANK toggles pad_bank (0 -> 1 = Mix/Mute/Scene pads), pad 4 mutes CH1, pad 10 -> Master */
+    in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 540u, &act);
+    assert(ui.pad_bank == 1u);
+    in.ext_btns = 0u;
+    in.pads = (1u << 4);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 550u, &act);
+    assert(mix.ch[0].mute == 1u);
+    in.pads = 0u;
+    s1_ui_compute_leds(&ui, &mix, 555u, &leds);
+    assert(leds.ext_btn[S1_EXT_BTN_KNOB_BANK] == 2u);
+    assert(leds.pad_rgb[4][0] == 112u && leds.pad_rgb[4][1] == 16u && leds.pad_rgb[4][2] == 16u);
+    assert(leds.pad_rgb[0][0] == 16u && leds.pad_rgb[0][1] == 104u && leds.pad_rgb[0][2] == 112u);
+
+    /* Pitch Bend & Mod Wheel work globally on MIXER screen with live HUD */
+    in.pitch_valid = 1u;
+    in.pitch_bend = 4096;
+    in.mod_valid = 1u;
+    in.mod_wheel = 40u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 560u, &act);
+    assert(act.midi_out.cnt == 2u);
+    assert(act.midi_out.evts[0].ump == s1_midi_ump_pitch_bend(0u, 0u, 4096));
+    assert(act.midi_out.evts[1].ump == s1_midi_ump_cc(0u, 0u, 1u, 40u));
+    in.pitch_bend = 0;
+    in.mod_wheel = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 570u, &act);
+
     /* Switch to SEQ (S1_SCR_MIDI) and exercise pads, 37-key velocity, pitch bend, mod wheel */
     in.buttons = (1u << S1_BTN_SEQ);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 600u, &act);
@@ -4744,10 +4779,10 @@ static void test_smk37_flash_ota_and_tier2(void) {
     in.mod_wheel = 88u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 760u, &act);
     assert(act.midi_out.cnt == 4u);
-    assert(act.midi_out.evts[0].ump == s1_midi_ump_note_on(0u, 0u, 48u, 110u));
-    assert(act.midi_out.evts[1].ump == s1_midi_ump_note_on(0u, 0u, 84u, 45u));
-    assert(act.midi_out.evts[2].ump == s1_midi_ump_pitch_bend(0u, 0u, -4096));
-    assert(act.midi_out.evts[3].ump == s1_midi_ump_cc(0u, 0u, 1u, 88u));
+    assert(act.midi_out.evts[0].ump == s1_midi_ump_pitch_bend(0u, 0u, -4096));
+    assert(act.midi_out.evts[1].ump == s1_midi_ump_cc(0u, 0u, 1u, 88u));
+    assert(act.midi_out.evts[2].ump == s1_midi_ump_note_on(0u, 0u, 48u, 110u));
+    assert(act.midi_out.evts[3].ump == s1_midi_ump_note_on(0u, 0u, 84u, 45u));
 }
 
 int main(void) {
