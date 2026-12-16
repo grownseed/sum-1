@@ -93,10 +93,12 @@ int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
         }
         fmt++;
         char pad = ' ';
+        int plus = 0;
         int width = 0;
         int prec = -1;
-        if (*fmt == '0') {
-            pad = '0';
+        while (*fmt == '+' || *fmt == '0') {
+            if (*fmt == '+') plus = 1;
+            else if (*fmt == '0') pad = '0';
             fmt++;
         }
         while (*fmt >= '0' && *fmt <= '9') {
@@ -146,6 +148,10 @@ int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
                 if (width > 0) width--;
                 put_uint_base(buf, cap, &pos, (unsigned int)(-(v + 1)) + 1u, 10u, 0, width, pad);
             } else {
+                if (plus) {
+                    put_ch(buf, cap, &pos, '+');
+                    if (width > 0) width--;
+                }
                 put_uint_base(buf, cap, &pos, (unsigned int)v, 10u, 0, width, pad);
             }
             break;

@@ -161,14 +161,21 @@ static struct {
     int32_t  fader_iir_q8[SMK37_NFADER];
     uint8_t  fader_samples[SMK37_NFADER];
 
+    int16_t  pitch_med[3];
+    uint8_t  pitch_med_idx;
+    int32_t  pitch_iir_q8;
+    uint8_t  pitch_samples;
+    uint8_t  pitch_drift_cnt;
     int32_t  pitch_center;
     int32_t  pitch_min;
     int32_t  pitch_max;
-    uint8_t  pitch_init;
 
+    int16_t  mod_med[3];
+    uint8_t  mod_med_idx;
+    int32_t  mod_iir_q8;
+    uint8_t  mod_samples;
     int32_t  mod_min;
     int32_t  mod_max;
-    uint8_t  mod_init;
 } smk37_st;
 
 static void smk37_load_default_curves(void)
@@ -316,6 +323,12 @@ static inline void smk37_adc_abort(void)
     smk37_st.adc_pend = 0u;
 }
 
+static inline int16_t smk37_med3(int16_t a, int16_t b, int16_t c)
+{
+    return (a <= b) ? ((b <= c) ? b : ((a <= c) ? c : a))
+                    : ((a <= c) ? a : ((b <= c) ? c : b));
+}
+
 static void smk37_process_analog(uint8_t mux, uint8_t ch_idx, uint16_t raw)
 {
     if (ch_idx < 2u) {
@@ -362,11 +375,9 @@ static void smk37_process_analog(uint8_t mux, uint8_t ch_idx, uint16_t raw)
         uint8_t idx = smk37_st.fader_med_idx[f];
         smk37_st.fader_med[f][idx] = (int16_t)raw;
         smk37_st.fader_med_idx[f] = (uint8_t)((idx + 1u) % 3u);
-        int16_t a = smk37_st.fader_med[f][0];
-        int16_t b = smk37_st.fader_med[f][1];
-        int16_t c = smk37_st.fader_med[f][2];
-        int16_t med = (a <= b) ? ((b <= c) ? b : ((a <= c) ? c : a))
-                               : ((a <= c) ? a : ((b <= c) ? c : b));
+        int16_t med = smk37_med3(smk37_st.fader_med[f][0],
+                                 smk37_st.fader_med[f][1],
+                                 smk37_st.fader_med[f][2]);
         int32_t target_q8 = (int32_t)med << 8;
         if (smk37_st.fader_samples[f] < 3u) {
             smk37_st.fader_samples[f]++;
@@ -385,51 +396,115 @@ static void smk37_process_analog(uint8_t mux, uint8_t ch_idx, uint16_t raw)
             smk37_in.faders[f] = (uint8_t)val;
         }
     } else if (mux == 4u) {
-        /* Pitch wheel: self-calibrating around power-on rest (~535), deadband +-12 */
-        int32_t r = (int32_t)raw;
-        if (!smk37_st.pitch_init) {
-            smk37_st.pitch_init   = 1u;
-            smk37_st.pitch_center = r;
-            smk37_st.pitch_min    = r - 70;
-            smk37_st.pitch_max    = r + 70;
-        }
-        if (r < smk37_st.pitch_min) smk37_st.pitch_min = r;
-        if (r > smk37_st.pitch_max) smk37_st.pitch_max = r;
-        int32_t diff = r - smk37_st.pitch_center;
-        if (diff > -12 && diff < 12) {
-            smk37_st.pitch_center += diff / 8;
-            smk37_in.pitch_bend = 0;
-        } else if (diff >= 12) {
-            int32_t span = smk37_st.pitch_max - smk37_st.pitch_center - 12;
-            if (span < 20) span = 20;
-            int32_t b = ((diff - 12) * 8191) / span;
-            if (b > 8191) b = 8191;
-            smk37_in.pitch_bend = (int16_t)b;
+        /* Pitch wheel: 3-sample median + IIR + 8-sample warmup (~535 rest) */
+        if (smk37_st.pitch_samples == 0u) {
+            smk37_st.pitch_med[0] = (int16_t)raw;
+            smk37_st.pitch_med[1] = (int16_t)raw;
+            smk37_st.pitch_med[2] = (int16_t)raw;
         } else {
-            int32_t span = smk37_st.pitch_center - smk37_st.pitch_min - 12;
-            if (span < 20) span = 20;
-            int32_t b = ((diff + 12) * 8192) / span;
-            if (b < -8192) b = -8192;
-            smk37_in.pitch_bend = (int16_t)b;
+            uint8_t idx = smk37_st.pitch_med_idx;
+            smk37_st.pitch_med[idx] = (int16_t)raw;
+            smk37_st.pitch_med_idx = (uint8_t)((idx + 1u) % 3u);
+        }
+        int16_t med = smk37_med3(smk37_st.pitch_med[0], smk37_st.pitch_med[1], smk37_st.pitch_med[2]);
+        int32_t target_q8 = (int32_t)med << 8;
+        if (smk37_st.pitch_samples < 8u) {
+            smk37_st.pitch_samples++;
+            if (smk37_st.pitch_samples == 1u) {
+                smk37_st.pitch_iir_q8 = target_q8;
+            } else {
+                smk37_st.pitch_iir_q8 += (target_q8 - smk37_st.pitch_iir_q8) / 4;
+            }
+            smk37_in.pitch_bend = 0;
+            if (smk37_st.pitch_samples == 8u) {
+                int32_t filt = (smk37_st.pitch_iir_q8 + 128) >> 8;
+                smk37_st.pitch_center    = filt;
+                smk37_st.pitch_min       = filt - 70;
+                smk37_st.pitch_max       = filt + 70;
+                smk37_st.pitch_drift_cnt = 0u;
+            }
+            return;
+        }
+        smk37_st.pitch_iir_q8 += (target_q8 - smk37_st.pitch_iir_q8) / 4;
+        int32_t filt = (smk37_st.pitch_iir_q8 + 128) >> 8;
+        if (filt >= 200 && filt <= 850) {
+            if (filt < smk37_st.pitch_min) smk37_st.pitch_min = filt;
+            if (filt > smk37_st.pitch_max) smk37_st.pitch_max = filt;
+        }
+        int32_t diff = filt - smk37_st.pitch_center;
+        int32_t dead = (smk37_in.pitch_bend == 0) ? 20 : 14;
+        if (diff > -dead && diff < dead) {
+            smk37_in.pitch_bend = 0;
+            if (++smk37_st.pitch_drift_cnt >= 16u) {
+                smk37_st.pitch_drift_cnt = 0u;
+                if (diff > 0) smk37_st.pitch_center++;
+                else if (diff < 0) smk37_st.pitch_center--;
+            }
+        } else {
+            smk37_st.pitch_drift_cnt = 0u;
+            int32_t b;
+            if (diff >= dead) {
+                int32_t span = smk37_st.pitch_max - smk37_st.pitch_center - 14;
+                if (span < 20) span = 20;
+                b = ((diff - 14) * 8191) / span;
+                if (b > 8191) b = 8191;
+            } else {
+                int32_t span = smk37_st.pitch_center - smk37_st.pitch_min - 14;
+                if (span < 20) span = 20;
+                b = ((diff + 14) * 8192) / span;
+                if (b < -8192) b = -8192;
+            }
+            int32_t cur = (int32_t)smk37_in.pitch_bend;
+            if (cur == 0 || b == 8191 || b == -8192 || b - cur >= 192 || cur - b >= 192) {
+                smk37_in.pitch_bend = (int16_t)b;
+            }
         }
     } else if (mux == 5u) {
-        /* Mod wheel: inverted (up = lower raw, bottom ~629, top ~474) */
-        int32_t r = (int32_t)raw;
-        if (!smk37_st.mod_init) {
-            smk37_st.mod_init = 1u;
-            smk37_st.mod_max  = r;
-            smk37_st.mod_min  = r - 120;
-        }
-        if (r > smk37_st.mod_max) smk37_st.mod_max = r;
-        if (r < smk37_st.mod_min) smk37_st.mod_min = r;
-        int32_t span = smk37_st.mod_max - smk37_st.mod_min;
-        if (span < 20) span = 20;
-        int32_t pos = smk37_st.mod_max - r;
-        if (pos <= 8) {
-            smk37_in.mod_wheel = 0u;
+        /* Mod wheel: inverted (up = lower raw, bottom ~629, top ~474), median + IIR + warmup */
+        if (smk37_st.mod_samples == 0u) {
+            smk37_st.mod_med[0] = (int16_t)raw;
+            smk37_st.mod_med[1] = (int16_t)raw;
+            smk37_st.mod_med[2] = (int16_t)raw;
         } else {
-            int32_t mv = ((pos - 8) * 127) / (span - 8);
+            uint8_t idx = smk37_st.mod_med_idx;
+            smk37_st.mod_med[idx] = (int16_t)raw;
+            smk37_st.mod_med_idx = (uint8_t)((idx + 1u) % 3u);
+        }
+        int16_t med = smk37_med3(smk37_st.mod_med[0], smk37_st.mod_med[1], smk37_st.mod_med[2]);
+        int32_t target_q8 = (int32_t)med << 8;
+        if (smk37_st.mod_samples < 8u) {
+            smk37_st.mod_samples++;
+            if (smk37_st.mod_samples == 1u) {
+                smk37_st.mod_iir_q8 = target_q8;
+            } else {
+                smk37_st.mod_iir_q8 += (target_q8 - smk37_st.mod_iir_q8) / 4;
+            }
+            smk37_in.mod_wheel = 0u;
+            if (smk37_st.mod_samples == 8u) {
+                int32_t filt = (smk37_st.mod_iir_q8 + 128) >> 8;
+                smk37_st.mod_max = filt;
+                smk37_st.mod_min = filt - 120;
+            }
+            return;
+        }
+        smk37_st.mod_iir_q8 += (target_q8 - smk37_st.mod_iir_q8) / 4;
+        int32_t filt = (smk37_st.mod_iir_q8 + 128) >> 8;
+        if (filt >= 200 && filt <= 850) {
+            if (filt > smk37_st.mod_max) smk37_st.mod_max = filt;
+            if (filt < smk37_st.mod_min) smk37_st.mod_min = filt;
+        }
+        int32_t span = smk37_st.mod_max - smk37_st.mod_min - 12;
+        if (span < 20) span = 20;
+        int32_t pos = smk37_st.mod_max - filt;
+        int32_t mv;
+        if (pos <= 12) {
+            mv = 0;
+        } else {
+            mv = ((pos - 12) * 127) / span;
             if (mv > 127) mv = 127;
+        }
+        int32_t cur = (int32_t)smk37_in.mod_wheel;
+        if (mv == 0 || mv == 127 || mv - cur >= 2 || cur - mv >= 2) {
             smk37_in.mod_wheel = (uint8_t)mv;
         }
     } else if (mux == 6u) {
