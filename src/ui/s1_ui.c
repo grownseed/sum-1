@@ -990,6 +990,7 @@ void s1_ui_process_input(s1_ui_t *ui,
         voc_sync_notes(ui, mix, k_down);
         ui->wk_held        = -1;
         ui->wk_reset_fired = 0u;
+        ui->wk_was_focused = 0u;
         ui->sc_held        = -1;
         ui->sc_store_fired = 0u;
     } else {
@@ -1053,28 +1054,34 @@ void s1_ui_process_input(s1_ui_t *ui,
             }
         }
 
-        /* ---- White Keys (Focus FX for K1-K4 editing; Long-press >= 550 ms resets FX to 0%) ---- */
+        /* ---- White Keys (Focus FX for K1-K4 editing; Re-tap to unselect; Long-press >= 550 ms resets FX) ---- */
         int8_t cur_wk = -1;
         for (uint8_t fx = 0; fx < S1_FX_COUNT; fx++) {
             uint32_t bit = 1u << s1_fx_white_keys[fx];
             if (k_press & bit) {
+                bool was_focused = (ui->k_mode == S1_KMODE_FX &&
+                                    ui->focused_fx == fx &&
+                                    !(fx_is_ch_only(fx) && scope < 0));
                 if (fx_is_ch_only(fx) && scope < 0) {
                     ui->selected_ch = pick_first_active_ch(mix);
                     scope = s1_ui_active_scope(ui);
                 }
-                ui->focused_fx     = fx;
-                ui->k_mode         = S1_KMODE_FX;
-                ui->env_held       = 0u;
                 ui->wk_held        = (int8_t)fx;
                 ui->wk_down_ms     = now_ms;
                 ui->wk_reset_fired = 0u;
-                char msg[40];
-                if (scope >= 0) {
-                    snprintf(msg, sizeof(msg), "CH%d FX: %s", (int)scope + 1, s1_fx_name(fx));
-                } else {
-                    snprintf(msg, sizeof(msg), "MST FX: %s", s1_fx_name(fx));
+                ui->wk_was_focused = was_focused ? 1u : 0u;
+                if (!was_focused) {
+                    ui->focused_fx = fx;
+                    ui->k_mode     = S1_KMODE_FX;
+                    ui->env_held   = 0u;
+                    char msg[40];
+                    if (scope >= 0) {
+                        snprintf(msg, sizeof(msg), "CH%d FX: %s", (int)scope + 1, s1_fx_name(fx));
+                    } else {
+                        snprintf(msg, sizeof(msg), "MST FX: %s", s1_fx_name(fx));
+                    }
+                    s1_ui_hud(ui, msg, now_ms);
                 }
-                s1_ui_hud(ui, msg, now_ms);
                 cur_wk = (int8_t)fx;
                 break;
             }
@@ -1094,8 +1101,16 @@ void s1_ui_process_input(s1_ui_t *ui,
                     s1_ui_hud(ui, msg, now_ms);
                 }
             } else {
+                if (ui->wk_was_focused && !ui->wk_reset_fired && ui->k_mode == S1_KMODE_FX) {
+                    ui->k_mode = S1_KMODE_LEVELS;
+                    char msg[40];
+                    snprintf(msg, sizeof(msg), "K%u-%u: MIX LEVELS",
+                             (unsigned)S1_KNOB_LABEL_BASE, (unsigned)(S1_KNOB_LABEL_BASE + 3u));
+                    s1_ui_hud(ui, msg, now_ms);
+                }
                 ui->wk_held        = -1;
                 ui->wk_reset_fired = 0u;
+                ui->wk_was_focused = 0u;
             }
         }
 

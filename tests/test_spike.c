@@ -1027,6 +1027,19 @@ static void test_ui_controls_leds_and_screens(void) {
     assert(leds.key[s1_fx_white_keys[S1_FX_ECHO]] == 2u); /* unfocused active stays solid bright */
     assert(leds.key[s1_fx_white_keys[S1_FX_LPF]] == 1u);  /* focused active dips to dim */
 
+    /* FM-1 repeat-tap on already-focused FX (LPF) unselects FX mode -> MIX LEVELS; tap again re-focuses */
+    memset(&in, 0, sizeof(in));
+    in.keys = (1u << s1_fx_white_keys[S1_FX_LPF]);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 260u, &act);
+    in.keys = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 270u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
+    in.keys = (1u << s1_fx_white_keys[S1_FX_LPF]);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 280u, &act);
+    in.keys = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 290u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_FX && ui.focused_fx == S1_FX_LPF);
+
     /* Long-press W9 (ECHO >= 550 ms) resets Master ECHO back to 0%, leaving Master LPF untouched */
     memset(&in, 0, sizeof(in));
     in.keys = (1u << s1_fx_white_keys[S1_FX_ECHO]);
@@ -4723,6 +4736,25 @@ static void test_smk37_flash_ota_and_tier2(void) {
     assert(ui.focused_fx == 8u && mix.ch[0].mute == 1u);
     in.pads = 0u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 548u, &act);
+
+    /* SMK-37 repeat-tap on already-focused pad 0 (FX 9) unselects FX mode -> MIX LEVELS; long-press still resets */
+    in.pads = (1u << 0);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 5481u, &act);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 5482u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
+    in.pads = (1u << 0);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 5483u, &act);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 5484u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_FX && ui.focused_fx == 8u);
+    mix.ch[0].fx[8].p[0] = 100u;
+    in.pads = (1u << 0);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 5485u, &act);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 6100u, &act);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 6105u, &act);
+    assert(mix.ch[0].fx[8].p[0] == 0u && s1_ui_active_kmode(&ui) == S1_KMODE_FX);
 
     in.pads = (1u << 9); /* Bottom-left pad 9 = CH2 select (tap) */
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 550u, &act);

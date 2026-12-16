@@ -223,6 +223,7 @@ typedef struct {
     int8_t      wk_held;             /* -1 or 0..S1_FX_COUNT-1 currently held */
     uint32_t    wk_down_ms;
     uint8_t     wk_reset_fired;
+    uint8_t     wk_was_focused;
     uint8_t     edit_page;           /* 0 = Key/Scale, 1 = Channel Input Strip / Master EQ, 2 = EQ / Ducker */
     s1_kmode_t  edit_prev_mode;
     uint8_t     edit_held;
