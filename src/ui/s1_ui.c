@@ -319,7 +319,14 @@ static void ui_process_faders(s1_ui_t *ui, const s1_input_t *in, s1_mixer_t *mix
             }
         }
         ui->fader_last[c] = fv;
-        if (!ui->fader_caught[c]) continue;
+        if (!ui->fader_caught[c]) {
+            char msg[40];
+            snprintf(msg, sizeof(msg), "CH%u %s: MOVE %s",
+                     (unsigned)(c + 1u), k_bank_names[ui->fader_bank],
+                     (fv < cur8) ? "UP" : "DN");
+            s1_ui_hud(ui, msg, now_ms);
+            continue;
+        }
 
         char msg[40];
         if (ui->fader_bank == 0u) {
@@ -2322,6 +2329,17 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             snprintf(stag, sizeof(stag), "S%d", (int)ui->active_scene + 1);
             s1_fill(fb, mbx, my + 2, 15, 9, amber);
             s1_text(fb, mbx + 2, my + 3, stag, bg, 1);
+            mbx += 17;
+        }
+        if (ui->fader_init_mask != 0u && mbx + 32 <= 200) {
+            static const char *const k_ftag[4] = { "LVL", "PAN", "ECH", "RVB" };
+            uint16_t fbg = (ui->fader_bank == 0u) ? s1_rgb(24, 54, 60) : amber;
+            uint16_t ffg = (ui->fader_bank == 0u) ? cyan : bg;
+            char fbtxt[8];
+            snprintf(fbtxt, sizeof(fbtxt), "F:%s", k_ftag[ui->fader_bank & 3u]);
+            s1_fill(fb, mbx, my + 2, 32, 9, fbg);
+            s1_text(fb, mbx + 1, my + 3, fbtxt, ffg, 1);
+            mbx += 34;
         }
         char vbuf[16];
         snprintf(vbuf, sizeof(vbuf), "%3u%%", (unsigned)(((int)mix->master_vol * 100 + 127) / 255));
@@ -2537,8 +2555,9 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                     snprintf(tinfo, sizeof(tinfo), "%s %s %s%+dc", rname, sname, nbuf, cents);
                     tcol = (cents >= -10 && cents <= 10) ? acc : amber;
                 } else {
-                    snprintf(tinfo, sizeof(tinfo), "%s %s %s (EDT)",
-                             rname, sname, s1_at_range_name(eff.octave));
+                    snprintf(tinfo, sizeof(tinfo), "%s %s %s (%s)",
+                             rname, sname, s1_at_range_name(eff.octave),
+                             (S1_KNOB_LABEL_BASE > 1u) ? "PAR" : "EDT");
                 }
             } else if (voiced) {
                 char nbuf[8];
@@ -2557,12 +2576,16 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             const char *sname = s1_voc_scale_name(eff.scale);
             const char *vname = s1_cho_voicing_name((uint8_t)(mc->fx[S1_FX_CHOIR].p[1] >> 5));
             char cinfo[28];
-            snprintf(cinfo, sizeof(cinfo), "%s %s %s (EDT)", rname, sname, vname);
+            snprintf(cinfo, sizeof(cinfo), "%s %s %s (%s)", rname, sname, vname,
+                     (S1_KNOB_LABEL_BASE > 1u) ? "PAR" : "EDT");
             s1_text(fb, 118, py + 3, cinfo, (mc->fx[S1_FX_CHOIR].p[0] > 0u) ? acc : dim, 1);
         } else if (km == S1_KMODE_EDIT) {
-            s1_text(fb, 118, py + 3, "EDIT:PG HOLD:RST", dim, 1);
+            s1_text(fb, 118, py + 3,
+                    (S1_KNOB_LABEL_BASE > 1u) ? "PARA:PG HOLD:RST" : "EDIT:PG HOLD:RST", dim, 1);
         } else {
-            const char *hint = (km == S1_KMODE_LEVELS) ? "FX/KEY:FX EDIT" : "HOLD KEY:RST";
+            const char *hint = (S1_KNOB_LABEL_BASE > 1u)
+                                   ? ((km == S1_KMODE_LEVELS) ? "PAD:FX  PATCH+P:SC" : "HOLD PAD:RST")
+                                   : ((km == S1_KMODE_LEVELS) ? "FX/KEY:FX EDIT" : "HOLD KEY:RST");
             s1_text(fb, 118, py + 3, hint, dim, 1);
         }
 
@@ -2870,7 +2893,7 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
         s1_text(fb, hx, 221, ui->hud_msg, amber, 1);
     } else {
         s1_text(fb, 12, 221,
-                (S1_KNOB_LABEL_BASE > 1u) ? "K4/K5:NAV K2/OCT:SET GLO:USB" : "PRE/K1:NAV SEL/OCT:SET GLO:USB",
+                (S1_KNOB_LABEL_BASE > 1u) ? "K4/K5:NAV K2/OCT:SET GLB:USB" : "PRE/K1:NAV SEL/OCT:SET GLO:USB",
                 acc, 1);
     }
 }
@@ -3126,15 +3149,19 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
             if (hx < 96) hx = 96;
             s1_text(fb, hx, py + 4, ui->hud_msg, fg, 1);
         } else {
-            s1_text(fb, 96, py + 4, "FX:BNK SEL:TGT EDT:MAP", dim, 1);
+            s1_text(fb, 96, py + 4,
+                    (S1_KNOB_LABEL_BASE > 1u) ? "KBK:BNK PAD:TGT PARA:MAP" : "FX:BNK SEL:TGT EDT:MAP", dim, 1);
         }
 
         char foot[40];
         if (mix->ch[ap].active) {
             unsigned pct = (unsigned)(((int)mix->ch[ap].level * 100 + 100) / 200);
-            snprintf(foot, sizeof(foot), "SEL:CH%u %u%%  ALG:PGM  PLAY:HLD", (unsigned)(ap + 1u), pct);
+            snprintf(foot, sizeof(foot),
+                     (S1_KNOB_LABEL_BASE > 1u) ? "K2:CH%u %u%%  K3:PGM  PLAY:HLD" : "SEL:CH%u %u%%  ALG:PGM  PLAY:HLD",
+                     (unsigned)(ap + 1u), pct);
         } else {
-            snprintf(foot, sizeof(foot), "SEL:MST TRIM  ALG:PGM  PLAY:HLD");
+            snprintf(foot, sizeof(foot),
+                     (S1_KNOB_LABEL_BASE > 1u) ? "K2:MST TRIM  K3:PGM  PLAY:HLD" : "SEL:MST TRIM  ALG:PGM  PLAY:HLD");
         }
         s1_text(fb, 10, py + 17, foot, dim, 1);
     }

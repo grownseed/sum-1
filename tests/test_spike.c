@@ -4660,10 +4660,11 @@ static void test_smk37_flash_ota_and_tier2(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 100u, &act);
     assert(mix.ch[0].level == 180u && ui.fader_caught[0] == 0u);
 
-    /* Moving 40 -> 90 still below cur8 (180): must NOT catch yet */
+    /* Moving 40 -> 90 still below cur8 (180): must NOT catch yet and shows pickup hint */
     in.faders[0] = 90u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 133u, &act);
     assert(mix.ch[0].level == 180u && ui.fader_caught[0] == 0u);
+    assert(strstr(ui.hud_msg, "MOVE UP") != NULL);
 
     /* Crossing 180 (90 -> 190) catches fader and updates mix->ch[0].level */
     in.faders[0] = 190u;
