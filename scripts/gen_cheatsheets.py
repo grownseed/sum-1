@@ -930,7 +930,7 @@ def render_pdf(spec: dict, version: str) -> bytes:
     c.text(MARGIN_X + 49.0, y + 9.2, spec["title"], font="F2", size=11.0, color=C_TEXT)
     c.text(MARGIN_X + 49.0, y + 17.2, spec["subtitle"], font="F1", size=6.0, color=C_MUTED)
 
-    meta = f"{tag}  |  sum-1.io  |  1-Page Reference (Letter / A4 Safe)"
+    meta = f"{tag}  |  sum-1.io  |  1-Page Reference"
     meta_w = measure_text(meta, "F2", 6.1) + 10.0
     c.rounded_rect(PAGE_W - MARGIN_X - meta_w, y + 1.0, meta_w, 13.5, 3.0, fill=C_TEAL_BG, stroke=C_TEAL_MID, lw=0.55)
     c.text(PAGE_W - MARGIN_X - 5.0, y + 9.7, meta, font="F2", size=6.1, color=C_TEAL_DARK, align="right")
@@ -1069,7 +1069,7 @@ def render_pdf(spec: dict, version: str) -> bytes:
     c.text(
         PAGE_W - MARGIN_X,
         footer_y + 7.5,
-        "Full User Guide & Web Flasher: https://sum-1.io/docs.html  ·  Letter / A4 Safe",
+        "Full User Guide & Web Flasher: https://sum-1.io/docs.html",
         font="F1",
         size=5.4,
         color=C_MUTED,
