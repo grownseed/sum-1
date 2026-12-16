@@ -206,6 +206,7 @@
   const progFill = document.getElementById('flash-progress-fill');
   const progLabel = document.getElementById('flash-progress-label');
   const logEl = document.getElementById('flash-log');
+  const dlFnameEl = document.getElementById('dl-fname');
   const dlTagEl = document.getElementById('dl-tag');
   const dlBtn = document.getElementById('btn-download-fwsc');
   const dlSizeEl = document.getElementById('dl-size');
@@ -213,13 +214,47 @@
   const btnCopySha = document.getElementById('btn-copy-sha');
 
   let manifest = {
-    version: '0.8.10',
-    tag: 'v0.8.10',
-    product: 'FM-1_8915',
-    fwsc: 'firmware/sum1-latest.fwsc',
-    filename: 'sum1-v0.8.10.fwsc',
-    size: 616708,
-    sha256: '082a8828fcaf601daa36f01527238dad229586ad7a9c303ba188d7ea8bb68630',
+    "version": "0.10.0",
+    "tag": "v0.10.0",
+    "product": "FM-1_8915",
+    "fwsc": "firmware/sum1-latest.fwsc",
+    "filename": "sum1-v0.10.0.fwsc",
+    "size": 616708,
+    "sha256": "bf818220a946a6360912265e894d0b686d740690164ad14d277953b2204e3cd1",
+    "boards": {
+      "fm1": {
+        "label": "M-VAVE FM-1",
+        "product": "FM-1_8915",
+        "fwsc": "firmware/sum1-latest.fwsc",
+        "filename": "sum1-v0.10.0.fwsc",
+        "size": 616708,
+        "sha256": "bf818220a946a6360912265e894d0b686d740690164ad14d277953b2204e3cd1"
+      },
+      "smk37-elite": {
+        "label": "M-VAVE SMK-37 Elite",
+        "product": "SMK-37 Elite_8915",
+        "fwsc": "firmware/sum1-smk37-elite-latest.fwsc",
+        "filename": "sum1-smk37-elite-v0.10.0.fwsc",
+        "size": 655013,
+        "sha256": "93cf5bc8292f5cf17cc8fe689918a3206f14ada49f9e0c0a34f6aea1b20d0ae8"
+      },
+      "smk37-pro": {
+        "label": "M-VAVE SMK-37 Pro",
+        "product": "SMK-37 Pro_8915",
+        "fwsc": "firmware/sum1-smk37-pro-latest.fwsc",
+        "filename": "sum1-smk37-pro-v0.10.0.fwsc",
+        "size": 655011,
+        "sha256": "2c1dcd786df9ee52be6f0a90410c383c5d3154862c5cedf178debc7bbc551672"
+      },
+      "smk37-mke": {
+        "label": "M-VAVE MKE-P37",
+        "product": "MKE-P37_8915",
+        "fwsc": "firmware/sum1-smk37-mke-latest.fwsc",
+        "filename": "sum1-smk37-mke-v0.10.0.fwsc",
+        "size": 655006,
+        "sha256": "dbb420f03292ab0be45808eadb831becce79dc0dcc36bf2724f6ae08ea562352"
+      }
+    }
   };
   let customPkg = null; // { name, bytes, info }
   let midiAccess = null;
@@ -290,6 +325,7 @@
     document.querySelectorAll('[data-site-fwsc]').forEach((el) => {
       el.textContent = pkg.filename;
     });
+    if (dlFnameEl) dlFnameEl.textContent = pkg.filename;
     if (dlTagEl) dlTagEl.textContent = pkg.tag;
     if (dlBtn) {
       dlBtn.href = pkg.fwsc;
@@ -375,7 +411,7 @@
     if (!F || flashing) return;
     btnDetect.disabled = true;
     btnFlash.disabled = true;
-    setStatus('Requesting WebMIDI access and probing FM-1...', null);
+    setStatus('Requesting WebMIDI access and probing device...', null);
     try {
       if (!midiAccess) {
         midiAccess = await F.requestMidiAccess();
@@ -466,17 +502,17 @@
               setStatus(`Checking package on ${arg}...`, null);
               setProgress(4, 'Check');
             } else if (step === 'loader') {
-              setStatus('Switching FM-1 into update loader...', null);
+              setStatus('Switching device into update loader...', null);
               setProgress(10, 'Loader');
             } else if (step === 'write') {
               setStatus(`Writing firmware (${arg}%) — do not unplug USB-C...`, null);
               setProgress(10 + Math.round((arg * 85) / 100), `${arg}%`);
             } else if (step === 'reboot') {
-              setStatus('Rebooting FM-1 and verifying identity...', null);
+              setStatus('Rebooting device and verifying identity...', null);
               setProgress(97, 'Verify');
             } else if (step === 'done') {
               setProgress(100, 'Done');
-              setStatus(`Success! FM-1 rebooted as ${arg}.`, 'ok');
+              setStatus(`Success! Device rebooted as ${arg}.`, 'ok');
             }
           },
         });

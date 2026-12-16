@@ -47,7 +47,8 @@ jobs:
               sources.append((f"{srv}/api/v1/repos/{repo}/releases/latest", tok))
           sources.append(("https://api.github.com/repos/grownseed/sum-1/releases/latest", ""))
 
-          tmp_fwsc = "/tmp/sum1-latest.fwsc"
+          tmp_dir = "/tmp/sum1-release-fwsc"
+          os.makedirs(tmp_dir, exist_ok=True)
           staged_tag = None
           for api_url, token in sources:
               try:
@@ -56,26 +57,32 @@ jobs:
                   if not tag:
                       continue
                   assets = rel.get("assets") or []
-                  fw = next(
-                      (a for a in assets if str(a.get("name", "")).startswith("sum1-") and str(a.get("name", "")).endswith(".fwsc")),
-                      None,
-                  )
-                  dl_url = fw.get("browser_download_url") if fw else None
-                  if not dl_url:
-                      print(f"Release {tag} from {api_url} has no .fwsc asset")
+                  fw_assets = [
+                      a for a in assets
+                      if str(a.get("name", "")).startswith("sum1-") and str(a.get("name", "")).endswith(".fwsc")
+                  ]
+                  if not fw_assets:
+                      print(f"Release {tag} from {api_url} has no .fwsc assets")
                       continue
-                  dl_req = urllib.request.Request(dl_url, headers={"User-Agent": "sum1-pages"})
-                  if token and srv and dl_url.startswith(srv):
-                      dl_req.add_header("Authorization", f"token {token}")
-                  with urllib.request.urlopen(dl_req, timeout=30) as r:
-                      data = r.read()
-                  if len(data) <= 4096:
-                      print(f"Downloaded .fwsc from {dl_url} too small ({len(data)} B)")
-                      continue
-                  with open(tmp_fwsc, "wb") as f:
-                      f.write(data)
-                  staged_tag = tag
-                  break
+                  count = 0
+                  for fw in fw_assets:
+                      dl_url = fw.get("browser_download_url")
+                      if not dl_url:
+                          continue
+                      dl_req = urllib.request.Request(dl_url, headers={"User-Agent": "sum1-pages"})
+                      if token and srv and dl_url.startswith(srv):
+                          dl_req.add_header("Authorization", f"token {token}")
+                      with urllib.request.urlopen(dl_req, timeout=30) as r:
+                          data = r.read()
+                      if len(data) <= 4096:
+                          print(f"Downloaded .fwsc from {dl_url} too small ({len(data)} B)")
+                          continue
+                      with open(os.path.join(tmp_dir, fw["name"]), "wb") as f:
+                          f.write(data)
+                      count += 1
+                  if count > 0:
+                      staged_tag = tag
+                      break
               except Exception as exc:
                   print(f"Release fetch failed for {api_url}: {exc}")
 
@@ -84,7 +91,7 @@ jobs:
               raise SystemExit(0)
 
           env = dict(os.environ, SUM1_VERSION=staged_tag.lstrip("v"))
-          subprocess.run(["python3", "scripts/gen_site_assets.py", "--firmware-only", "--fwsc", tmp_fwsc], check=True, env=env)
+          subprocess.run(["python3", "scripts/gen_site_assets.py", "--firmware-only", "--release-dir", tmp_dir], check=True, env=env)
           PY
 
       - name: Deploy site/ via Wrangler

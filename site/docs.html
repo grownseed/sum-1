@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>User Documentation — SUM-1</title>
-  <meta name="description" content="Complete SUM-1 user documentation: big-picture overview, scopes, keys and knobs, 16 effects, Vocoder, Auto-Tune, BBS connectivity, hardware setup, and troubleshooting.">
+  <title>User Documentation — SUM-1 (FM-1 &amp; SMK-37)</title>
+  <meta name="description" content="Complete SUM-1 user documentation for M-VAVE FM-1 and SMK-37 (Pro / Elite / MKE-P37): scopes, keys, RGB pads, faders, 16 effects, Vocoder, Auto-Tune, USB-MIDI Controller, BBS, wiring, and flashing.">
   <link rel="canonical" href="https://sum-1.io/docs.html">
   <link rel="icon" type="image/svg+xml" href="assets/sum1-icon.svg">
   <link rel="stylesheet" href="styles.css">
@@ -43,15 +43,17 @@
           <div class="docs-toc-group">
             <span class="docs-toc-label">Reference</span>
             <a href="#screens">Screens</a>
-            <a href="#keys-knobs">Keys &amp; knobs</a>
+            <a href="#keys-knobs">FM-1 keys &amp; knobs</a>
+            <a href="#smk37">SMK-37 controls</a>
             <a href="#scenes">Direct mutes &amp; scenes</a>
-            <a href="#effects">Effects (16 white keys)</a>
+            <a href="#effects">Effects (16 slots)</a>
             <a href="#edit">Multi-page EDIT</a>
-            <a href="#vocoder">Vocoder (LFO)</a>
+            <a href="#vocoder">Vocoder (LFO / NOTE REP)</a>
+            <a href="#midi-ctrl">USB-MIDI Controller (SEQ)</a>
             <a href="#tempo">Tempo &amp; MIDI clock</a>
             <a href="#devices-memory">Hot-plug &amp; memory</a>
             <a href="#bbs">Browser-Based &ldquo;Sister&rdquo;</a>
-            <a href="#glo">Settings (GLO)</a>
+            <a href="#glo">Settings (GLO / GLOBE)</a>
             <a href="#setup-flashing">Wiring &amp; flashing</a>
             <a href="#troubleshooting">Troubleshooting</a>
           </div>
@@ -60,7 +62,7 @@
 
       <article class="docs-article">
         <header class="docs-hero">
-          <div class="eyebrow">SUM-1 User Documentation &middot; <span data-site-tag>v0.8.10</span></div>
+          <div class="eyebrow">SUM-1 User Documentation &middot; <span data-site-tag>v0.10.0</span></div>
           <h1>Everything you need to use SUM-1</h1>
           <p>
             Start with the short overview below to see how SUM-1 thinks about channels, keys, and knobs.
@@ -72,15 +74,16 @@
         <section id="overview" class="docs-sec">
           <h2>Overview</h2>
           <p>
-            <strong>SUM-1</strong> is standalone 4-channel USB audio mixer firmware for the M-VAVE FM-1.
-            Plug up to four USB Audio Class 1 sources (other FM-1s, USB microphones, headsets, webcams,
+            <strong>SUM-1</strong> is standalone 4-channel USB audio mixer and 4-port USB-MIDI controller firmware for the
+            <strong>M-VAVE FM-1</strong> and <strong>SMK-37 (Pro / Elite / MKE-P37)</strong>.
+            Plug up to four USB Audio Class 1 sources (other FM-1s, USB microphones, headsets, webcams, synths,
             or simple sound cards) into a powered USB hub, and SUM-1 resamples, shapes, and mixes them live
-            out of the FM-1&rsquo;s <strong>3.5 mm headphone/line jack</strong>.
+            out of the unit&rsquo;s <strong>3.5 mm headphone/line jack</strong>.
           </p>
           <div class="docs-overview-grid">
             <div class="card">
               <h3>Standalone hardware</h3>
-              <p>Everything is reachable directly from the FM-1&rsquo;s keys, knobs, and 240&times;240 screen with minimal menu diving.</p>
+              <p>Everything is reachable directly from the FM-1&rsquo;s keys &amp; knobs or the SMK-37&rsquo;s RGB pads, faders, encoders, wheels, and 37-key bed.</p>
             </div>
             <div class="card">
               <h3>Optional browser screen</h3>
@@ -103,16 +106,16 @@
                 <tr><th>Scope</th><th>How to select it</th><th>What you adjust</th></tr>
               </thead>
               <tbody>
-                <tr><td><strong>Master (<code>MST</code>)</strong> &mdash; default</td><td>Nothing selected, or press <kbd>HOME</kbd> on the Home screen</td><td>The merged output</td></tr>
-                <tr><td><strong>One input (<code>CH1&ndash;CH4</code>)</strong></td><td>Use the first four black keys (<code>F&#9839;3, G&#9839;3, A&#9839;3, C&#9839;4</code>)</td><td>Only that input</td></tr>
+                <tr><td><strong>Master (<code>MST</code>)</strong> &mdash; default</td><td>Nothing selected, or press <kbd>HOME</kbd> (<kbd>PATCH</kbd> on SMK-37) on the Home screen</td><td>The merged output</td></tr>
+                <tr><td><strong>One input (<code>CH1&ndash;CH4</code>)</strong></td><td>FM-1 black keys 1&ndash;4 (<code>F&#9839;3&ndash;C&#9839;4</code>) or SMK-37 Blue bottom-left pads (9&ndash;12)</td><td>Only that input</td></tr>
               </tbody>
             </table>
           </div>
 
           <ul>
-            <li><strong>Hold</strong> one of the first 4 black keys while turning a knob or tapping an effect to make a quick &ldquo;peek&rdquo; edit. Let go and you snap right back to Master.</li>
-            <li><strong>Tap</strong> a black key to <strong>lock</strong> that input as the scope for longer sessions; tap it again (or press <kbd>HOME</kbd>) to return to Master.</li>
-            <li><strong>Key lights:</strong> <em>Off</em> = port empty; <em>faint glow</em> = device connected; <em>full glow</em> = channel selected or key held.</li>
+            <li><strong>Hold</strong> a channel key or Blue pad while turning a knob or tapping an effect to make a quick &ldquo;peek&rdquo; edit. Let go and you snap right back to Master.</li>
+            <li><strong>Tap</strong> a channel key or Blue pad to <strong>lock</strong> that input as the scope for longer sessions; tap it again (or press <kbd>HOME</kbd>/<kbd>PATCH</kbd>) to return to Master.</li>
+            <li><strong>Lights:</strong> FM-1 black keys glow off/faint/full; SMK-37 Blue pads glow dim when unplugged, medium when connected, and bright cyan/white when selected.</li>
           </ul>
         </section>
 
@@ -153,9 +156,9 @@
           <div class="docs-screens-pair">
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="true"
-                      data-src="assets/screenshots/sim-mixer.png?v=v0.9.0"
+                      data-src="assets/screenshots/sim-mixer.png?v=v0.10.0"
                       data-caption="Home screen — top bar, Master &amp; CH1–CH4 L/R meters, active FX tags, and K1–K4 strip.">
-                <img src="assets/screenshots/sim-mixer.png?v=v0.9.0" width="720" height="720" alt="SUM-1 Home screen">
+                <img src="assets/screenshots/sim-mixer.png?v=v0.10.0" width="720" height="720" alt="SUM-1 Home screen">
               </button>
               <figcaption>
                 <strong>Home screen (default)</strong>
@@ -165,9 +168,9 @@
 
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="true"
-                      data-src="assets/screenshots/sim-glo.png?v=v0.9.0"
+                      data-src="assets/screenshots/sim-glo.png?v=v0.10.0"
                       data-caption="GLO Settings — live USB, Wi-Fi (sum1.local), and BLE endpoints plus 7 settings rows.">
-                <img src="assets/screenshots/sim-glo.png?v=v0.9.0" width="720" height="720" alt="SUM-1 GLO settings screen">
+                <img src="assets/screenshots/sim-glo.png?v=v0.10.0" width="720" height="720" alt="SUM-1 GLO settings screen">
               </button>
               <figcaption>
                 <strong>GLO Settings &amp; USB Tech</strong>
@@ -178,7 +181,7 @@
         </section>
 
         <section id="keys-knobs" class="docs-sec">
-          <h2>Keys &amp; knobs</h2>
+          <h2>FM-1 keys &amp; knobs</h2>
           <div class="table-wrap">
             <table>
               <thead>
@@ -188,7 +191,7 @@
                 <tr><td><strong>Black keys 1&ndash;4</strong> (<code>F&#9839;3&ndash;C&#9839;4</code>)</td><td>Select an input (hold = peek, tap = lock)</td><td>Switch / toggle input scope</td></tr>
                 <tr><td><strong>Black keys 5&ndash;8</strong> (<code>D&#9839;4&ndash;A&#9839;4</code>)</td><td>Direct mute toggle for <code>CH1&ndash;CH4</code> without changing scope</td><td>Same</td></tr>
                 <tr><td><strong>Black keys 9&ndash;10</strong> (<code>C&#9839;5&ndash;D&#9839;5</code>)</td><td>Quick Mix Scenes 1&ndash;2: hold (~&frac12; s) save, tap recall, <kbd>REC</kbd>+tap clear</td><td>Same</td></tr>
-                <tr><td><strong>White keys 1&ndash;16</strong> (<code>F3&ndash;G5</code>)</td><td>Focus one of 13 Master FX (<code>F3&ndash;D5</code>; <code>E5/F5/G5</code> jump to first input) &amp; enter FX mode</td><td>Focus any of the 16 FX on that input only</td></tr>
+                <tr><td><strong>White keys 1&ndash;16</strong> (<code>F3&ndash;G5</code>)</td><td>Focus one of 13 Master FX (<code>F3&ndash;D5</code>; <code>E5/F5/G5</code> jump to first input) &amp; enter FX mode; re-tap focused key to return to Mix Levels</td><td>Focus any of the 16 FX on that input only; re-tap to unselect</td></tr>
                 <tr><td><kbd>K1</kbd>&ndash;<kbd>K4</kbd></td><td><code>ENV</code>: <code>CH1&ndash;CH4</code> volumes; <code>FX</code>: focused effect; <code>EDIT</code>: setup pages</td><td>Same (<code>EDIT</code> = Key/Scale, Input Strip, or 3-Band EQ)</td></tr>
                 <tr><td><kbd>ENV</kbd></td><td>Tap to toggle/latch <code>K1&ndash;K4</code> between Mix Levels &amp; FX; hold to peek levels</td><td>Same</td></tr>
                 <tr><td><kbd>FX</kbd></td><td>Return <code>K1&ndash;K4</code> directly to the last focused effect</td><td>Same</td></tr>
@@ -210,20 +213,49 @@
           </div>
         </section>
 
+        <section id="smk37" class="docs-sec">
+          <h2>SMK-37 controls (Pro / Elite / MKE-P37)</h2>
+          <p>
+            The SMK-37 splits mixer duties across its dedicated encoders, bankable faders, 16 RGB pads,
+            37-key velocity keyboard, wheels, sustain jack, and 3.5 mm TRS MIDI Out:
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>SMK-37 Control</th><th>Mixer (<code>MIXER</code>)</th><th>MIDI Controller (<code>SEQ</code>)</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><kbd>K1</kbd> encoder</td><td>Virtual <strong>MASTER</strong> 3.5 mm output level</td><td>Same</td></tr>
+                <tr><td><kbd>K2</kbd> / <kbd>K3</kbd> / <kbd>K4</kbd></td><td><kbd>K2</kbd> = <code>SELECT</code> (vol / Vocoder mix), <kbd>K3</kbd> = <code>ALGORITHM</code> (pan), <kbd>K4</kbd> = <code>PRESETS</code> (BPM)</td><td><kbd>K2</kbd> = target port audio vol, <kbd>K3</kbd> = Program Change, <kbd>K4</kbd> = BPM</td></tr>
+                <tr><td><kbd>K5</kbd>&ndash;<kbd>K8</kbd> &amp; <kbd>KNOB BANK</kbd></td><td>Context <code>K1&ndash;K4</code> parameters (<code>MIX LEVELS</code> / <code>FX</code> / <code>EDIT</code> / <code>LFO</code>); <kbd>KNOB BANK</kbd> toggles <code>MIX LEVELS &harr; FX</code></td><td>4 knobs per CC bank (or <code>MULTI</code>); <kbd>KNOB BANK</kbd> cycles banks 1&ndash;4; hold <kbd>CHORD</kbd> (<kbd>ENV</kbd>) to peek audio levels</td></tr>
+                <tr><td><strong>Faders 1&ndash;4 &amp; <kbd>FADER BANK</kbd></strong></td><td>Cycle <code>FADER BANK</code> across <code>LVL</code>, <code>PAN</code>, <code>ECHO</code>, <code>REVERB</code> (shown as <code>F:*</code> badge in top bar) with soft takeover (inactive at boot until moved)</td><td>Same (physical mix faders stay active in <code>SEQ</code>)</td></tr>
+                <tr><td><strong>Top RGB pads (1&ndash;8) &amp; <kbd>&lt;</kbd>/<kbd>&gt;</kbd></strong></td><td><strong>Green</strong> = FX 1&ndash;8 (<kbd>&lt;</kbd>), <strong>Teal</strong> = FX 9&ndash;16 (<kbd>&gt;</kbd>). Tap to focus FX, re-tap focused pad to unselect, hold (~&frac12; s) to reset FX</td><td><strong>1&ndash;4:</strong> select <code>P1&ndash;P4</code> (multi-press layers), <strong>5:</strong> MIDI Hold, <strong>6:</strong> Layer All, <strong>7:</strong> Clock Play/Stop, <strong>8:</strong> MIDI Panic</td></tr>
+                <tr><td><strong>Bottom RGB pads (9&ndash;16)</strong></td><td><strong>Blue (9&ndash;12):</strong> <code>CH1&ndash;CH4</code> select (hold peek / tap lock); <strong>Orange (13&ndash;16):</strong> <code>CH1&ndash;CH4</code> direct mute</td><td><strong>9&ndash;12:</strong> CC Banks 1&ndash;4 (<code>SYNTH/MOD/MIX/MULTI</code>); <strong>13&ndash;16:</strong> <code>CH1&ndash;CH4</code> audio mute</td></tr>
+                <tr><td><kbd>PATCH</kbd> (Home) &amp; Scenes</td><td>Tap to return to Master; <strong>hold <kbd>PATCH</kbd> + pad 9 or 10</strong> for Quick Mix Scenes 1&ndash;2 (white/cyan overlay)</td><td>Tap returns to <code>MIXER</code> Home</td></tr>
+                <tr><td><strong>Other buttons</strong></td><td><kbd>GLOBE</kbd> = Settings / USB Tech, <kbd>BT</kbd> = Save to flash, <kbd>PARA</kbd> = Edit, <kbd>SCALE</kbd> = Solo, <kbd>CHORD</kbd> = Env, <kbd>NOTE REP</kbd> = Vocoder</td><td><kbd>PLAY</kbd> = MIDI Hold, <kbd>SCALE</kbd> = Port/Layer, <kbd>&lt;</kbd>/<kbd>&gt;</kbd> = Step Port, hold <kbd>REC</kbd> = Panic</td></tr>
+                <tr><td><strong>37 velocity keys</strong></td><td>Plays live USB-MIDI &amp; TRS MIDI notes on active port/channel; expands Vocoder across 22 white keys (<code>C3&ndash;C6</code>)</td><td>37 velocity-sensitive keys (<code>CHR</code> or <code>SCL</code>), <kbd>OCT&minus;/+</kbd> shifts <code>&minus;3..+3</code></td></tr>
+                <tr><td><strong>Pitch &amp; Mod wheels</strong></td><td>When an effect is focused: Pitch down = Momentary Master <code>LPF</code>, Pitch up = Momentary Master <code>HPF</code>, Mod = focused FX amount (else MIDI Pitch Bend / CC#1)</td><td>Sends MIDI Pitch Bend &amp; CC#1 (<code>MOD</code>) to active USB/TRS MIDI target</td></tr>
+                <tr><td><strong>Sustain pedal &amp; TRS Out</strong></td><td>1/4&Prime; pedal sends global MIDI CC#64 (or latches <strong>Vocoder Hold</strong> in <code>LFO</code>); 3.5 mm TRS MIDI Out mirrors all MIDI + clock</td><td>1/4&Prime; pedal sends CC#64 across armed targets; TRS MIDI Out active</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         <section id="scenes" class="docs-sec">
           <h2>Direct mutes &amp; Quick Mix Scenes</h2>
           <ul>
-            <li><strong>Direct mutes (<code>D&#9839;4, F&#9839;4, G&#9839;4, A&#9839;4</code>):</strong> Tap to mute/unmute <code>CH1&ndash;CH4</code> from any scope. Off = unplugged, faint = active &amp; unmuted, bright = muted.</li>
-            <li><strong>Quick Mix Scenes 1 &amp; 2 (<code>C&#9839;5, D&#9839;5</code>):</strong> Hold (~&frac12; s) to save, tap to recall smoothly with click-free gain slew, <kbd>REC</kbd>+tap to clear. Off = empty, faint = saved, bright = matching current mix.</li>
-            <li><strong>What scenes capture:</strong> Channel level, pan, mute, solo, 3-band EQ, the 15 creative FX (<code>LP&ndash;CH</code>), Master trim, balance, mute, limiter, mono, Master EQ, Master FX (<code>LP&ndash;ST</code>), and Song Key/Scale. Anti-Feedback (<code>G5</code>), Input Strip (<code>PRE/IN/PHS/LC</code>), Talkover Ducker, BPM, and the physical <kbd>MASTER</kbd> pot stay untouched so mic safety and clock sync remain intact.</li>
+            <li><strong>Direct mutes:</strong> FM-1 black keys 5&ndash;8 (<code>D&#9839;4&ndash;A&#9839;4</code>) or SMK-37 bottom-right Orange pads (13&ndash;16) mute/unmute <code>CH1&ndash;CH4</code> from any scope.</li>
+            <li><strong>Quick Mix Scenes 1 &amp; 2:</strong> On FM-1 use black keys 9&ndash;10 (<code>C&#9839;5, D&#9839;5</code>); on SMK-37 hold <kbd>PATCH</kbd> and use bottom-left pads 9&ndash;10. Hold (~&frac12; s) to save, tap to recall smoothly with click-free gain slew, <kbd>REC</kbd>+tap to clear.</li>
+            <li><strong>What scenes capture:</strong> Channel level, pan, mute, solo, 3-band EQ, the 15 creative FX (<code>LP&ndash;CH</code>), Master trim, balance, mute, limiter, mono, Master EQ, Master FX (<code>LP&ndash;ST</code>), and Song Key/Scale. Anti-Feedback (<code>G5</code>), Input Strip (<code>PRE/IN/PHS/LC</code>), Talkover Ducker, BPM, and <kbd>MASTER</kbd> stay untouched so mic safety and clock sync remain intact.</li>
           </ul>
         </section>
 
         <section id="effects" class="docs-sec">
-          <h2>Effects (all 16 white keys)</h2>
+          <h2>Effects (all 16 slots)</h2>
           <p>
-            Every effect starts at <code>0%</code> (off). Tap a white key to focus it and turn <kbd>K1</kbd> above <code>0%</code>
-            to turn it on; <kbd>K2&ndash;K4</kbd> shape the sound. Long-press a white key (~&frac12; s) to reset that effect.
+            Every effect starts at <code>0%</code> (off). Tap its FM-1 white key (or SMK-37 Green/Teal top-row pad switched with <kbd>&lt;</kbd>/<kbd>&gt;</kbd>)
+            to focus it, then turn <kbd>K1</kbd> (<kbd>K5</kbd> or the Mod wheel on SMK-37) above <code>0%</code> to turn it on.
+            <strong>Re-tap</strong> the focused key or pad to unselect it back to Mix Levels, or long-press (~&frac12; s) to reset it to 0%.
             The first 13 (<code>F3&ndash;D5</code>) are stackable on both channels and Master; the last three (<code>E5&ndash;G5</code>)
             are per-channel only.
           </p>
@@ -287,29 +319,29 @@
         </section>
 
         <section id="vocoder" class="docs-sec">
-          <h2>Polyphonic Vocoder (<code>LFO</code>)</h2>
+          <h2>Polyphonic Vocoder (<code>LFO</code> / <code>NOTE REP</code>)</h2>
           <p>
-            Press <kbd>LFO</kbd> to turn the selected input (or first active input) into a 12-band polyphonic vocoder.
+            Press <kbd>LFO</kbd> (<kbd>NOTE REP</kbd> on SMK-37) to turn the selected input (or first active input) into a 12-band polyphonic vocoder.
             Normal channel FX remain active after the vocoder, and its scale comes from <kbd>EDIT</kbd>.
           </p>
           <ul>
-            <li><strong>All 16 white keys:</strong> Play scale-quantized melodies (up to 4-voice polyphony) or single-finger chords. Root keys glow faintly.</li>
-            <li><strong>Rightmost black key (<code>HOLD</code>):</strong> Latches active notes/chords hands-free; press again to release.</li>
-            <li><strong>Controls:</strong> <kbd>OCT&minus;</kbd>/<kbd>OCT+</kbd> shifts octave (<code>&minus;1..+1</code>), <kbd>SELECT</kbd> sets Vocoder mix (default <code>100%</code>), <kbd>K1</kbd> <code>CAR</code> (<code>SAW</code>, <code>SUB</code>, <code>SUP</code>, <code>PLS</code>, <code>SQR</code>, <code>SYN</code>, <code>WHS</code>), <kbd>K2</kbd> <code>FMT</code> (<code>&minus;3..+3</code>), <kbd>K3</kbd> <code>REL</code> (<code>0&ndash;100%</code>), <kbd>K4</kbd> <code>CH</code> chord mode (<code>OFF</code>, <code>OCT</code>, <code>5TH</code>, <code>TRI</code>, <code>7TH</code>, <code>SS2</code>, <code>SS4</code>).</li>
+            <li><strong>White keys (16 on FM-1, 22 across 37 keys on SMK-37):</strong> Play scale-quantized melodies (up to 4-voice polyphony) or single-finger chords. Root keys glow faintly on FM-1.</li>
+            <li><strong>Hold:</strong> FM-1 rightmost black key (<code>HOLD</code>) or the 1/4&Prime; sustain pedal on SMK-37 latches active notes hands-free; press again to release.</li>
+            <li><strong>Controls:</strong> <kbd>OCT&minus;</kbd>/<kbd>OCT+</kbd> shifts octave (<code>&minus;1..+1</code>), <kbd>SELECT</kbd> (<kbd>K2</kbd>) sets Vocoder mix (default <code>100%</code>), <kbd>K1</kbd> (<kbd>K5</kbd>) <code>CAR</code> (<code>SAW..WHS</code>), <kbd>K2</kbd> (<kbd>K6</kbd>) <code>FMT</code> (<code>&minus;3..+3</code>), <kbd>K3</kbd> (<kbd>K7</kbd>) <code>REL</code> (<code>0&ndash;100%</code>), <kbd>K4</kbd> (<kbd>K8</kbd>) <code>CH</code> chord mode.</li>
           </ul>
         </section>
 
         <section id="midi-ctrl" class="docs-sec">
           <h2>USB-MIDI Controller (<code>SEQ</code>)</h2>
           <p>
-            Press <kbd>SEQ</kbd> to control up to four USB-MIDI devices on hub ports <code>P1&ndash;P4</code> while
+            Press <kbd>SEQ</kbd> to control up to four USB-MIDI devices on hub ports <code>P1&ndash;P4</code> (plus 3.5 mm TRS MIDI Out on SMK-37) while
             live USB audio continues uninterrupted:
           </p>
           <ul>
-            <li><strong>Targets &amp; Layering:</strong> Tap <kbd>SEL</kbd> to switch target ports, or hold <kbd>SEL</kbd> to toggle <code>LAYER ALL</code> across all connected MIDI synths.</li>
-            <li><strong>27-Key Playing &amp; Hold:</strong> Switch Chromatic (<code>CHR</code>) or Scale-locked (<code>SCL</code>) keymaps, shift octaves with <kbd>OCT&minus;/OCT+</kbd>, and latch chords with <kbd>PLAY</kbd> while hopping to another port. Hold <kbd>REC</kbd> to send MIDI Panic.</li>
-            <li><strong>CC Banks &amp; Live Encoders:</strong> Tap <kbd>FX</kbd> to cycle <code>SYNTH</code>, <code>MOD/FX</code>, <code>MIX/USR</code>, and 4-port <code>MULTI</code> on <kbd>K1&ndash;K4</kbd> (hold <kbd>ENV</kbd> to peek <code>CH1&ndash;CH4</code> levels). <kbd>SELECT</kbd> adjusts the active port&rsquo;s audio channel volume; <kbd>ALGORITHM</kbd> dials debounced Program Change (<code>0&ndash;127</code>).</li>
-            <li><strong>Customize in <kbd>EDIT</kbd> or BBS:</strong> Edit channel, velocity, keymap, clock enable, CC numbers, and 4-char labels in <kbd>EDIT</kbd> or via the browser <strong>MIDI</strong> deck with synth templates. Up to 16 device profiles save automatically in <code>FL_AUTO</code>.</li>
+            <li><strong>Targets &amp; Layering:</strong> Tap <kbd>SEL</kbd> (or SMK-37 pads 1&ndash;4 / <kbd>&lt;&gt;</kbd>) to switch target ports, or hold <kbd>SEL</kbd> / tap pad 6 to toggle <code>LAYER ALL</code> across connected MIDI synths.</li>
+            <li><strong>Keyboard, Hold &amp; Panic:</strong> 27 keys on FM-1 or 37 velocity-sensitive keys + Pitch/Mod wheels + 1/4&Prime; sustain pedal on SMK-37 (also live on Mixer mode on SMK-37). Switch Chromatic (<code>CHR</code>) or Scale-locked (<code>SCL</code>), shift octaves with <kbd>OCT&minus;/+</kbd>, latch notes with <kbd>PLAY</kbd> (SMK-37 pad 5), toggle Clock with SMK-37 pad 7, or send MIDI Panic via hold <kbd>REC</kbd> (SMK-37 pad 8).</li>
+            <li><strong>CC Banks &amp; Live Encoders:</strong> Tap <kbd>FX</kbd> (<kbd>KNOB BANK</kbd> / SMK-37 pads 9&ndash;12) to cycle <code>SYNTH</code>, <code>MOD/FX</code>, <code>MIX/USR</code>, and 4-port <code>MULTI</code>. Hold <kbd>ENV</kbd> (<kbd>CHORD</kbd>) to peek <code>CH1&ndash;CH4</code> levels; SMK-37 Orange pads 13&ndash;16 mute audio directly. <kbd>SELECT</kbd> (<kbd>K2</kbd>) adjusts port audio volume; <kbd>ALGORITHM</kbd> (<kbd>K3</kbd>) dials debounced Program Change (<code>0&ndash;127</code>).</li>
+            <li><strong>Customize in <kbd>EDIT</kbd> or BBS:</strong> Edit channel, velocity, keymap, clock enable, CC numbers, and 4-char labels in <kbd>EDIT</kbd> (<kbd>PARA</kbd>) or via the browser <strong>MIDI</strong> deck with synth templates. Up to 16 device profiles save automatically in <code>FL_AUTO</code>.</li>
           </ul>
         </section>
 
@@ -336,7 +368,7 @@
           <h2>Browser-Based &ldquo;Sister&rdquo; (BBS) &amp; Connectivity</h2>
           <p>SUM-1 serves a self-hosted full-screen web mixer directly from flash (controls and live meters only &mdash; audio always exits the 3.5 mm jack) over four transports:</p>
           <ul>
-            <li><strong>Wi-Fi (WebSocket):</strong> Join the <code>SUM1-DBG</code> SoftAP (password <code>SUM1DEBUG</code>, <code>http://192.168.4.1</code>) or connect to your router in STA mode (<code>http://sum1.local</code> or shown IP).</li>
+            <li><strong>Wi-Fi (WebSocket):</strong> Join the <code>SUM-1</code> SoftAP (password <code>SUM1DEBUG</code>, <code>http://192.168.4.1</code>) or connect to your router in STA mode (<code>http://sum1.local</code> or shown IP).</li>
             <li><strong>USB-C Network (CDC-NCM):</strong> When connected to a computer in <code>DEVICE (PC)</code> or <code>AUTO</code> mode, open <code>http://192.168.8.1</code> directly over USB-C.</li>
             <li><strong>USB WebMIDI:</strong> In <code>DEVICE (PC)</code> mode, click <strong>USB WebMIDI</strong> in BBS (Chrome/Edge) for standard 7-bit SysEx sync.</li>
             <li><strong>BLE-MIDI (<code>SUM-1 XXXX</code>):</strong> Click <strong>BLE-MIDI</strong> in BBS (Chrome/Edge with Web Bluetooth) while keeping live USB Host audio active.</li>
@@ -344,7 +376,7 @@
         </section>
 
         <section id="glo" class="docs-sec">
-          <h2>Settings (<code>GLO</code> screen)</h2>
+          <h2>Settings (<code>GLO</code> / <code>GLOBE</code> screen)</h2>
           <p>Navigate with <kbd>PRESETS</kbd> or <kbd>K1</kbd>; adjust values with <kbd>SELECT</kbd>, <kbd>OCT&minus;/OCT+</kbd>, or <kbd>K2</kbd>. Press <kbd>GLO</kbd> again for <strong>USB Tech</strong> diagnostics.</p>
           <div class="table-wrap">
             <table>
@@ -367,10 +399,10 @@
         <section id="setup-flashing" class="docs-sec">
           <h2>Wiring, compatible devices &amp; flashing</h2>
           <ul>
-            <li><strong>Power/data splitter:</strong> The FM-1&rsquo;s USB-C port outputs 0 V on VBUS and uses passive <code>Rd</code> pull-downs, so hubs require external 5 V injected cleanly without charger fast-charge data pins (<code>D+/D&minus;</code>) touching the hub. Use either a 3-port USB-C power/data splitter (<code>PWR</code>, <code>DATA</code>, <code>OUT</code>) or an OTG Y-cable with a passive A&rarr;C adapter and tape/data-blocker on the power-bank plug&rsquo;s two middle pins. Leave any hub PD charging port unplugged.</li>
+            <li><strong>Power/data splitter:</strong> Neither FM-1 nor SMK-37 outputs 5 V on VBUS (passive <code>Rd</code> pull-downs), so hubs require external 5 V injected cleanly without charger fast-charge data pins (<code>D+/D&minus;</code>) touching the hub. Use either a 3-port USB-C power/data splitter (<code>PWR</code>, <code>DATA</code>, <code>OUT</code>) or an OTG Y-cable with a passive A&rarr;C adapter and tape/data-blocker on the power-bank plug&rsquo;s two middle pins. Leave any hub PD charging port unplugged.</li>
             <li><strong>Compatible inputs:</strong> USB Audio Class 1 (UAC1), full-speed (12 Mbps), 16/24-bit PCM, mono or stereo (up to 8 ch decoded), 8&ndash;48 kHz. Most phones/tablets and UAC2-only studio interfaces will not enumerate.</li>
-            <li><strong>Flashing &amp; updates:</strong> Flash directly in Chrome/Edge on the <a href="index.html#flash">Flash &amp; Download</a> section, via CLI (<code>fm1_install.py</code> or Linux <code>scripts/fm1_flash.py</code>), or wirelessly over Wi-Fi OTA (<code>python3 scripts/s1_debug.py ota sum1.fwsc</code>).</li>
-            <li><strong>Reverting to stock:</strong> Plug into a computer (SUM-1 auto-switches to USB-device mode) and flash the official M-VAVE <code>FM-1.fwsc</code>. The FM-1 boot sector is never modified.</li>
+            <li><strong>Flashing &amp; updates:</strong> Flash directly in Chrome/Edge on <a href="index.html#flash">Flash &amp; Download</a> using your board&rsquo;s matching package (<code>sum1-&lt;ver&gt;.fwsc</code> for FM-1; <code>sum1-smk37-{elite,pro,mke}-&lt;ver&gt;.fwsc</code> for SMK-37), via CLI (<code>scripts/fm1_flash.py</code> / <code>fm1_install.py</code>), or wirelessly over Wi-Fi OTA (<code>scripts/s1_debug.py ota</code>). First-time SMK-37 users should dump a full 1 MiB backup via mask-ROM UBOOT beforehand to preserve factory <code>BTIF</code>/<code>USRTRIM</code> calibration.</li>
+            <li><strong>Reverting to stock:</strong> Plug into a computer (SUM-1 auto-switches to USB-device mode) and flash official stock firmware (<code>FM-1.fwsc</code> or your SMK-37 backup). Boot &amp; SMK-37 calibration sectors are never modified.</li>
           </ul>
         </section>
 
@@ -387,8 +419,8 @@
                 <tr><td>No sound out</td><td>Check the physical <kbd>MASTER</kbd> pot, <code>DAC OUT</code> in <kbd>GLO</kbd>, Master mute (<kbd>PLAY</kbd>), and channel mute/solo.</td></tr>
                 <tr><td>Everything is quiet except one channel</td><td>A channel is soloed &mdash; press <kbd>SEL</kbd> in Master scope (or hold <kbd>SEL</kbd> ~&frac12; s anywhere) to clear all solos.</td></tr>
                 <tr><td>Howling / feedback</td><td>Move the mic away from speakers and enable Anti-Feedback (<code>G5</code> / <code>FB</code>) with gate + a few Hz of <code>SHF</code>.</td></tr>
-                <tr><td>Another FM-1 doesn&rsquo;t follow tempo</td><td>Set its sync to USB (<code>GLO &rarr; SYSTEM &rarr; SYNC = USB</code>) and ensure <code>MIDI CLK</code> is <code>ON</code>.</td></tr>
-                <tr><td>Computer won&rsquo;t see FM-1 for flashing</td><td>Set <code>USB ROLE</code> to <code>DEVICE (PC)</code> in <kbd>GLO</kbd>, or power-cycle the FM-1 while connected to the PC.</td></tr>
+                <tr><td>Another FM-1 or synth doesn&rsquo;t follow tempo or read back CCs</td><td>Set receiver sync to USB (<code>GLO &rarr; SYSTEM &rarr; SYNC = USB</code> on FM-1) and ensure <code>MIDI CLK</code> is <code>ON</code>. Note: USB-MIDI over the hub is TX-only while audio streams due to the WL82 USB0 hardware constraint.</td></tr>
+                <tr><td>Computer won&rsquo;t see the unit for flashing</td><td>Set <code>USB ROLE</code> to <code>DEVICE (PC)</code> in <kbd>GLO</kbd> (<kbd>GLOBE</kbd>), or power-cycle while connected to the PC.</td></tr>
               </tbody>
             </table>
           </div>
@@ -401,7 +433,7 @@
     <div class="container footer-inner">
       <div class="footer-brand">
         <img src="assets/sum1-icon.svg" alt="" width="24" height="24">
-        <span>SUM-1 &middot; <span data-site-tag>v0.9.0</span> &middot; MPL-2.0</span>
+        <span>SUM-1 &middot; <span data-site-tag>v0.10.0</span> &middot; MPL-2.0</span>
       </div>
       <div class="footer-links">
         <a href="index.html">Home</a>

@@ -4,23 +4,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SUM-1 — A pocket 4-channel USB audio mixer for the M-VAVE FM-1</title>
+  <title>SUM-1 — Standalone 4-channel USB audio mixer for M-VAVE FM-1 &amp; SMK-37</title>
   <meta name="description"
-    content="SUM-1 turns an M-VAVE FM-1 into a standalone 4-channel USB audio mixer with 16 built-in effects, Auto-Tune, Choir, Vocoder, Anti-Feedback, and a browser companion.">
+    content="SUM-1 turns an M-VAVE FM-1 or SMK-37 (Pro / Elite / MKE-P37) into a standalone 4-channel USB audio mixer &amp; 4-port MIDI controller with 16 effects, Auto-Tune, Choir, Vocoder, Anti-Feedback, and BBS.">
   <link rel="canonical" href="https://sum-1.io/">
   <link rel="icon" type="image/svg+xml" href="assets/sum1-icon.svg">
 
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://sum-1.io/">
-  <meta property="og:title" content="SUM-1 — Pocket 4-channel USB audio mixer">
+  <meta property="og:title" content="SUM-1 — Standalone 4-channel USB audio mixer">
   <meta property="og:description"
-    content="Turn an M-VAVE FM-1 into a standalone 4-input USB audio mixer with 16 one-key effects, vocal tools, and a browser companion.">
-  <meta property="og:image" content="https://sum-1.io/assets/og-card.png?v=v0.9.0">
+    content="Turn an M-VAVE FM-1 or SMK-37 into a standalone 4-input USB audio mixer &amp; MIDI controller with 16 effects, vocal tools, and a browser companion.">
+  <meta property="og:image" content="https://sum-1.io/assets/og-card.png?v=v0.10.0">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="SUM-1 — Pocket 4-channel USB audio mixer">
+  <meta name="twitter:title" content="SUM-1 — Standalone 4-channel USB audio mixer">
   <meta name="twitter:description"
-    content="Turn an M-VAVE FM-1 into a standalone 4-input USB audio mixer with 16 one-key effects, vocal tools, and a browser companion.">
-  <meta name="twitter:image" content="https://sum-1.io/assets/og-card.png?v=v0.9.0">
+    content="Turn an M-VAVE FM-1 or SMK-37 into a standalone 4-input USB audio mixer &amp; MIDI controller with 16 effects, vocal tools, and a browser companion.">
+  <meta name="twitter:image" content="https://sum-1.io/assets/og-card.png?v=v0.10.0">
 
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -52,12 +52,12 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <div class="eyebrow">Open-source M-VAVE FM-1 firmware &middot; <span data-site-tag>v0.8.10</span></div>
-          <h1>A pocket 4-channel USB audio mixer.</h1>
+          <div class="eyebrow">Open-source M-VAVE FM-1 &amp; SMK-37 firmware &middot; <span data-site-tag>v0.10.0</span></div>
+          <h1>A standalone 4-channel USB audio mixer.</h1>
           <p class="hero-lead">
-            SUM-1 turns an M-VAVE FM-1 into a standalone mixer for up to four USB microphones,
-            headsets, webcams, or other FM-1s. Blend your gear live with built-in effects,
-            plug and unplug without stopping, and listen on headphones or speakers.
+            SUM-1 turns an M-VAVE FM-1 or SMK-37 (Pro / Elite / MKE-P37) into a battery-powered
+            mixer and 4-port MIDI controller for up to four USB microphones, headsets, webcams, synths,
+            or other FM-1s. Blend your gear live with 16 built-in effects and listen on the 3.5 mm output.
           </p>
 
           <div class="cta-row">
@@ -78,13 +78,13 @@
         <div class="hero-device">
           <div class="tft-bezel">
             <div class="tft-bezel-top">
-              <span>FM-1 Display &middot; 240&times;240</span>
+              <span>FM-1 / SMK-37 Display &middot; 240&times;240</span>
               <span class="tft-led" aria-hidden="true"></span>
             </div>
             <button class="tft-screen-btn" type="button" data-lightbox data-pixel="true"
-              data-src="assets/screenshots/sim-mixer.png?v=v0.9.0"
+              data-src="assets/screenshots/sim-mixer.png?v=v0.10.0"
               data-caption="SUM-1 Home Mixer screen — live stereo meters, active FX overview, and 4-channel level strip.">
-              <img src="assets/screenshots/sim-mixer.png?v=v0.9.0" width="720" height="720"
+              <img src="assets/screenshots/sim-mixer.png?v=v0.10.0" width="720" height="720"
                 alt="SUM-1 FM-1 hardware display showing the 4-channel mixer, stereo level meters, and active effects">
             </button>
           </div>
@@ -135,19 +135,20 @@
                     <path d="M7 5v8M12 5v8M17 5v8" />
                   </svg>
                 </span>
-                <h3>Hands-on keys &amp; knobs</h3>
+                <h3>Hands-on keys, pads &amp; faders</h3>
               </div>
-              <button class="info-trigger" type="button" aria-label="Technical details: Hands-on keys and knobs"
-                aria-expanded="false" data-title="Keys &amp; Encoders">i</button>
+              <button class="info-trigger" type="button" aria-label="Technical details: Hands-on keys, pads and faders"
+                aria-expanded="false" data-title="FM-1 &amp; SMK-37 Controls">i</button>
               <div class="info-content">
-                <p><code>K1&ndash;K4</code> control CH1&ndash;CH4 levels by default (<code>ENV</code>). Hold or tap
-                  black keys 1&ndash;4 (<code>F&#9839;3&ndash;C&#9839;4</code>) to select an input; black keys 5&ndash;8
-                  mute channels directly. Endless <code>SELECT</code> / <code>ALGORITHM</code> encoders prevent level
-                  jumps, and <code>MASTER</code> always controls the 3.5 mm jack.</p>
+                <p><strong>FM-1:</strong> <code>K1&ndash;K4</code> control <code>CH1&ndash;CH4</code> levels
+                  (<code>ENV</code>), black keys 1&ndash;4 select channels, 5&ndash;8 mute, 9&ndash;10 trigger
+                  Scenes, and endless <code>SELECT</code> / <code>ALGORITHM</code> prevent jumps.<br>
+                  <strong>SMK-37:</strong> 16 RGB pads (Green/Teal FX, Blue CH select, Orange mute), 4 bankable
+                  faders (<code>LVL/PAN/ECHO/REVERB</code> with soft takeover), <code>K1&ndash;K8</code> encoders,
+                  <code>PATCH</code>+pad Scenes, and 37 velocity keys.</p>
               </div>
             </div>
-            <p>Adjust all four volumes at once, or hold a black key to tweak just one source without digging through
-              menus.</p>
+            <p>Mix immediately with FM-1 black keys &amp; knobs, or SMK-37 RGB pads, faders, and 37 velocity keys.</p>
           </article>
 
           <article class="card">
@@ -163,10 +164,10 @@
               <button class="info-trigger" type="button" aria-label="Technical details: 16 one-key audio effects"
                 aria-expanded="false" data-title="16 Stackable Effects">i</button>
               <div class="info-content">
-                <p>13 stackable effects run on both individual channels and Master (<code>F3&ndash;D5</code>: LPF, HPF,
-                  Bitcrush, Overdrive, Gate, Tremolo, Mono/Width, DJ Kill, Dub Echo, Reverb, Comp/Pump, Phaser, Beat
-                  Stutter), plus 3 per-channel vocal/mic effects (<code>E5&ndash;G5</code>). <code>K1</code> sets
-                  amount; <code>K2&ndash;K4</code> shape tone; long-press resets.</p>
+                <p>13 stackable effects run on both individual channels and Master (LPF, HPF, Bitcrush, Overdrive, Gate,
+                  Tremolo, Mono/Width, DJ Kill, Dub Echo, Reverb, Comp/Pump, Phaser, Beat Stutter), plus 3 per-channel
+                  vocal/mic FX. Tap a white key (FM-1) or Green/Teal pad (SMK-37) to focus, re-tap to unselect, or
+                  sweep live FX on SMK-37 Pitch/Mod wheels.</p>
               </div>
             </div>
             <p>Add warmth, echo, reverb, filters, or rhythmic stutter to any channel or the whole mix with a single tap.
@@ -189,9 +190,9 @@
                 aria-expanded="false" data-title="Vocal Suite">i</button>
               <div class="info-content">
                 <p><code>E5</code> Auto-Tune includes a silent dry chromatic tuner at 0% mix (even while muted).
-                  <code>F5</code> adds a 4-voice scale-aware Choir harmonizer. <code>LFO</code> turns any input into a
-                  12-band polyphonic Vocoder with 7 carrier waves, formant shift, chord modes, and hands-free
-                  <code>HOLD</code>.
+                  <code>F5</code> adds a 4-voice scale-aware Choir harmonizer. <code>LFO</code> (<code>NOTE REP</code>
+                  on SMK-37) turns any input into a 12-band polyphonic Vocoder across 16 white keys on FM-1 or all
+                  22 white keys across SMK-37&rsquo;s 37-key bed, with hands-free <code>HOLD</code> (or sustain pedal).
                 </p>
               </div>
             </div>
@@ -259,9 +260,10 @@
               <button class="info-trigger" type="button" aria-label="Technical details: USB-MIDI Controller and clock"
                 aria-expanded="false" data-title="USB-MIDI Controller &amp; Clock">i</button>
               <div class="info-content">
-                <p>40&ndash;240 BPM via the <code>PRESETS</code> knob or <code>ARP</code> tap tempo (hold <code>ARP</code>
-                  to start/stop 24 PPQN USB-MIDI clock). Press <code>SEQ</code> to open the 4-port USB-MIDI Controller
-                  with 3&times;4 CC banks + <code>MULTI</code>, Hold/Latch, Layer All, debounced Program Change, and per-port level control.</p>
+                <p>40&ndash;240 BPM via <code>PRESETS</code> (<code>K4</code> on SMK-37) or <code>ARP</code> tap tempo
+                  (hold <code>ARP</code> to start/stop 24 PPQN USB-MIDI &amp; SMK-37 TRS MIDI Out clock). Play live
+                  velocity notes on <code>MIXER</code> (SMK-37) or press <code>SEQ</code> for the 4-port USB-MIDI
+                  Controller with CC banks, <code>MULTI</code>, Hold/Latch, Layer All, and Program Change.</p>
               </div>
             </div>
             <p>Control up to 4 USB-MIDI synths on stage with CCs, Program Change, Hold, Layer, and beat-locked clock.</p>
@@ -282,7 +284,7 @@
               <button class="info-trigger" type="button" aria-label="Technical details: Browser-Based Sister"
                 aria-expanded="false" data-title="BBS Web Companion">i</button>
               <div class="info-content">
-                <p>Self-hosted directly from the FM-1&rsquo;s flash. Connects over Wi-Fi WebSocket
+                <p>Self-hosted directly from flash. Connects over Wi-Fi WebSocket
                   (<code>sum1.local</code> or <code>192.168.4.1</code>), USB-C Ethernet (<code>192.168.8.1</code>), USB
                   WebMIDI, or BLE-MIDI (<code>SUM-1 XXXX</code>). Controls and live meters only; audio always exits the
                   3.5 mm jack.</p>
@@ -512,24 +514,24 @@
     <section id="screenshots" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>See it on the FM-1 &amp; in your browser</h2>
+          <h2>See it on the hardware &amp; in your browser</h2>
           <p>
-            Every control lives right on the hardware screen, or expands into a full mixer view
+            Every control lives right on the FM-1 or SMK-37 screen, or expands into a full mixer view
             in the built-in Browser-Based &ldquo;Sister&rdquo; (BBS).
           </p>
         </div>
 
         <div class="shot-group">
           <div class="shot-group-title">
-            <h3>On the FM-1 screen</h3>
+            <h3>On the hardware screen (FM-1 &amp; SMK-37)</h3>
           </div>
 
           <div class="sim-grid">
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="true"
-                data-src="assets/screenshots/sim-mixer.png?v=v0.9.0"
+                data-src="assets/screenshots/sim-mixer.png?v=v0.10.0"
                 data-caption="Home Mixer — live stereo meters, active FX overview, and 4-channel level strip.">
-                <img src="assets/screenshots/sim-mixer.png?v=v0.9.0" width="720" height="720"
+                <img src="assets/screenshots/sim-mixer.png?v=v0.10.0" width="720" height="720"
                   alt="FM-1 Home Mixer screen showing Master and four channel meters">
               </button>
               <figcaption>
@@ -540,9 +542,9 @@
 
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="true"
-                data-src="assets/screenshots/sim-fx.png?v=v0.9.0"
+                data-src="assets/screenshots/sim-fx.png?v=v0.10.0"
                 data-caption="Channel FX &amp; Auto-Tune — focusing a channel shows live pitch lock and K1–K4 controls.">
-                <img src="assets/screenshots/sim-fx.png?v=v0.9.0" width="720" height="720"
+                <img src="assets/screenshots/sim-fx.png?v=v0.10.0" width="720" height="720"
                   alt="FM-1 screen focused on Channel 3 Auto-Tune controls">
               </button>
               <figcaption>
@@ -553,9 +555,9 @@
 
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="true"
-                data-src="assets/screenshots/sim-vocoder.png?v=v0.9.0"
+                data-src="assets/screenshots/sim-vocoder.png?v=v0.10.0"
                 data-caption="Polyphonic Vocoder — play scale-locked melodies and chords directly on the 16 white keys.">
-                <img src="assets/screenshots/sim-vocoder.png?v=v0.9.0" width="720" height="720"
+                <img src="assets/screenshots/sim-vocoder.png?v=v0.10.0" width="720" height="720"
                   alt="FM-1 screen in Polyphonic Vocoder mode on Channel 3">
               </button>
               <figcaption>
@@ -566,9 +568,9 @@
 
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="true"
-                data-src="assets/screenshots/sim-midi.png?v=v0.9.0"
+                data-src="assets/screenshots/sim-midi.png?v=v0.10.0"
                 data-caption="USB-MIDI Controller (SEQ) — 4 target synths, CC banks + MULTI, Program Change, Hold/Layer, and 27-key play strip.">
-                <img src="assets/screenshots/sim-midi.png?v=v0.9.0" width="720" height="720"
+                <img src="assets/screenshots/sim-midi.png?v=v0.10.0" width="720" height="720"
                   alt="FM-1 USB-MIDI Controller screen targeting P1 JUNO-D with active CCs and latched C4 E4 G4 chord">
               </button>
               <figcaption>
@@ -579,9 +581,9 @@
 
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="true"
-                data-src="assets/screenshots/sim-glo.png?v=v0.9.0"
+                data-src="assets/screenshots/sim-glo.png?v=v0.10.0"
                 data-caption="Settings (GLO) — USB role, Wi-Fi address (sum1.local), BLE-MIDI, and MIDI clock.">
-                <img src="assets/screenshots/sim-glo.png?v=v0.9.0" width="720" height="720"
+                <img src="assets/screenshots/sim-glo.png?v=v0.10.0" width="720" height="720"
                   alt="FM-1 GLO settings screen with USB, Wi-Fi, and BLE-MIDI status">
               </button>
               <figcaption>
@@ -595,15 +597,15 @@
         <div class="shot-group">
           <div class="shot-group-title">
             <h3>Browser-Based &ldquo;Sister&rdquo; (BBS)</h3>
-            <span>Served straight from the FM-1 over Wi-Fi, USB-C, or MIDI</span>
+            <span>Served straight from flash over Wi-Fi, USB-C, or MIDI</span>
           </div>
 
           <div class="bbs-grid">
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="false"
-                data-src="assets/screenshots/bbs-mixer.png?v=v0.9.0"
+                data-src="assets/screenshots/bbs-mixer.png?v=v0.10.0"
                 data-caption="BBS Full Browser Mixer — stereo meters, 3-band EQ, input strip, and expandable 4-slider FX cards.">
-                <img src="assets/screenshots/bbs-mixer.png?v=v0.9.0" width="1360" height="990"
+                <img src="assets/screenshots/bbs-mixer.png?v=v0.10.0" width="1360" height="990"
                   alt="BBS web interface showing Master and Channel 1 mixer strips with EQ and effect cards">
               </button>
               <figcaption>
@@ -614,9 +616,9 @@
 
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="false"
-                data-src="assets/screenshots/bbs-vocoder.png?v=v0.9.0"
+                data-src="assets/screenshots/bbs-vocoder.png?v=v0.10.0"
                 data-caption="BBS Playable Vocoder Deck — carrier waveforms, chord modes, formants, and interactive keys.">
-                <img src="assets/screenshots/bbs-vocoder.png?v=v0.9.0" width="1360" height="820"
+                <img src="assets/screenshots/bbs-vocoder.png?v=v0.10.0" width="1360" height="820"
                   alt="BBS web interface showing the playable Channel 3 Vocoder deck and effect cards">
               </button>
               <figcaption>
@@ -627,9 +629,9 @@
 
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="false"
-                data-src="assets/screenshots/bbs-midi.png?v=v0.9.0"
+                data-src="assets/screenshots/bbs-midi.png?v=v0.10.0"
                 data-caption="BBS USB-MIDI Controller Deck — 4-port routing, synth CC templates, custom 4-char labels, and clickable 27-key keyboard.">
-                <img src="assets/screenshots/bbs-midi.png?v=v0.9.0" width="1360" height="820"
+                <img src="assets/screenshots/bbs-midi.png?v=v0.10.0" width="1360" height="820"
                   alt="BBS web interface showing the 4-port USB-MIDI Controller Deck and synth CC sliders">
               </button>
               <figcaption>
@@ -655,8 +657,8 @@
         <h3 style="margin:0 0 14px;font-size:1.12rem;">1. What you need</h3>
         <div class="req-grid">
           <div class="req-card">
-            <strong>M-VAVE FM-1</strong>
-            <span>Runs SUM-1 on its own battery and becomes the mixer brain.</span>
+            <strong>M-VAVE FM-1 or SMK-37</strong>
+            <span>FM-1, SMK-37 Elite, SMK-37 Pro, or MKE-P37 running SUM-1 on battery.</span>
           </div>
           <div class="req-card">
             <strong>USB hub (4 ports recommended)</strong>
@@ -668,30 +670,30 @@
           </div>
           <div class="req-card">
             <strong>USB-C power/data splitter</strong>
-            <span>Or an OTG &ldquo;Y&rdquo; cable. Joins FM-1 data with power bank 5 V.</span>
+            <span>Or an OTG &ldquo;Y&rdquo; cable. Joins host data with power bank 5 V.</span>
           </div>
           <div class="req-card">
-            <strong>USB audio devices</strong>
-            <span>Plug-and-play USB mics, headsets, webcams, or other FM-1s.</span>
+            <strong>USB audio / MIDI devices</strong>
+            <span>Plug-and-play UAC1 mics, headsets, webcams, synths, or other FM-1s.</span>
           </div>
           <div class="req-card">
             <strong>Speakers or headphones</strong>
-            <span>Plug into the FM-1&rsquo;s 3.5 mm jack. (A computer is only needed once to install.)</span>
+            <span>Plug into the 3.5 mm jack. (A computer is only needed once to install.)</span>
           </div>
         </div>
 
         <div class="callout">
           <h3>Why the special power/data splitter?</h3>
           <p>
-            Unlike a laptop, the FM-1&rsquo;s USB-C port cannot send 5 V power out to wake up a USB hub.
+            Unlike a laptop, neither board&rsquo;s USB-C port sends 5 V power out to wake up a USB hub.
             At the same time, many power banks put a &ldquo;fast-charge&rdquo; signal on their data wires that confuses
             hubs.
-            A simple splitter keeps <strong>power from your power bank</strong> and <strong>data from the FM-1</strong>
+            A simple splitter keeps <strong>power from your power bank</strong> and <strong>data from the FM-1 / SMK-37</strong>
             cleanly separated.
           </p>
           <div class="wiring-svg-wrap">
             <svg class="wiring-svg" viewBox="0 0 820 220" role="img"
-              aria-label="Wiring diagram showing power bank and FM-1 connecting through a splitter to a USB hub with four audio channels, and FM-1 3.5 mm output to speakers or headphones">
+              aria-label="Wiring diagram showing power bank and FM-1 or SMK-37 connecting through a splitter to a USB hub with four audio channels, and 3.5 mm output to speakers or headphones">
               <rect x="14" y="18" width="184" height="58" rx="10" fill="#0d1720" stroke="#2d4a52" stroke-width="1.5" />
               <text x="106" y="43" fill="#e6f2ef" font-size="14" font-weight="700" text-anchor="middle"
                 font-family="sans-serif">5 V Power Bank</text>
@@ -700,9 +702,8 @@
 
               <rect x="14" y="128" width="184" height="68" rx="10" fill="#121c22" stroke="#ffb400" stroke-width="1.6" />
               <text x="106" y="154" fill="#ffb400" font-size="14" font-weight="700" text-anchor="middle"
-                font-family="sans-serif">FM-1 + SUM-1</text>
-              <text x="106" y="173" fill="#8aa8a2" font-size="12" text-anchor="middle" font-family="monospace">USB data
-                only</text>
+                font-family="sans-serif">FM-1 / SMK-37</text>
+              <text x="106" y="173" fill="#8aa8a2" font-size="12" text-anchor="middle" font-family="monospace">SUM-1 &middot; USB data</text>
 
               <path d="M 198 47 H 254 V 88 H 282" fill="none" stroke="#38e8b8" stroke-width="2.2" />
               <path d="M 198 156 H 254 V 114 H 282" fill="none" stroke="#ffb400" stroke-width="2.2" />
@@ -811,10 +812,9 @@
             <span class="step-num">1</span>
             <h3>Install SUM-1 (one time)</h3>
             <p>
-              Plug the FM-1 directly into your computer with a USB-C data cable. Use the browser flasher in
-              <a href="#flash">Flash &amp; Download</a> below, or download <code>sum1-&lt;version&gt;.fwsc</code>
-              to flash offline with <code>fm1_flash.py</code> / <code>fm1_install.py</code>. Unplug from the computer
-              when done.
+              Plug your FM-1 or SMK-37 directly into your computer with a USB-C data cable. Pick your board in
+              <a href="#flash">Flash &amp; Download</a> below (or flash offline via <code>fm1_flash.py</code>), then
+              unplug when done.
             </p>
           </article>
 
@@ -822,9 +822,9 @@
             <span class="step-num">2</span>
             <h3>Connect power, hub, and gear</h3>
             <p>
-              Connect the power bank and FM-1 to the splitter, plug the splitter into the hub&rsquo;s
+              Connect the power bank and FM-1/SMK-37 to the splitter, plug the splitter into the hub&rsquo;s
               upstream port, plug your USB devices into ports 1&ndash;4 (<code>CH1&ndash;CH4</code>),
-              and connect headphones or speakers to the FM-1&rsquo;s 3.5 mm jack.
+              and connect headphones or speakers to the 3.5 mm output jack.
             </p>
           </article>
 
@@ -832,8 +832,8 @@
             <span class="step-num">3</span>
             <h3>Check it&rsquo;s alive</h3>
             <p>
-              After about 2 seconds the screen shows your live inputs (for example <code>2/4</code> in the top bar).
-              Each connected channel&rsquo;s black key glows faintly, and playing audio or speaking into a mic
+              After about 2 seconds the screen shows live inputs (e.g. <code>2/4</code>).
+              Each connected channel lights up its FM-1 black key (or SMK-37 Blue pad), and speaking or playing audio
               moves its level meter.
             </p>
           </article>
@@ -842,11 +842,9 @@
             <span class="step-num">4</span>
             <h3>Try your first mix</h3>
             <ul>
-              <li>Turn <kbd>K1</kbd>&ndash;<kbd>K4</kbd> to set volumes for channels 1&ndash;4.</li>
-              <li>Hold one of the first 4 black keys and turn <kbd>SELECT</kbd> (volume) or <kbd>ALGORITHM</kbd>
-                (left/right pan).</li>
-              <li>Hold a black key, tap a white key (try <kbd>G4</kbd> for echo), then turn <kbd>K1</kbd>.</li>
-              <li>Press <kbd>SAVE</kbd> to remember your levels, effects, and connected devices.</li>
+              <li>Turn <kbd>K1</kbd>&ndash;<kbd>K4</kbd> (FM-1) or slide faders / <kbd>K5</kbd>&ndash;<kbd>K8</kbd> (SMK-37) for <code>CH1&ndash;CH4</code> levels.</li>
+              <li>Select an input (FM-1 black keys 1&ndash;4 / SMK-37 Blue pads 9&ndash;12), tap an FX key/pad, then turn knob 1.</li>
+              <li>Press <kbd>SEQ</kbd> for MIDI synths (or play SMK-37&rsquo;s 37 keys live in Mixer mode) and press <kbd>SAVE</kbd> (<kbd>BT</kbd>) to store.</li>
             </ul>
           </article>
         </div>
@@ -860,17 +858,15 @@
           </div>
           <div class="fix-card">
             <strong>No sound out</strong>
-            <span>Turn up the physical <kbd>MASTER</kbd> knob and make sure the channel isn&rsquo;t muted
-              (<kbd>PLAY</kbd>).</span>
+            <span>Turn up <kbd>MASTER</kbd> (<kbd>K1</kbd> on SMK-37) and check mutes (<kbd>PLAY</kbd> or Orange pads 13&ndash;16 on SMK-37).</span>
           </div>
           <div class="fix-card">
             <strong>Mic squealing</strong>
-            <span>Move the mic away from speakers, select its black key, tap <kbd>G5</kbd> (Anti-FB), and turn
-              <kbd>K1</kbd> up.</span>
+            <span>Move the mic away from speakers, select its channel, turn up Anti-FB (<kbd>G5</kbd> on FM-1 / <kbd>&gt;</kbd>+pad 8 on SMK-37).</span>
           </div>
           <div class="fix-card">
             <strong>Need to update or revert</strong>
-            <span>Plug the FM-1 back into your computer &mdash; SUM-1 switches to USB-device mode automatically.</span>
+            <span>Plug directly into your computer &mdash; SUM-1 switches back to USB-device mode automatically.</span>
           </div>
         </div>
 
@@ -879,13 +875,13 @@
           <div class="limit-item">
             <div>
               <strong>Output is the 3.5 mm jack only</strong>
-              <p>While mixing USB inputs, the FM-1 cannot also act as a USB sound card plugged into your computer (and
-                BBS sends controls and meters only).</p>
+              <p>While mixing USB inputs, the unit cannot also act as a USB sound card plugged into your computer (BBS
+                sends controls and meters only).</p>
             </div>
             <button class="info-trigger" type="button" aria-label="Technical details: Single USB controller"
               aria-expanded="false" data-title="Host vs Device Mode">i</button>
             <div class="info-content">
-              <p>The FM-1 has a single USB0 controller that runs in either Host mode or Device mode. The BBS web
+              <p>The WL82 chip has a single USB0 controller that runs in either Host mode or Device mode. The BBS web
                 companion transfers controls and level meters only &mdash; never audio.</p>
             </div>
           </div>
@@ -921,10 +917,13 @@
 
           <div class="limit-item">
             <div>
-              <strong>Tempo sync is one-way</strong>
-              <p>SUM-1 sends the USB-MIDI clock; other gear must be set to follow external USB sync (for Sloop:
-                <code>GLO &rarr; SYSTEM &rarr; SYNC = USB</code>).
-              </p>
+              <strong>Hub USB-MIDI is TX-only while audio streams</strong>
+              <p>SUM-1 sends clock, notes, CCs, and Program Changes out to synths without reading MIDI back over the USB hub (for Sloop: <code>GLO &rarr; SYSTEM &rarr; SYNC = USB</code>).</p>
+            </div>
+            <button class="info-trigger" type="button" aria-label="Technical details: USB0 MIDI direction"
+              aria-expanded="false" data-title="WL82 USB0 SIE Constraint">i</button>
+            <div class="info-content">
+              <p>On the WL82 USB0 SIE, polling a NAK&rsquo;d MIDI IN endpoint alongside active 4-channel UAC1 RX disrupts <code>EP4</code> audio capture. Incoming MIDI while mixing uses BLE-MIDI (both boards) or FM-1 TRS MIDI IN.</p>
             </div>
           </div>
         </div>
@@ -974,7 +973,7 @@
             <div class="flash-pkg-row">
               <div class="flash-pkg-meta">
                 <span class="flash-pkg-lbl">Package</span>
-                <strong id="flash-pkg-info">SUM-1 v0.9.0 &middot; FM-1_8915 &middot; 602.3 KiB</strong>
+                <strong id="flash-pkg-info">SUM-1 v0.10.0 &middot; FM-1_8915 &middot; 602.3 KiB</strong>
               </div>
               <div class="flash-pkg-btns">
                 <label class="file-btn">
@@ -1026,7 +1025,7 @@
           <div class="card flash-card">
             <div class="flash-card-head">
               <h3>Download &amp; other options</h3>
-              <span class="flash-badge">sum1-<span id="dl-tag">v0.9.0</span>.fwsc</span>
+              <span id="dl-fname" class="flash-badge">sum1-v0.9.0.fwsc</span>
             </div>
             <p>
               Prefer to flash offline or keep a backup copy? Grab the ready-to-flash package directly.
@@ -1034,15 +1033,15 @@
 
             <div class="dl-box">
               <a id="btn-download-fwsc" class="btn btn-primary" href="firmware/sum1-latest.fwsc"
-                download="sum1-v0.9.0.fwsc">
-                Download sum1-v0.9.0.fwsc
+                download="sum1-v0.10.0.fwsc">
+                Download sum1-v0.10.0.fwsc
               </a>
               <div class="dl-meta">
                 <span id="dl-size">602.3 KiB</span>
                 <span aria-hidden="true">&middot;</span>
-                <span>SHA-256: <code id="dl-sha">74511ca0&hellip;2addf047</code></span>
+                <span>SHA-256: <code id="dl-sha">bf818220&hellip;204e3cd1</code></span>
                 <button id="btn-copy-sha" class="link-btn" type="button"
-                  data-sha="74511ca05d6935351bac4e4f34742e94d987ac88b2507c5c5cf5a7b22addf047">Copy</button>
+                  data-sha="bf818220a946a6360912265e894d0b686d740690164ad14d277953b2204e3cd1">Copy</button>
               </div>
               <a class="dl-gh-link" href="https://github.com/grownseed/sum-1/releases/latest" target="_blank"
                 rel="noopener">
@@ -1053,7 +1052,7 @@
             <div class="flash-alt">
               <h4>Other ways to install</h4>
               <ul class="flash-alt-list">
-                <li><strong>Command line:</strong> <code>python3 fm1_install.py <span data-site-fwsc>sum1-v0.9.0.fwsc</span></code> (or
+                <li><strong>Command line:</strong> <code>python3 fm1_install.py <span data-site-fwsc>sum1-v0.10.0.fwsc</span></code> (or
                   <code>scripts/fm1_flash.py</code> on Linux)
                 </li>
                 <li><strong>Wi-Fi OTA:</strong> once installed, update wirelessly with
@@ -1065,8 +1064,9 @@
             </div>
 
             <p class="flash-safety">
-              <strong>Reversible &amp; safe:</strong> SUM-1 never touches the FM-1 boot sector. Plugging into a computer
-              anytime switches SUM-1 back to USB-device mode so you can update or restore stock <code>FM-1.fwsc</code>.
+              <strong>Reversible &amp; safe:</strong> SUM-1 never touches boot sectors (or SMK-37 factory
+              <code>BTIF</code>/<code>USRTRIM</code> calibration). Plugging into a computer anytime switches SUM-1 back
+              to USB-device mode so you can update or restore stock firmware.
             </p>
           </div>
         </div>
@@ -1208,23 +1208,17 @@
             <h3>Performance Controls &amp; Memory</h3>
             <dl class="spec-list">
               <div>
-                <dt>Hybrid scopes</dt>
-                <dd>Hold black keys 1&ndash;4 (<code>F&#9839;3&ndash;C&#9839;4</code>) for momentary peek or tap to lock
-                  <code>CH1&ndash;CH4</code>; <code>HOME</code> returns to Master
-                </dd>
+                <dt>FM-1 surface</dt>
+                <dd>Black keys 1&ndash;4 select/peek <code>CH1&ndash;CH4</code>, 5&ndash;8 direct mute, 9&ndash;10 Quick
+                  Mix Scenes 1&ndash;2; 16 white keys for FX/Vocoder; <code>K1&ndash;K4</code> + <code>SELECT</code> /
+                  <code>ALGORITHM</code> / <code>PRESETS</code> / physical <code>MASTER</code></dd>
               </div>
               <div>
-                <dt>Direct mutes &amp; scenes</dt>
-                <dd>Black keys 5&ndash;8 (<code>D&#9839;4&ndash;A&#9839;4</code>) mute <code>CH1&ndash;CH4</code>
-                  directly; black keys 9&ndash;10 (<code>C&#9839;5&ndash;D&#9839;5</code>) save/recall 2 click-free
-                  Quick Mix Scenes</dd>
-              </div>
-              <div>
-                <dt>Encoders &amp; LEDs</dt>
-                <dd><code>K1&ndash;K4</code> adapt to <code>ENV</code> (4-ch levels), <code>FX</code>,
-                  <code>EDIT</code>, or <code>LFO</code>; endless <code>SELECT</code>/<code>ALGORITHM</code> encoders
-                  avoid jumps; backlit key status indicators
-                </dd>
+                <dt>SMK-37 surface</dt>
+                <dd>16 RGB pads (Green/Teal FX 1&ndash;16 via <code>&lt;/&gt;</code>, Blue CH select, Orange mute;
+                  <code>PATCH</code>+pad 9/10 Scenes 1&ndash;2), 4 faders (<code>LVL/PAN/ECHO/REVERB</code> + soft
+                  takeover), 8 encoders (<code>K1</code> Master &hellip; <code>K5&ndash;K8</code>), FX Pitch/Mod wheels,
+                  37 velocity keys, 1/4&Prime; sustain pedal</dd>
               </div>
               <div>
                 <dt>Flash memory (<code>SAVE</code>)</dt>
@@ -1239,10 +1233,9 @@
             <dl class="spec-list">
               <div>
                 <dt>Tempo &amp; MIDI control</dt>
-                <dd><code>40&ndash;240 BPM</code> (<code>PRESETS</code> knob, <code>ARP</code> tap tempo, hold
-                  <code>ARP</code> to start/stop 24 PPQN USB-MIDI clock); <code>SEQ</code> opens the 4-port USB-MIDI
-                  Controller with CC banks, <code>MULTI</code>, Hold/Layer, Program Change, and <code>FL_AUTO</code> memory
-                </dd>
+                <dd><code>40&ndash;240 BPM</code> (<code>PRESETS</code>/<code>K4</code>, <code>ARP</code> tap tempo, hold
+                  <code>ARP</code> or SMK-37 <code>SEQ</code> pad 7 for 24 PPQN clock); <code>SEQ</code> 4-port USB-MIDI
+                  Controller + 3.5 mm TRS MIDI Out on SMK-37; live 37-key MIDI on Mixer</dd>
               </div>
               <div>
                 <dt>Browser-Based &ldquo;Sister&rdquo;</dt>
@@ -1253,9 +1246,9 @@
               </div>
               <div>
                 <dt>Platform &amp; safety</dt>
-                <dd>M-VAVE FM-1 (AC7911B / <code>pi32v2</code>, <code>felucca-bsp</code>, <code>FM-1_8915</code>),
-                  240&times;240 TFT (<code>Home</code>, <code>GLO</code>, <code>USB Tech</code>), never modifies boot
-                  sector, auto PC-device fallback, WebMIDI/CLI/Wi-Fi OTA updates, MPL-2.0 license</dd>
+                <dd>JieLi AC7911B / AC791N (<code>pi32v2</code>, <code>felucca-bsp</code>): <code>FM-1_8915</code>,
+                  <code>SMK-37 Elite_8915</code>, <code>SMK-37 Pro_8915</code>, <code>MKE-P37_8915</code>;
+                  240&times;240 TFT, boot &amp; calibration sectors protected, WebMIDI/CLI/Wi-Fi OTA, MPL-2.0</dd>
               </div>
             </dl>
           </article>
@@ -1268,7 +1261,7 @@
     <div class="container footer-inner">
       <div class="footer-brand">
         <img src="assets/sum1-icon.svg" alt="" width="24" height="24">
-        <span>SUM-1 &middot; <span data-site-tag>v0.9.0</span> &middot; MPL-2.0</span>
+        <span>SUM-1 &middot; <span data-site-tag>v0.10.0</span> &middot; MPL-2.0</span>
       </div>
       <div class="footer-links">
         <a href="docs.html">User Documentation</a>

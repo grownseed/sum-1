@@ -222,9 +222,8 @@ jobs:
             echo "Skipping Cloudflare Pages deploy: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
             exit 0
           fi
-          FWSC="build/release/sum1-${TAG}.fwsc"
-          if [ -f "${FWSC}" ]; then
-            SUM1_VERSION="${TAG#v}" python3 scripts/gen_site_assets.py --firmware-only --fwsc "${FWSC}"
+          if [ -d build/release ]; then
+            SUM1_VERSION="${TAG#v}" python3 scripts/gen_site_assets.py --firmware-only --release-dir build/release
           fi
           PROJECT="${CF_PAGES_PROJECT:-sum-1}"
           npx --yes wrangler@3 pages deploy site --project-name "${PROJECT}" --branch main

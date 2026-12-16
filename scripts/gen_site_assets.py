@@ -378,22 +378,22 @@ def generate_og_card(version: str) -> None:
     ]
 
     f_pill = load_font(mono_fonts, 20)
-    f_title = load_font(bold_fonts, 60)
+    f_title = load_font(bold_fonts, 56)
     f_sub = load_font(reg_fonts, 26)
     f_foot = load_font(mono_fonts, 22)
 
     # Pill
-    draw.rounded_rectangle((72, 86, 480, 128), radius=21, fill=(14, 34, 34), outline=(56, 232, 184), width=1)
-    draw.text((92, 95), f"M-VAVE FM-1 FIRMWARE · v{version}", font=f_pill, fill=(56, 232, 184))
+    draw.rounded_rectangle((72, 86, 536, 128), radius=21, fill=(14, 34, 34), outline=(56, 232, 184), width=1)
+    draw.text((92, 95), f"FM-1 & SMK-37 FIRMWARE · v{version}", font=f_pill, fill=(56, 232, 184))
 
     # Headline
     draw.text((72, 162), "SUM-1", font=load_font(bold_fonts, 72), fill=(255, 180, 0))
-    draw.text((72, 250), "A pocket 4-channel", font=f_title, fill=(230, 242, 239))
+    draw.text((72, 250), "Standalone 4-ch", font=f_title, fill=(230, 242, 239))
     draw.text((72, 318), "USB audio mixer.", font=f_title, fill=(230, 242, 239))
 
     # Subtitle
-    draw.text((72, 412), "Blend USB mics, headsets, webcams & FM-1s", font=f_sub, fill=(142, 174, 168))
-    draw.text((72, 448), "live with 16 built-in FX, Vocoder & Auto-Tune.", font=f_sub, fill=(142, 174, 168))
+    draw.text((72, 412), "Blend USB mics, webcams, synths & FM-1s live", font=f_sub, fill=(142, 174, 168))
+    draw.text((72, 448), "with 16 FX, 3-band EQ, Vocoder & Auto-Tune.", font=f_sub, fill=(142, 174, 168))
 
     # Footer URL
     draw.text((72, 534), "sum-1.io", font=f_foot, fill=(56, 189, 248))
@@ -426,6 +426,7 @@ def stamp_site_version(manifest: dict, site_dir: str = SITE_DIR) -> None:
             s = f.read()
         s = re.sub(r"(<span data-site-tag>)v[0-9A-Za-z._-]+(</span>)", rf"\g<1>{tag}\g<2>", s)
         s = re.sub(r"(<span data-site-fwsc>)[^<]+(</span>)", rf"\g<1>{fname}\g<2>", s)
+        s = re.sub(r'(<span id="dl-fname">)[^<]+(</span>)', rf"\g<1>{fname}\g<2>", s)
         s = re.sub(r'(<span id="dl-tag">)v[0-9A-Za-z._-]+(</span>)', rf"\g<1>{tag}\g<2>", s)
         s = re.sub(
             r'(<strong id="flash-pkg-info">)[^<]+(</strong>)',
@@ -473,17 +474,11 @@ def stamp_site_version(manifest: dict, site_dir: str = SITE_DIR) -> None:
     if os.path.isfile(app_path):
         with open(app_path, "r", encoding="utf-8") as f:
             s = f.read()
-        rep = (
-            "let manifest = {\n"
-            f"    version: '{ver}',\n"
-            f"    tag: '{tag}',\n"
-            f"    product: '{prod}',\n"
-            f"    fwsc: '{manifest['fwsc']}',\n"
-            f"    filename: '{fname}',\n"
-            f"    size: {size},\n"
-            f"    sha256: '{sha}',\n"
-            "  };"
+        dumped = json.dumps(manifest, indent=2)
+        dumped_indented = "\n".join(
+            ("  " + ln if idx > 0 else ln) for idx, ln in enumerate(dumped.splitlines())
         )
+        rep = f"let manifest = {dumped_indented};"
         s = re.sub(r"let manifest = \{[\s\S]*?\};", lambda _m: rep, s, count=1)
         with open(app_path, "w", encoding="utf-8") as f:
             f.write(s)
@@ -509,8 +504,26 @@ def _parse_fwsc_product(raw: bytes) -> str:
     return "FM-1_8915"
 
 
-def stage_firmware(version: str, fwsc_path: str = None) -> bool:
-    src = fwsc_path or os.path.join(BUILD_DIR, "fm1", "sum1.fwsc")
+def _find_release_fwsc(release_dir: str, prefix: str, exclude_prefix: str = "") -> str | None:
+    if not release_dir or not os.path.isdir(release_dir):
+        return None
+    cands = []
+    for name in sorted(os.listdir(release_dir)):
+        if not name.endswith(".fwsc"):
+            continue
+        if exclude_prefix and name.startswith(exclude_prefix):
+            continue
+        if name.startswith(prefix):
+            cands.append(os.path.join(release_dir, name))
+    return cands[0] if cands else None
+
+
+def stage_firmware(version: str, fwsc_path: str = None, release_dir: str = None) -> bool:
+    src = fwsc_path
+    if not src and release_dir:
+        src = _find_release_fwsc(release_dir, "sum1", exclude_prefix="sum1-smk37-")
+    if not src:
+        src = os.path.join(BUILD_DIR, "fm1", "sum1.fwsc")
     if not os.path.isfile(src):
         print(f"Skipping firmware staging: {src} not found.")
         return False
@@ -543,7 +556,9 @@ def stage_firmware(version: str, fwsc_path: str = None) -> bool:
         ("smk37-pro", "M-VAVE SMK-37 Pro"),
         ("smk37-mke", "M-VAVE MKE-P37"),
     ):
-        cand = os.path.join(BUILD_DIR, model_key, f"sum1-{model_key}.fwsc")
+        cand = _find_release_fwsc(release_dir, f"sum1-{model_key}") if release_dir else None
+        if not cand:
+            cand = os.path.join(BUILD_DIR, model_key, f"sum1-{model_key}.fwsc")
         if os.path.isfile(cand):
             with open(cand, "rb") as mf:
                 mraw = mf.read()
@@ -575,20 +590,21 @@ def stage_firmware(version: str, fwsc_path: str = None) -> bool:
         f.write("\n")
 
     stamp_site_version(manifest)
-    print(f"Staged {os.path.relpath(dst_fwsc, ROOT)} and {os.path.relpath(dst_json, ROOT)} ({tag}, {len(raw)} B)")
+    print(f"Staged {len(boards)} board package(s) into {os.path.relpath(fw_dir, ROOT)} ({tag})")
     return True
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Generate SUM-1 static site screenshots & assets")
     ap.add_argument("--no-chrome", action="store_true", help="Skip headless Chrome BBS screenshot capture")
-    ap.add_argument("--fwsc", default="", help="Path to .fwsc firmware package to stage into site/firmware/")
-    ap.add_argument("--firmware-only", action="store_true", help="Only stage site/firmware/sum1-latest.fwsc & latest.json")
+    ap.add_argument("--fwsc", default="", help="Path to FM-1 .fwsc firmware package to stage into site/firmware/")
+    ap.add_argument("--release-dir", default="", help="Directory containing FM-1 & SMK-37 .fwsc packages to stage")
+    ap.add_argument("--firmware-only", action="store_true", help="Only stage site/firmware/*.fwsc & latest.json")
     args = ap.parse_args()
 
     version = pack_bbs.detect_version()
     if args.firmware_only:
-        return 0 if stage_firmware(version, args.fwsc or None) else 1
+        return 0 if stage_firmware(version, args.fwsc or None, args.release_dir or None) else 1
 
     os.makedirs(SITE_ASSETS, exist_ok=True)
     os.makedirs(SHOTS_DIR, exist_ok=True)
@@ -602,7 +618,7 @@ def main() -> int:
     if not args.no_chrome:
         capture_bbs_screenshots(demo_html)
     generate_og_card(version)
-    stage_firmware(version, args.fwsc or None)
+    stage_firmware(version, args.fwsc or None, args.release_dir or None)
     return 0
 
 

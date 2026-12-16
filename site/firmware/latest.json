@@ -1,9 +1,43 @@
 {
-  "version": "0.8.10",
-  "tag": "v0.8.10",
+  "version": "0.10.0",
+  "tag": "v0.10.0",
   "product": "FM-1_8915",
   "fwsc": "firmware/sum1-latest.fwsc",
-  "filename": "sum1-v0.8.10.fwsc",
+  "filename": "sum1-v0.10.0.fwsc",
   "size": 616708,
-  "sha256": "082a8828fcaf601daa36f01527238dad229586ad7a9c303ba188d7ea8bb68630"
+  "sha256": "bf818220a946a6360912265e894d0b686d740690164ad14d277953b2204e3cd1",
+  "boards": {
+    "fm1": {
+      "label": "M-VAVE FM-1",
+      "product": "FM-1_8915",
+      "fwsc": "firmware/sum1-latest.fwsc",
+      "filename": "sum1-v0.10.0.fwsc",
+      "size": 616708,
+      "sha256": "bf818220a946a6360912265e894d0b686d740690164ad14d277953b2204e3cd1"
+    },
+    "smk37-elite": {
+      "label": "M-VAVE SMK-37 Elite",
+      "product": "SMK-37 Elite_8915",
+      "fwsc": "firmware/sum1-smk37-elite-latest.fwsc",
+      "filename": "sum1-smk37-elite-v0.10.0.fwsc",
+      "size": 655013,
+      "sha256": "93cf5bc8292f5cf17cc8fe689918a3206f14ada49f9e0c0a34f6aea1b20d0ae8"
+    },
+    "smk37-pro": {
+      "label": "M-VAVE SMK-37 Pro",
+      "product": "SMK-37 Pro_8915",
+      "fwsc": "firmware/sum1-smk37-pro-latest.fwsc",
+      "filename": "sum1-smk37-pro-v0.10.0.fwsc",
+      "size": 655011,
+      "sha256": "2c1dcd786df9ee52be6f0a90410c383c5d3154862c5cedf178debc7bbc551672"
+    },
+    "smk37-mke": {
+      "label": "M-VAVE MKE-P37",
+      "product": "MKE-P37_8915",
+      "fwsc": "firmware/sum1-smk37-mke-latest.fwsc",
+      "filename": "sum1-smk37-mke-v0.10.0.fwsc",
+      "size": 655006,
+      "sha256": "dbb420f03292ab0be45808eadb831becce79dc0dcc36bf2724f6ae08ea562352"
+    }
+  }
 }

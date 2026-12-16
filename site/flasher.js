@@ -795,7 +795,7 @@
 
     onStep('write', 100);
     onStep('reboot', null);
-    onLog('Write complete. Waiting for FM-1 to reboot...');
+    onLog('Write complete. Waiting for device to reboot...');
     await sleep(DELAY.reboot);
 
     const back = await waitForDevice(midiAccess, (id) => !id.loader && familyOf(id.text) === pkgFam, DELAY.waitReboot, '');
@@ -809,7 +809,7 @@
     }
 
     onStep('done', back.id.text);
-    onLog(`Done! FM-1 is now running ${back.id.text}.`);
+    onLog(`Done! Device is now running ${back.id.text}.`);
     return back.id.text;
   }
 
