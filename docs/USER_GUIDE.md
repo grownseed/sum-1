@@ -1,7 +1,8 @@
 # SUM-1 User Guide
 
 Everything you need to *use* SUM-1. For wiring and flashing see
-[SETUP.md](SETUP.md); for how it works inside see [DESIGN.md](DESIGN.md).
+[SETUP.md](SETUP.md); for one-page hardware maps see [CHEATSHEET_FM1.md](CHEATSHEET_FM1.md)
+and [CHEATSHEET_SMK37.md](CHEATSHEET_SMK37.md); for internals see [DESIGN.md](DESIGN.md).
 
 **Contents:** [The big idea: scopes](#the-big-idea-master-or-one-input) ·
 [Screens](#screens) · [FM-1 keys and knobs](#keys-and-knobs) ·

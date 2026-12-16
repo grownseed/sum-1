@@ -457,18 +457,19 @@ def stamp_site_version(manifest: dict, site_dir: str = SITE_DIR) -> None:
         with open(idx_path, "w", encoding="utf-8") as f:
             f.write(s)
 
-    docs_path = os.path.join(site_dir, "docs.html")
-    if os.path.isfile(docs_path):
-        with open(docs_path, "r", encoding="utf-8") as f:
-            s = f.read()
-        s = re.sub(r"(<span data-site-tag>)v[0-9A-Za-z._-]+(</span>)", rf"\g<1>{tag}\g<2>", s)
-        s = re.sub(
-            r"(assets/(?:screenshots/[A-Za-z0-9._-]+|og-card)\.png)(?:\?v=[0-9A-Za-z._-]+)?",
-            rf"\g<1>?v={tag}",
-            s,
-        )
-        with open(docs_path, "w", encoding="utf-8") as f:
-            f.write(s)
+    for page in ("docs.html", "cheatsheet-fm1.html", "cheatsheet-smk37.html"):
+        page_path = os.path.join(site_dir, page)
+        if os.path.isfile(page_path):
+            with open(page_path, "r", encoding="utf-8") as f:
+                s = f.read()
+            s = re.sub(r"(<span data-site-tag>)v[0-9A-Za-z._-]+(</span>)", rf"\g<1>{tag}\g<2>", s)
+            s = re.sub(
+                r"(assets/(?:screenshots/[A-Za-z0-9._-]+|og-card)\.png)(?:\?v=[0-9A-Za-z._-]+)?",
+                rf"\g<1>?v={tag}",
+                s,
+            )
+            with open(page_path, "w", encoding="utf-8") as f:
+                f.write(s)
 
     app_path = os.path.join(site_dir, "app.js")
     if os.path.isfile(app_path):

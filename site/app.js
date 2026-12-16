@@ -17,6 +17,11 @@
     });
   }
 
+  const printBtn = document.getElementById('btn-print');
+  if (printBtn) {
+    printBtn.addEventListener('click', () => window.print());
+  }
+
   /* ---- Progressive Disclosure Info Popover (ⓘ) ---- */
   const popover = document.getElementById('info-popover');
   const popTitle = document.getElementById('info-pop-title');
@@ -236,7 +241,7 @@
         "fwsc": "firmware/sum1-smk37-elite-latest.fwsc",
         "filename": "sum1-smk37-elite-v0.10.0.fwsc",
         "size": 655013,
-        "sha256": "93cf5bc8292f5cf17cc8fe689918a3206f14ada49f9e0c0a34f6aea1b20d0ae8"
+        "sha256": "e455acf3185f1cb388fe9799bcbfaaa41c239d6fe2af5f4b205294d1e2cc8fd4"
       },
       "smk37-pro": {
         "label": "M-VAVE SMK-37 Pro",

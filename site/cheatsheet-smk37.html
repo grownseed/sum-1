@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M-VAVE SMK-37 Cheatsheet — SUM-1</title>
+  <meta name="description" content="Printable control cheatsheet for SUM-1 on M-VAVE SMK-37 (Pro / Elite / MKE-P37): screen navigation flow, per-screen button/pad/wheel differences, RGB pad maps, encoders, and fader banks.">
+  <link rel="canonical" href="https://sum-1.io/cheatsheet-smk37.html">
+  <link rel="icon" type="image/svg+xml" href="assets/sum1-icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body id="top">
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="index.html" aria-label="SUM-1 Home">
+        <img class="brand-logo" src="assets/sum1-logo.svg" alt="SUM-1">
+      </a>
+
+      <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+
+      <nav id="nav-links" class="nav-links" aria-label="Main navigation">
+        <a href="index.html#features">Features</a>
+        <a href="index.html#screenshots">Screenshots</a>
+        <a href="index.html#quick-start">Quick Start</a>
+        <a href="index.html#specs">Specs</a>
+        <a class="nav-active" href="docs.html">Docs</a>
+        <a class="nav-cta" href="index.html#flash">Flash &amp; Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="cs-main">
+    <div class="container">
+      <div class="cs-toolbar">
+        <div class="cs-switcher" role="navigation" aria-label="Cheatsheet selector">
+          <a class="cs-tab" href="cheatsheet-fm1.html">FM-1 Cheatsheet</a>
+          <a class="cs-tab active" href="cheatsheet-smk37.html" aria-current="page">SMK-37 Cheatsheet</a>
+          <a class="cs-tab" href="docs.html">&larr; Full Docs</a>
+        </div>
+        <button id="btn-print" class="btn btn-secondary" type="button">Print / Save PDF</button>
+      </div>
+
+      <header class="docs-hero" style="margin-bottom:18px;">
+        <div class="eyebrow">Hardware Cheatsheet &middot; M-VAVE SMK-37 (Pro / Elite / MKE-P37) &middot; <span data-site-tag>v0.10.0</span></div>
+        <h1>M-VAVE SMK-37 Control Cheatsheet</h1>
+        <p>Every screen, navigation path, mode-dependent control change, color-coded 16 RGB pad layout, fader bank, wheel mode, and encoder mapping.</p>
+      </header>
+
+      <section class="cs-sec">
+        <h2>1. Screen Flow &amp; Always-On Controls</h2>
+        <div class="cs-flow" aria-label="Screen navigation flow">
+          <span class="cs-node">MIXER (Home)</span>
+          <span class="cs-arrow">&harr; <kbd>SEQ</kbd> &harr;</span>
+          <span class="cs-node">SEQ (USB-MIDI)</span>
+          <span class="cs-arrow">&rarr; <kbd>GLOBE</kbd> &rarr;</span>
+          <span class="cs-node">GLO (Settings)</span>
+          <span class="cs-arrow">&rarr; <kbd>GLOBE</kbd> &rarr;</span>
+          <span class="cs-node">USB TECH</span>
+          <span class="cs-arrow">&rarr; <kbd>GLOBE</kbd> / <kbd>PATCH</kbd> &rarr;</span>
+          <span class="cs-node">MIXER</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>SMK-37 Control</th><th>Global Behavior Across Screens</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><kbd>GLOBE</kbd> (<code>GLO</code>)</td><td>Cycles <code>MIXER / SEQ</code> &rarr; <code>GLO</code> &rarr; <code>USB TECH</code> &rarr; <code>MIXER</code>.</td></tr>
+              <tr><td><kbd>SEQ</kbd></td><td>Toggles <code>MIXER</code> &harr; <code>SEQ</code> (also jumps straight to <code>SEQ</code> from <code>GLO</code> or <code>USB TECH</code>).</td></tr>
+              <tr><td><kbd>PATCH</kbd> (<code>HOME</code>)</td><td>From <code>SEQ</code> / <code>GLO</code> / <code>USB TECH</code>: returns to <code>MIXER</code>. On <code>MIXER</code>: tap resets scope to <code>MST</code> + <code>MIX LEVELS</code>; <strong>hold <kbd>PATCH</kbd> + pad 9 or 10</strong> for Quick Mix Scenes 1&ndash;2 without resetting scope.</td></tr>
+              <tr><td><kbd>BT</kbd> (<code>SAVE</code>)</td><td>Saves BPM, Master, Quick Mix Scenes, BLE toggle, 16 audio profiles &amp; 16 MIDI profiles to flash from any screen.</td></tr>
+              <tr><td><kbd>K1</kbd> (encoder)</td><td>Virtual <strong>MASTER</strong> volume &mdash; always sets the 3.5 mm main output volume.</td></tr>
+              <tr><td><strong>F1&ndash;F4 + <kbd>FADER BANK</kbd></strong></td><td>Always active across <code>MIXER</code> &amp; <code>SEQ</code>, cycling <code>F:LVL</code> &rarr; <code>F:PAN</code> &rarr; <code>F:ECH</code> &rarr; <code>F:RVB</code> with <strong>soft takeover</strong> hints at boot / bank changes.</td></tr>
+              <tr><td><kbd>ARP</kbd></td><td>Tap = <strong>Tap Tempo</strong>; hold (~0.35 s) = <strong>Start / Stop</strong> 24 PPQN clock (USB-MIDI + 3.5 mm TRS Out). Active everywhere except inside <code>GLO</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="cs-sec">
+        <h2>2. How Controls Differ by Screen &amp; Mode</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>SMK-37 Control</th>
+                <th><code>MIXER</code> (<code>MIX LEVELS</code>)</th>
+                <th><code>MIXER</code> (<code>FX</code> Focused)</th>
+                <th><code>MIXER</code> (<code>EDIT</code>)</th>
+                <th><code>MIXER</code> (<code>NOTE REP</code> Vocoder)</th>
+                <th><code>SEQ</code> (USB-MIDI)</th>
+                <th><code>GLO</code> (Settings)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><kbd>K2</kbd> (<code>SELECT</code>)</td>
+                <td>Scope volume (<code>MST</code> trim / <code>CHn</code> vol)</td>
+                <td>Same</td>
+                <td>Same</td>
+                <td><strong>Vocoder mix</strong> (<code>0&ndash;100%</code>)</td>
+                <td>Port <code>CHn</code> vol (or <code>MST</code> trim)</td>
+                <td>Change highlighted value</td>
+              </tr>
+              <tr>
+                <td><kbd>K3</kbd> (<code>ALGO</code>)</td>
+                <td>Scope pan (<code>L &harr; R</code>)</td>
+                <td>Same</td>
+                <td>Same</td>
+                <td>Scope pan (<code>L &harr; R</code>)</td>
+                <td>Debounced <strong>Program Change</strong> (<code>0&ndash;127</code>)</td>
+                <td>&mdash;</td>
+              </tr>
+              <tr>
+                <td><kbd>K4</kbd> (<code>PRESETS</code>)</td>
+                <td>Tempo (<code>40&ndash;240 BPM</code>)</td>
+                <td>Tempo</td>
+                <td>Tempo</td>
+                <td>Tempo</td>
+                <td>Tempo</td>
+                <td>Scroll row (<code>USB ROLE..MIDI CLK</code>)</td>
+              </tr>
+              <tr>
+                <td><kbd>K5</kbd>&ndash;<kbd>K8</kbd></td>
+                <td><code>CH1&ndash;CH4</code> levels</td>
+                <td>4 params of focused FX</td>
+                <td>4 params on active <code>EDIT</code> page</td>
+                <td><code>CAR</code>, <code>FMT</code>, <code>REL</code>, <code>CH</code></td>
+                <td>4 CCs in bank; hold <kbd>CHORD</kbd> = <code>CH1&ndash;4</code> vol; edit params in <code>PARA</code></td>
+                <td><kbd>K5</kbd>: scroll row; <kbd>K6</kbd>: change value</td>
+              </tr>
+              <tr>
+                <td><kbd>&lt;</kbd> / <kbd>&gt;</kbd></td>
+                <td>Switch Top Pads <strong>Green</strong> (1&ndash;8) &harr; <strong>Teal</strong> (9&ndash;16)</td>
+                <td>Same</td>
+                <td>Cycle <code>EDIT</code> pages <code>1/3 &harr; 2/3 &harr; 3/3</code></td>
+                <td>Switch FX pad page tag</td>
+                <td>Step target port <code>P1&ndash;P4</code> (<code>&minus;1</code> / <code>+1</code>)</td>
+                <td>Scroll row up / down</td>
+              </tr>
+              <tr>
+                <td><kbd>KNOB BANK</kbd></td>
+                <td>Flip <kbd>K5&ndash;K8</kbd> &rarr; <code>FX EDIT</code></td>
+                <td>Flip <kbd>K5&ndash;K8</kbd> &rarr; <code>MIX LEVELS</code></td>
+                <td>Flip &rarr; <code>MIX LEVELS</code></td>
+                <td>Exit Vocoder &rarr; <code>MIX LEVELS</code></td>
+                <td>Cycle CC Banks <code>1..4</code> (or exit <code>MIDI EDIT</code>)</td>
+                <td>&mdash;</td>
+              </tr>
+              <tr>
+                <td><kbd>CHORD</kbd> (<code>ENV</code>)</td>
+                <td>Tap: <code>MIX &harr; FX</code>; hold+<kbd>K5&ndash;8</kbd>: peek</td>
+                <td>Same</td>
+                <td>Flips mode if short-tapped</td>
+                <td>Hold to peek <code>CH1&ndash;4</code> levels</td>
+                <td>Hold = <kbd>K5&ndash;8</kbd> peek <code>CH1&ndash;4</code> levels</td>
+                <td>&mdash;</td>
+              </tr>
+              <tr>
+                <td><kbd>FX</kbd></td>
+                <td>Jump <kbd>K5&ndash;8</kbd> to last FX</td>
+                <td>Keep/focus FX</td>
+                <td>Switch directly to <code>FX</code></td>
+                <td>Exit Vocoder &rarr; last FX</td>
+                <td>Cycle CC Banks <code>1..4</code> (or exit <code>MIDI EDIT</code>)</td>
+                <td>&mdash;</td>
+              </tr>
+              <tr>
+                <td><kbd>PARA</kbd> (<code>EDIT</code>)</td>
+                <td>Enter <code>EDIT</code>; tap cycles; hold resets page</td>
+                <td>Enter <code>EDIT</code></td>
+                <td>Step <code>1/3&rarr;2/3&rarr;3/3&rarr;exit</code>; hold resets</td>
+                <td>Exit Vocoder &rarr; <code>EDIT</code></td>
+                <td>Step <code>MIDI EDIT 1/2&rarr;2/2&rarr;exit</code>; hold resets port</td>
+                <td>&mdash;</td>
+              </tr>
+              <tr>
+                <td><kbd>SCALE</kbd> (<code>SEL</code>)</td>
+                <td>On <code>MST</code>: clear solos; on <code>CHn</code>: solo / hold clear</td>
+                <td>Same</td>
+                <td>Same</td>
+                <td>Same</td>
+                <td>Tap = cycle <code>P1&ndash;P4</code>; hold = <strong>LAYER ALL</strong></td>
+                <td>Change / activate item (<code>+1</code>)</td>
+              </tr>
+              <tr>
+                <td><kbd>NOTE REP</kbd> (<code>LFO</code>)</td>
+                <td>Toggle <strong>Vocoder</strong> on active/first CH</td>
+                <td>Same</td>
+                <td>Same</td>
+                <td>Exit Vocoder</td>
+                <td>&mdash;</td>
+                <td>&mdash;</td>
+              </tr>
+              <tr>
+                <td><kbd>PLAY</kbd> / <kbd>REC</kbd></td>
+                <td><kbd>PLAY</kbd>: mute scope; hold <kbd>REC</kbd>: reset scope</td>
+                <td>Same</td>
+                <td>Same</td>
+                <td>Same</td>
+                <td><kbd>PLAY</kbd>: MIDI Hold; hold <kbd>REC</kbd>: Panic</td>
+                <td>&mdash;</td>
+              </tr>
+              <tr>
+                <td><kbd>OCT&minus;</kbd> / <kbd>OCT+</kbd></td>
+                <td><kbd>OCT&minus;</kbd>: FX Bypass; <kbd>OCT+</kbd>: Master Fade</td>
+                <td>Same</td>
+                <td>Same</td>
+                <td>Vocoder octave (<code>&minus;1..+1</code>)</td>
+                <td>MIDI octave (<code>&minus;3..+3</code>)</td>
+                <td>Change selected value (<code>&minus;1</code> / <code>+1</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Pitch Wheel</strong></td>
+                <td>MIDI Pitch Bend (USB &amp; TRS)</td>
+                <td><strong>Momentary Master LPF (down) / HPF (up)</strong></td>
+                <td>MIDI Pitch Bend</td>
+                <td>MIDI Pitch Bend</td>
+                <td>MIDI Pitch Bend</td>
+                <td>Sent silently</td>
+              </tr>
+              <tr>
+                <td><strong>Mod Wheel</strong></td>
+                <td>MIDI CC#1 (<code>MOD</code>)</td>
+                <td><strong>Scrubs focused FX amount</strong> (<code>0&ndash;100%</code>)</td>
+                <td>MIDI CC#1 (<code>MOD</code>)</td>
+                <td>MIDI CC#1 (<code>MOD</code>)</td>
+                <td>MIDI CC#1 (<code>MOD</code>)</td>
+                <td>Sent silently</td>
+              </tr>
+              <tr>
+                <td><strong>Sustain Pedal</strong></td>
+                <td>Global MIDI <strong>CC#64</strong></td>
+                <td>Global MIDI <strong>CC#64</strong></td>
+                <td>Global MIDI <strong>CC#64</strong></td>
+                <td>Latches <strong>Vocoder HOLD</strong></td>
+                <td>Global MIDI <strong>CC#64</strong></td>
+                <td>&mdash;</td>
+              </tr>
+              <tr>
+                <td><strong>37 Keys</strong></td>
+                <td>Play live velocity MIDI on target synth &amp; TRS Out</td>
+                <td>Same</td>
+                <td>Same</td>
+                <td>Play <strong>22 white keys</strong> (<code>C3&ndash;C6</code>)</td>
+                <td>Play 37 velocity keys (<code>CHR</code>/<code>SCL</code>)</td>
+                <td>&mdash;</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="cs-sec">
+        <h2>3. 16 RGB Pad Layouts (2 &times; 8)</h2>
+
+        <h3>On <code>MIXER</code> &mdash; FX Page 1 (<kbd>&lt;</kbd> Green) &amp; Page 2 (<kbd>&gt;</kbd> Teal)</h3>
+        <div class="cs-pad-grid" aria-label="MIXER Top Row Page 1">
+          <div class="cs-pad pad-green"><strong>1 &middot; F3 LP</strong><span>LPF (All)</span></div>
+          <div class="cs-pad pad-green"><strong>2 &middot; G3 HP</strong><span>HPF (All)</span></div>
+          <div class="cs-pad pad-green"><strong>3 &middot; A3 CR</strong><span>Crush (All)</span></div>
+          <div class="cs-pad pad-green"><strong>4 &middot; B3 DR</strong><span>Drive (All)</span></div>
+          <div class="cs-pad pad-green"><strong>5 &middot; C4 GT</strong><span>Gate (All)</span></div>
+          <div class="cs-pad pad-green"><strong>6 &middot; D4 TR</strong><span>Trem (All)</span></div>
+          <div class="cs-pad pad-green"><strong>7 &middot; E4 MN</strong><span>Mono (All)</span></div>
+          <div class="cs-pad pad-green"><strong>8 &middot; F4 KL</strong><span>Kill (All)</span></div>
+        </div>
+        <div class="cs-pad-grid" aria-label="MIXER Top Row Page 2">
+          <div class="cs-pad pad-teal"><strong>1 &middot; G4 EC</strong><span>Echo (All)</span></div>
+          <div class="cs-pad pad-teal"><strong>2 &middot; A4 RV</strong><span>Reverb (All)</span></div>
+          <div class="cs-pad pad-teal"><strong>3 &middot; B4 CP</strong><span>Comp (All)</span></div>
+          <div class="cs-pad pad-teal"><strong>4 &middot; C5 PH</strong><span>Phaser (All)</span></div>
+          <div class="cs-pad pad-teal"><strong>5 &middot; D5 ST</strong><span>Stutter (All)</span></div>
+          <div class="cs-pad pad-teal"><strong>6 &middot; E5 TN</strong><span>Tune (CH)</span></div>
+          <div class="cs-pad pad-teal"><strong>7 &middot; F5 CH</strong><span>Choir (CH)</span></div>
+          <div class="cs-pad pad-teal"><strong>8 &middot; G5 FB</strong><span>Anti-FB (CH)</span></div>
+        </div>
+        <div class="cs-pad-grid" aria-label="MIXER Bottom Row">
+          <div class="cs-pad pad-blue"><strong>9 &middot; CH1</strong><span>Select / S1*</span></div>
+          <div class="cs-pad pad-blue"><strong>10 &middot; CH2</strong><span>Select / S2*</span></div>
+          <div class="cs-pad pad-blue"><strong>11 &middot; CH3</strong><span>Select CH3</span></div>
+          <div class="cs-pad pad-blue"><strong>12 &middot; CH4</strong><span>Select CH4</span></div>
+          <div class="cs-pad pad-orange"><strong>13 &middot; MUTE 1</strong><span>Mute CH1</span></div>
+          <div class="cs-pad pad-orange"><strong>14 &middot; MUTE 2</strong><span>Mute CH2</span></div>
+          <div class="cs-pad pad-orange"><strong>15 &middot; MUTE 3</strong><span>Mute CH3</span></div>
+          <div class="cs-pad pad-orange"><strong>16 &middot; MUTE 4</strong><span>Mute CH4</span></div>
+        </div>
+        <p class="cs-note"><strong>Top row:</strong> Tap to focus FX, <strong>re-tap focused pad</strong> to unselect back to Mix Levels, hold &ge;550 ms to reset to 0%. <strong>Bottom-left Blue:</strong> hold = peek, tap = lock; <strong>*hold <kbd>PATCH</kbd> + pad 9 or 10</strong> switches into the white/cyan Quick Mix Scenes 1&ndash;2 overlay (hold to save, tap to recall, <kbd>REC</kbd>+tap clear).</p>
+
+        <h3>On <code>SEQ</code> (USB-MIDI Controller)</h3>
+        <div class="cs-pad-grid" aria-label="SEQ 16 RGB Pads">
+          <div class="cs-pad pad-cyan"><strong>1 &middot; P1</strong><span>Target / Layer</span></div>
+          <div class="cs-pad pad-cyan"><strong>2 &middot; P2</strong><span>Target / Layer</span></div>
+          <div class="cs-pad pad-cyan"><strong>3 &middot; P3</strong><span>Target / Layer</span></div>
+          <div class="cs-pad pad-cyan"><strong>4 &middot; P4</strong><span>Target / Layer</span></div>
+          <div class="cs-pad pad-teal"><strong>5 &middot; HOLD</strong><span>MIDI Latch</span></div>
+          <div class="cs-pad pad-violet"><strong>6 &middot; LAYER</strong><span>Layer All</span></div>
+          <div class="cs-pad pad-green"><strong>7 &middot; CLK</strong><span>Play / Stop</span></div>
+          <div class="cs-pad pad-red"><strong>8 &middot; PANIC</strong><span>All Notes Off</span></div>
+          <div class="cs-pad pad-blue"><strong>9 &middot; BANK 1</strong><span>SYNTH</span></div>
+          <div class="cs-pad pad-blue"><strong>10 &middot; BANK 2</strong><span>MOD/FX</span></div>
+          <div class="cs-pad pad-blue"><strong>11 &middot; BANK 3</strong><span>MIX/USR</span></div>
+          <div class="cs-pad pad-blue"><strong>12 &middot; BANK 4</strong><span>MULTI</span></div>
+          <div class="cs-pad pad-orange"><strong>13 &middot; MUTE 1</strong><span>Mute CH1</span></div>
+          <div class="cs-pad pad-orange"><strong>14 &middot; MUTE 2</strong><span>Mute CH2</span></div>
+          <div class="cs-pad pad-orange"><strong>15 &middot; MUTE 3</strong><span>Mute CH3</span></div>
+          <div class="cs-pad pad-orange"><strong>16 &middot; MUTE 4</strong><span>Mute CH4</span></div>
+        </div>
+        <p class="cs-note">3.5 mm <strong>TRS MIDI Out</strong> continuously mirrors all USB-MIDI notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes, and 24 PPQN Clock.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/sum1-icon.svg" alt="" width="24" height="24">
+        <span>SUM-1 &middot; <span data-site-tag>v0.10.0</span> &middot; MPL-2.0</span>
+      </div>
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="docs.html">Docs</a>
+        <a href="cheatsheet-fm1.html">FM-1 Cheatsheet</a>
+        <a href="index.html#flash">Flash &amp; Download</a>
+        <a href="https://github.com/grownseed/sum-1" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
