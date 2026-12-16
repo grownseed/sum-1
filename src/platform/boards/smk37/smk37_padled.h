@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * SUM-1 clean-room M-VAVE SMK-37 16-pad WS2812 RGB LED driver.
+ *
+ * Shares SPI1 with the ST7789V LCD:
+ *   LCD  uses SPI1 group A (IOMAP_CON1 bit 4 = 0, PB6/PB7, CS PC8)
+ *   Pads use  SPI1 group B (IOMAP_CON1 bit 4 = 1, MOSI PC10, BAUD 8 ~= 6.67 MHz)
+ * PC9 (group B CLK) is untouched because it is ADC ch8 for bottom-row pads!
+ *
+ * Always flush from the main loop ONLY when LCD transfers are finished (PC8 high). */
+#pragma once
+#include <stdint.h>
+#include <string.h>
+#include "fm1_lcd_hw.h"
+
+#define SMK37_PAD_COUNT      16u
+#define SMK37_PAD_RST_BYTES  256u
+#define SMK37_PAD_FRAME_LEN  (SMK37_PAD_RST_BYTES + SMK37_PAD_COUNT * 24u)
+
+/* Hardware pad index (0..7 top row L..R, 8..15 bottom row L..R) -> WS2812 chain slot */
+static const uint8_t k_smk37_pad_chain[SMK37_PAD_COUNT] = {
+    0u, 15u, 14u, 13u, 12u, 11u, 10u, 9u,
+    1u,  2u,  3u,  4u,  5u,  6u,  7u, 8u
+};
+
+static uint8_t smk37_pad_dma[SMK37_PAD_FRAME_LEN] __attribute__((aligned(4)));
+static uint8_t smk37_pad_rgb_cur[SMK37_PAD_COUNT][3];
+static uint8_t smk37_pad_dirty;
+
+static void smk37_padled_init(void)
+{
+    memset(smk37_pad_dma, 0, sizeof(smk37_pad_dma));
+    memset(smk37_pad_rgb_cur, 0, sizeof(smk37_pad_rgb_cur));
+    /* Keep PC10 low output between LED frames so WS2812 latch is always met. */
+    FM1_LCD_PC_OUT &= ~(1u << 10);
+    FM1_LCD_PC_DIR &= ~(1u << 10);
+    smk37_pad_dirty = 1u;
+}
+
+static void smk37_padled_encode_byte(uint8_t *dst, uint8_t val)
+{
+    for (uint32_t b = 0u; b < 8u; b++) {
+        dst[b] = (val & (0x80u >> b)) ? 0xF0u : 0xC0u;
+    }
+}
+
+static void smk37_padled_set(uint8_t pad, uint8_t r, uint8_t g, uint8_t b)
+{
+    if (pad >= SMK37_PAD_COUNT) return;
+    if (smk37_pad_rgb_cur[pad][0] == r &&
+        smk37_pad_rgb_cur[pad][1] == g &&
+        smk37_pad_rgb_cur[pad][2] == b) {
+        return;
+    }
+    smk37_pad_rgb_cur[pad][0] = r;
+    smk37_pad_rgb_cur[pad][1] = g;
+    smk37_pad_rgb_cur[pad][2] = b;
+
+    uint32_t slot = k_smk37_pad_chain[pad];
+    uint8_t *dst = &smk37_pad_dma[SMK37_PAD_RST_BYTES + slot * 24u];
+    /* WS2812 GRB byte order */
+    smk37_padled_encode_byte(dst + 0u, g);
+    smk37_padled_encode_byte(dst + 8u, r);
+    smk37_padled_encode_byte(dst + 16u, b);
+    smk37_pad_dirty = 1u;
+}
+
+static void smk37_padled_flush(void)
+{
+    if (!smk37_pad_dirty) return;
+    smk37_pad_dirty = 0u;
+
+    /* Ensure LCD is deselected and SPI1 is idle before switching pin group */
+    FM1_LCD_PC_OUT |= FM1_LCD_CS;
+    FM1_LCD_PC_OUT &= ~(1u << 10);
+    FM1_LCD_PC_DIR &= ~(1u << 10);
+
+    FM1_LCD_IOMAP_CON1 |= 0x10u; /* SPI1 group B -> MOSI on PC10 */
+    FM1_LCD_SPI_CON = 0x4021u;
+    FM1_LCD_SPI_BAUD = 8u;       /* ~6.67 MHz (1.2 us per WS2812 bit) */
+    FM1_LCD_SPI_ADR = (uint32_t)(uintptr_t)smk37_pad_dma;
+    FM1_LCD_SPI_CNT = (uint32_t)sizeof(smk37_pad_dma);
+    (void)fm1_lcd_wait();
+
+    FM1_LCD_PC_OUT &= ~(1u << 10);
+    FM1_LCD_IOMAP_CON1 &= ~0x10u; /* Restore SPI1 group A for ST7789V LCD */
+    FM1_LCD_SPI_CON = 0x4021u;
+    FM1_LCD_SPI_BAUD = 4u;
+}

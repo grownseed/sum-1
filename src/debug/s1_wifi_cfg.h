@@ -13,7 +13,9 @@
 #include <stddef.h>
 #include <string.h>
 
+#ifndef S1_WIFI_CFG_FLASH_OFF
 #define S1_WIFI_CFG_FLASH_OFF 0x097000u
+#endif
 #define S1_WIFI_CFG_MAGIC     0x43314D46u /* 'FM1C' */
 #define S1_WIFI_SSID_MAX      33u
 #define S1_WIFI_PASS_MAX      65u

@@ -24,22 +24,32 @@
 #define S1_STORE_SLOT_SIZE      2048u
 #define S1_STORE_SECTOR_SIZE    4096u
 #define S1_STORE_SLOTS_PER_SEC  (S1_STORE_SECTOR_SIZE / S1_STORE_SLOT_SIZE)
+#ifndef S1_STORE_SEC0
 #define S1_STORE_SEC0           0x0FD000u
+#endif
+#ifndef S1_STORE_SEC1
 #define S1_STORE_SEC1           0x0FE000u
+#endif
 #define S1_STORE_MAX_PROFILES   16u
 #define S1_STORE_FX_V2          11u
 
 #define S1_SCENE_MAGIC          0x43533153u  /* "S1SC" LE */
 #define S1_SCENE_VERSION        1u
+#ifndef S1_SCENE_SEC
 #define S1_SCENE_SEC            0x0FC000u
+#endif
 #define S1_SCENE_SLOT_SIZE      1024u
 #define S1_SCENE_SLOTS_PER_SEC  (S1_STORE_SECTOR_SIZE / S1_SCENE_SLOT_SIZE)
 
 /* Dedicated ping-pong USB-MIDI device profile store in FL_AUTO (0x0E5000..0x0E7000) */
 #define S1_MIDI_STORE_MAGIC     0x444D3153u  /* "S1MD" LE */
 #define S1_MIDI_STORE_VERSION   1u
+#ifndef S1_MIDI_STORE_SEC0
 #define S1_MIDI_STORE_SEC0      0x0E5000u
+#endif
+#ifndef S1_MIDI_STORE_SEC1
 #define S1_MIDI_STORE_SEC1      0x0E6000u
+#endif
 #define S1_MIDI_STORE_SLOT_SIZE 2048u
 #define S1_MIDI_STORE_SLOTS_SEC (S1_STORE_SECTOR_SIZE / S1_MIDI_STORE_SLOT_SIZE)
 

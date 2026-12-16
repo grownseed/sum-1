@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * SUM-1 clean-room M-VAVE SMK-37 ST7789V 240x240 panel initialization sequence. */
+#pragma once
+#include <stdint.h>
+
+#define FM1_LCD_INIT_WAIT 0x00u
+
+static const uint8_t FM1_LCD_INIT[] = {
+    FM1_LCD_INIT_WAIT, 1, 100,
+    0x11, 0,                                        /* sleep out */
+    FM1_LCD_INIT_WAIT, 1, 120,
+    0x36, 1, 0x00,                                  /* MADCTL: top-left origin, RGB */
+    0x3A, 1, 0x05,                                  /* COLMOD: RGB565 (16 bpp) */
+    0xB2, 5, 0x0C, 0x0C, 0x00, 0x33, 0x33,          /* porch */
+    0xB7, 1, 0x35,                                  /* gate control */
+    0xBB, 1, 0x32,                                  /* VCOM */
+    0xC2, 1, 0x01,
+    0xC3, 1, 0x15,
+    0xC4, 1, 0x20,
+    0xC6, 1, 0x0F,                                  /* frame rate */
+    0xD0, 2, 0xA4, 0xA1,
+    0xE0, 14, 0xD0, 0x08, 0x0E, 0x09, 0x09, 0x05, 0x31, 0x33, 0x48, 0x17, 0x14, 0x15, 0x31, 0x34,
+    0xE1, 14, 0xD0, 0x08, 0x0E, 0x09, 0x09, 0x05, 0x31, 0x33, 0x48, 0x17, 0x14, 0x15, 0x31, 0x34,
+    0x21, 0,                                        /* IPS inversion on */
+};

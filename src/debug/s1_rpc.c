@@ -19,6 +19,34 @@ uint32_t s1_crc32(const uint8_t *p, size_t n) {
     return s1_crc32_update(0u, p, n);
 }
 
+static void rpc_recompute_max_slots(s1_ota_stage_t *o) {
+    uint32_t slots = 0u;
+    if (o->stage_hi > o->stage_lo) {
+        slots += (o->stage_hi - o->stage_lo) / S1_OTA_SECTOR_SIZE;
+    }
+    if (o->stage2_hi > o->stage2_lo) {
+        slots += (o->stage2_hi - o->stage2_lo) / S1_OTA_SECTOR_SIZE;
+    }
+    if (slots > S1_OTA_MAX_SLOTS) slots = S1_OTA_MAX_SLOTS;
+    o->max_slots = (uint8_t)slots;
+}
+
+uint32_t s1_ota_stage_slot_off(const s1_ota_stage_t *o, uint32_t slot) {
+    if (!o) return 0u;
+    uint32_t n1 = (o->stage_hi > o->stage_lo)
+                      ? ((o->stage_hi - o->stage_lo) / S1_OTA_SECTOR_SIZE) : 0u;
+    if (slot < n1) {
+        return o->stage_lo + slot * S1_OTA_SECTOR_SIZE;
+    }
+    uint32_t n2 = (o->stage2_hi > o->stage2_lo)
+                      ? ((o->stage2_hi - o->stage2_lo) / S1_OTA_SECTOR_SIZE) : 0u;
+    uint32_t idx2 = slot - n1;
+    if (idx2 < n2) {
+        return o->stage2_lo + idx2 * S1_OTA_SECTOR_SIZE;
+    }
+    return 0u;
+}
+
 void s1_rpc_init(s1_rpc_t *rpc, s1_sched_t *sched, s1_diag_t *diag,
                  uint8_t *ota_sec_buf, uint32_t stage_lo, uint32_t stage_hi,
                  const s1_rpc_ops_t *ops, void *ctx) {
@@ -30,13 +58,16 @@ void s1_rpc_init(s1_rpc_t *rpc, s1_sched_t *sched, s1_diag_t *diag,
     rpc->ota.stage_lo = stage_lo;
     rpc->ota.stage_hi = stage_hi;
     rpc->ota.cur_slot = 0xFFu;
-    if (stage_hi > stage_lo) {
-        uint32_t slots = (stage_hi - stage_lo) / S1_OTA_SECTOR_SIZE;
-        if (slots > S1_OTA_MAX_SLOTS) slots = S1_OTA_MAX_SLOTS;
-        rpc->ota.max_slots = (uint8_t)slots;
-    }
+    rpc_recompute_max_slots(&rpc->ota);
     if (ops) rpc->ops = *ops;
     rpc->ctx = ctx;
+}
+
+void s1_rpc_set_ota_stage2(s1_rpc_t *rpc, uint32_t stage2_lo, uint32_t stage2_hi) {
+    if (!rpc) return;
+    rpc->ota.stage2_lo = stage2_lo;
+    rpc->ota.stage2_hi = stage2_hi;
+    rpc_recompute_max_slots(&rpc->ota);
 }
 
 static uint32_t ota_flash_sector_crc(const s1_rpc_t *rpc, uint32_t off, bool *ok) {
@@ -60,8 +91,8 @@ uint32_t s1_ota_stage_total_crc(const s1_rpc_t *rpc) {
     uint32_t crc = 0u;
     uint8_t sbuf[512];
     for (uint8_t i = 0; i < o->num_slots && i < o->max_slots; i++) {
-        uint32_t stage_off = o->stage_lo + (uint32_t)i * S1_OTA_SECTOR_SIZE;
-        if (stage_off < o->stage_lo || stage_off + S1_OTA_SECTOR_SIZE > o->stage_hi) return 0u;
+        uint32_t stage_off = s1_ota_stage_slot_off(o, i);
+        if (stage_off == 0u) return 0u;
         uint8_t off_le[4] = {
             (uint8_t)(o->slot_off[i] & 0xFFu),
             (uint8_t)((o->slot_off[i] >> 8) & 0xFFu),
@@ -597,11 +628,11 @@ size_t s1_rpc_handle(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
                              (unsigned)o->slot_mask[slot]);
         } else {
             uint32_t got = s1_crc32(o->sec_buf, S1_OTA_SECTOR_SIZE);
-            uint32_t stage_off = o->stage_lo + slot * S1_OTA_SECTOR_SIZE;
+            uint32_t stage_off = s1_ota_stage_slot_off(o, slot);
             if (got != want) {
                 pos = append_fmt(out, cap, pos, "{\"ok\":0,\"err\":\"slot_crc\",\"got\":\"%08x\"}\n",
                                  (unsigned)got);
-            } else if (stage_off < o->stage_lo || stage_off + S1_OTA_SECTOR_SIZE > o->stage_hi ||
+            } else if (stage_off == 0u ||
                        !rpc->ops.flash_erase4k || !rpc->ops.flash_write || !rpc->ops.flash_read) {
                 pos = append_fmt(out, cap, pos, "{\"ok\":0,\"err\":\"stage_range\"}\n");
             } else if (rpc->ops.flash_erase4k(rpc->ctx, stage_off) != 0 ||

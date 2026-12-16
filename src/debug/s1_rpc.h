@@ -20,12 +20,26 @@
 #define S1_OTA_CHUNKS_PER_S  4u
 #define S1_OTA_CHUNK_HDR     16u
 #define S1_OTA_CHUNK_PKT     (S1_OTA_CHUNK_HDR + S1_OTA_CHUNK_SIZE) /* 1040 B */
+#ifndef S1_OTA_STAGE_LO
 #define S1_OTA_STAGE_LO      0x0009A000u
+#endif
+#ifndef S1_OTA_STAGE_HI
 #define S1_OTA_STAGE_HI      0x000E0000u
-#define S1_OTA_MAX_SLOTS     70u /* (0x0E0000 - 0x09A000) / 4096 = 70 sectors (280 KiB) */
+#endif
+#ifndef S1_OTA_STAGE2_LO
+#define S1_OTA_STAGE2_LO     0u
+#endif
+#ifndef S1_OTA_STAGE2_HI
+#define S1_OTA_STAGE2_HI     0u
+#endif
+#define S1_OTA_MAX_SLOTS     70u /* max staged 4 KiB sectors per Wi-Fi OTA */
+#ifndef S1_OTA_APP_LO
 #define S1_OTA_APP_LO        0x00004000u
+#endif
+#ifndef S1_OTA_APP_END
 #define S1_OTA_APP_END       0x00093000u
-#define S1_OTA_TOTAL_SECTORS ((S1_OTA_APP_END - S1_OTA_APP_LO) / S1_OTA_SECTOR_SIZE) /* 143 */
+#endif
+#define S1_OTA_TOTAL_SECTORS ((S1_OTA_APP_END - S1_OTA_APP_LO) / S1_OTA_SECTOR_SIZE)
 
 typedef enum {
     S1_ACT_NONE = 0,
@@ -57,6 +71,8 @@ typedef struct {
     uint8_t  *sec_buf;         /* caller 4 KiB sector assembly scratch in RAM */
     uint32_t  stage_lo;        /* flash staging start (e.g. S1_OTA_STAGE_LO) */
     uint32_t  stage_hi;        /* flash staging end (e.g. S1_OTA_STAGE_HI) */
+    uint32_t  stage2_lo;       /* optional second staging window start (0 = unused) */
+    uint32_t  stage2_hi;       /* optional second staging window end (0 = unused) */
     uint8_t   max_slots;
     uint8_t   active;
     uint8_t   num_slots;
@@ -98,6 +114,12 @@ uint32_t s1_crc32(const uint8_t *p, size_t n);
 void s1_rpc_init(s1_rpc_t *rpc, s1_sched_t *sched, s1_diag_t *diag,
                  uint8_t *ota_sec_buf, uint32_t stage_lo, uint32_t stage_hi,
                  const s1_rpc_ops_t *ops, void *ctx);
+
+/* Configure optional second Wi-Fi OTA staging window (e.g. SMK-37 USRFLASH). */
+void s1_rpc_set_ota_stage2(s1_rpc_t *rpc, uint32_t stage2_lo, uint32_t stage2_hi);
+
+/* Map a staging slot index to its 4 KiB-aligned flash address (0 if out of bounds). */
+uint32_t s1_ota_stage_slot_off(const s1_ota_stage_t *o, uint32_t slot);
 
 /* Compute combined CRC32 over all flash-staged (target_off LE32 + 4096 B sector) entries. */
 uint32_t s1_ota_stage_total_crc(const s1_rpc_t *rpc);
