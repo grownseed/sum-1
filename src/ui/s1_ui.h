@@ -156,6 +156,7 @@ typedef struct {
 
     /* Optional Tier-2 controls (zero-init on FM-1 / host tests) */
     uint8_t  ext_btns;               /* bits 0..3: KNOB_BANK, FADER_BANK, <, > */
+    uint16_t pads;                   /* 16-bit SMK-37 pad state (0..15) */
     uint8_t  ext_keys_valid;         /* 1 if 37-key velocity keybed is active */
     uint64_t ext_keys;               /* 37-bit keybed mask (C3..C6) */
     uint8_t  key_vel[S1_MIDI_EXT_KEY_COUNT]; /* 1..127 per key (0 = default) */
@@ -287,6 +288,7 @@ typedef struct {
 
     /* Tier-2 extended panel state (fader banks + soft takeover, 37-key bed, wheels) */
     uint8_t        ext_prev_btns;
+    uint16_t       prev_pads;
     uint64_t       ext_prev_keys;
     uint8_t        fader_bank;       /* 0=LVL, 1=PAN, 2=ECH, 3=RVB */
     uint8_t        fader_caught[S1_MAX_CH];

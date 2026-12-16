@@ -145,6 +145,7 @@ static struct {
     volatile uint8_t  rt_q[8];
     volatile uint8_t  rt_w, rt_r;
     uint32_t          clk_acc;
+    volatile uint32_t trs_clk_seq;
     uint8_t           midi_tx_pend;
     uint8_t           midi_tx_resume;
     uint8_t           midi_tx_mode;    /* 0 = idle, 1 = RT broadcast, 2 = channel-voice queue */
@@ -983,14 +984,18 @@ static bool s1h_midi_isr_service(void) {
     /* 1. Generate continuous 24 PPQN MIDI Clock (0xF8) whenever MIDI CLK is ON,
      *    so connected synths/loopers track BPM live even while transport is stopped.
      *    At 20 kHz ISR rate: 20000 * bpm / 50000 = 24 * bpm / 60 Hz. */
-    if (s1h.midi_clk_on && s1h.midi_out_n > 0u) {
+#ifndef S1_CAP_TRS_MIDI_OUT
+#define S1_CAP_TRS_MIDI_OUT 0u
+#endif
+    if (s1h.midi_clk_on && (s1h.midi_out_n > 0u || S1_CAP_TRS_MIDI_OUT)) {
         uint16_t bpm = g_s1_mixer.bpm;
         if (bpm < S1_BPM_MIN) bpm = S1_BPM_MIN;
         if (bpm > S1_BPM_MAX) bpm = S1_BPM_MAX;
         s1h.clk_acc += (uint32_t)bpm;
         if (s1h.clk_acc >= 50000u) {
             s1h.clk_acc -= 50000u;
-            s1h_midi_queue_rt(0xF8u);
+            s1h.trs_clk_seq++;
+            if (s1h.midi_out_n > 0u) s1h_midi_queue_rt(0xF8u);
         }
     } else {
         s1h.clk_acc = 0u;

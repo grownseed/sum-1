@@ -453,12 +453,14 @@ void s1_ui_process_input(s1_ui_t *ui,
 
     uint16_t pressed = (uint16_t)(in->buttons & ~ui->prev_buttons);
     uint8_t  ext_pressed = (uint8_t)(in->ext_btns & (uint8_t)~ui->ext_prev_btns);
+    uint16_t pad_press = (uint16_t)(in->pads & (uint16_t)~ui->prev_pads);
     uint32_t k_down  = in->keys & 0x07FFFFFFu;
     uint32_t prev_k  = ui->prev_keys & 0x07FFFFFFu;
     uint32_t k_press = k_down & ~prev_k;
     uint64_t ext_k_down = in->ext_keys & ((1ULL << S1_MIDI_EXT_KEY_COUNT) - 1ULL);
     uint64_t ext_prev_k = ui->ext_prev_keys & ((1ULL << S1_MIDI_EXT_KEY_COUNT) - 1ULL);
     ui->prev_buttons  = in->buttons;
+    ui->prev_pads     = in->pads;
     ui->prev_keys     = k_down;
     ui->ext_prev_keys = ext_k_down;
 
@@ -796,6 +798,49 @@ void s1_ui_process_input(s1_ui_t *ui,
             } else {
                 s1_midi_ctrl_handle_keys(&ui->midi, k_down, prev_k,
                                          mix->song_root, mix->song_scale, &act->midi_out);
+            }
+        }
+
+        /* Tier-2 SEQ RGB Pads: 0..3 = P1..P4 select/layer, 4 = Hold, 5 = Layer All, 8..11 = CC Bank 1..4 */
+        if (pad_press != 0u) {
+            uint8_t held_pad_cnt = 0u;
+            for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+                if (in->pads & (1u << p)) held_pad_cnt++;
+            }
+            for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+                if (pad_press & (1u << p)) {
+                    if (held_pad_cnt > 1u) {
+                        s1_midi_ctrl_toggle_port_layer(&ui->midi, p, &act->midi_out);
+                        char msg[40];
+                        snprintf(msg, sizeof(msg), "P%u LAYER %s", (unsigned)(p + 1u),
+                                 (ui->midi.target_mask & (1u << p)) ? "ON" : "OFF");
+                        s1_ui_hud(ui, msg, now_ms);
+                    } else {
+                        s1_midi_ctrl_select_port(&ui->midi, p, &act->midi_out);
+                        const char *nm = sys->midi_ports[p].name[0] ? sys->midi_ports[p].name : "EMPTY";
+                        char msg[40];
+                        snprintf(msg, sizeof(msg), "TARGET P%u: %s", (unsigned)(p + 1u), nm);
+                        s1_ui_hud(ui, msg, now_ms);
+                    }
+                    break;
+                }
+            }
+            if (pad_press & (1u << 4)) {
+                s1_midi_ctrl_toggle_hold(&ui->midi, &act->midi_out);
+                s1_ui_hud(ui, ui->midi.port[ap].hold_on ? "MIDI HOLD ON" : "MIDI HOLD OFF", now_ms);
+            }
+            if (pad_press & (1u << 5)) {
+                s1_midi_ctrl_toggle_layer_all(&ui->midi, ui->midi_conn_mask);
+                s1_ui_hud(ui, ui->midi.layer_all ? "MIDI LAYER ALL" : "MIDI LAYER ONE", now_ms);
+            }
+            for (uint8_t b = 0u; b < S1_MIDI_BANK_COUNT; b++) {
+                if (pad_press & (1u << (8u + b))) {
+                    ui->midi.bank = b;
+                    char msg[40];
+                    snprintf(msg, sizeof(msg), "MIDI CC BANK %u", (unsigned)(b + 1u));
+                    s1_ui_hud(ui, msg, now_ms);
+                    break;
+                }
             }
         }
 

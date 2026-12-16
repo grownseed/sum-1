@@ -15,15 +15,12 @@
 #include <stddef.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include "s1_board_cfg.h"
 
 /* ---- felucca-bsp compile-time configuration ---- */
 #define HALF_FRAMES              256u
 #define S1_AUDIO_HALF_WORDS      (HALF_FRAMES * 2u)
 #define FELUCCA_USB_MANUFACTURER "SUM-1"
-#define FELUCCA_USB_PRODUCT      "SUM-1 FM-1"
-#ifndef FELUCCA_ID
-#define FELUCCA_ID               "FM-1_8915"   /* SUM-1 FM-1 firmware identity */
-#endif
 #define FELUCCA_OTA              1
 #define FELUCCA_SX_IN            2048u
 #define SXQ                      128u
@@ -44,14 +41,6 @@
 #endif
 #define FM1_T5_PERIOD            300u   /* 6 MHz / 300 = 20 kHz (50 us USB poll; input scan stays /2 = 10 kHz) */
 #define RING_PUBLISH()           __asm__ volatile("" ::: "memory")
-
-/* Allow RAM-staged Wi-Fi OTA to write [0x4000, FL_APP_END) while keeping [0, 0x4000)
- * (SPL / UBOOT boot head) permanently write-protected. */
-#define FM1_FLASH_WRITE_REGIONS(X) \
-    X(0x00004000u, FL_APP_END) \
-    X(FL_DATA_LO, FL_DATA_HI) X(FL_GLOB_LO, FL_GLOB_HI) \
-    X(FL_AUTO_LO, FL_AUTO_HI) X(FL_XDATA0_LO, FL_XDATA0_HI) \
-    X(FL_XDATA1_LO, FL_XDATA1_HI) X(FL_OTA_LO, FL_OTA_HI)
 
 /* Raw USB-MIDI RX ring fed from TIMER5 usb_poll() ISR -> drained in main loop */
 #define S1_MIDI_RX_RING_N 512u
@@ -75,8 +64,6 @@ static uint32_t g_flash_jedec;
 #include "fm1_irq.h"
 #include "fm1_guard.h"
 #include "fm1_timer.h"
-#include "fm1_input.h"
-#include "fm1_adc.h"
 #include "fm1_lcd.h"
 #include "fm1_audio.h"
 #include "fm1_flash.h"
@@ -107,6 +94,7 @@ static uint32_t g_flash_jedec;
 #include "../../debug/s1_rpc.h"
 #include "../../net/s1_mini_tcp.h"
 #include "../../net/s1_usb_ncm.h"
+#include "s1_board_io.h"
 
 s1_mixer_t       g_s1_mixer;
 static s1_ui_t   g_s1_ui;
@@ -148,13 +136,6 @@ static uint32_t          g_defer_at_ms;
 static uint32_t          g_quiet_arm_ms;
 static uint16_t          g_hw_dirty_mask;
 static uint8_t           g_diag_dirty;
-
-/* Battery EMA + Master pot ADC cache */
-static int32_t  g_batt_ema_x16;
-static uint8_t  g_batt_pct = 85u;
-static uint32_t g_last_batt_ms;
-static int32_t  g_cached_pot = 800; /* ~200/255 (~0 dB) until first ADC read */
-static uint8_t  g_pot_valid;
 
 #include "s1_ble_fm1.h"
 #include "s1_wifi_fm1.h"
@@ -628,14 +609,20 @@ static void s1_exec_ui_actions(const s1_ui_actions_t *act, uint32_t now) {
     if (act->toggle_midi_clk)  s1h.midi_clk_on = s1h.midi_clk_on ? 0u : 1u;
     if (act->set_midi_clk)     s1h.midi_clk_on = act->new_midi_clk ? 1u : 0u;
     if (act->set_ble_enable)   s1_ble_apply_enable(act->new_ble_enable != 0u);
-    if (act->midi_transport == 1u)      s1h_midi_queue_rt(0xFAu); /* MIDI Start */
-    else if (act->midi_transport == 2u) s1h_midi_queue_rt(0xFCu); /* MIDI Stop */
+    if (act->midi_transport == 1u) {
+        s1h_midi_queue_rt(0xFAu); /* MIDI Start */
+        s1_board_trs_midi_rt(0xFAu);
+    } else if (act->midi_transport == 2u) {
+        s1h_midi_queue_rt(0xFCu); /* MIDI Stop */
+        s1_board_trs_midi_rt(0xFCu);
+    }
     if (act->set_midi_clk_mask) {
         s1h_midi_set_clk_mask(act->midi_clk_mask);
     }
     for (uint8_t i = 0u; i < act->midi_out.cnt && i < S1_MIDI_OUT_CAP; i++) {
         const s1_midi_tx_evt_t *e = &act->midi_out.evts[i];
         s1h_midi_send(e->port_mask, e->ump, e->coalesce != 0u);
+        s1_board_trs_midi_ump(e->ump);
     }
 
     if (act->trigger_save) {
@@ -847,15 +834,27 @@ static void s1_drain_ble_midi_bbs(uint32_t now_ms) {
 }
 
 /* ---------------- RAM-resident Wi-Fi OTA commit (zero XIP fetches) ---------------- */
-static RAMFN void s1_ota_commit_ram(uint8_t *sec_buf, uint32_t stage_lo,
+static RAMFN void s1_ota_commit_ram(uint8_t *sec_buf,
+                                    uint32_t stage_lo, uint32_t stage_hi,
+                                    uint32_t stage2_lo, uint32_t stage2_hi,
                                     const uint32_t *offs, uint32_t num_slots) {
     uint32_t took = 0u;
+    uint32_t cap1 = (stage_hi > stage_lo) ? ((stage_hi - stage_lo) >> 12) : 0u;
     __asm__ volatile("cli");
     for (uint32_t i = 0; i < num_slots; i++) {
         uint32_t off = offs[i];
-        uint32_t src_off = stage_lo + i * 4096u;
+        uint32_t src_off;
+        bool src_ok;
+        if (i < cap1) {
+            src_off = stage_lo + (i << 12);
+            src_ok = (src_off >= stage_lo && (src_off + 4096u) <= stage_hi);
+        } else {
+            uint32_t idx2 = i - cap1;
+            src_off = stage2_lo + (idx2 << 12);
+            src_ok = (stage2_hi > stage2_lo && src_off >= stage2_lo && (src_off + 4096u) <= stage2_hi);
+        }
         if (off < 0x00004000u || off >= FL_APP_END || (off & 0xFFFu)) continue;
-        if (src_off < S1_OTA_STAGE_LO || (src_off + 4096u) > S1_OTA_STAGE_HI) continue;
+        if (!src_ok) continue;
         fm1_wdt_feed_inl();
         if (fl_read_ram(src_off, sec_buf, 4096u) != 0) fm1_core_reset();
         fm1_wdt_feed_inl();
@@ -899,7 +898,7 @@ void fm1_timer5_irq(void) {
     static uint8_t  init, div;
     uint32_t t = fm1_ticks();
     fm1_timer5_ack();
-    if ((++div & 1u) != 0u) fm1_input_tick();
+    if ((++div & 1u) != 0u) s1_board_tick_10khz();
     if (!init) {
         init = 1u;
         last = t;
@@ -924,80 +923,7 @@ void fm1_timer5_irq(void) {
 }
 extern void isr_timer5(void);
 
-/* ---------------- ADC (Battery % & Master Volume Pot) ---------------- */
-static void s1_update_adc(uint32_t now_ms) {
-    int32_t m = fm1_adc_read(FM1_ADC_MASTER);
-    if (m >= 0) {
-        g_cached_pot = m;
-        g_pot_valid  = 1u;
-    }
-
-    if ((now_ms - g_last_batt_ms) < 100u && g_batt_ema_x16 != 0) return;
-    g_last_batt_ms = now_ms;
-    int32_t b = fm1_adc_read(FM1_ADC_BATT);
-    if (b <= 0) return;
-    int32_t b16 = b * 16;
-    if (g_batt_ema_x16 == 0) {
-        g_batt_ema_x16 = b16;
-    } else {
-        g_batt_ema_x16 += (b16 - g_batt_ema_x16) / 16;
-    }
-    /* Verified M-VAVE FM-1 battery divider ADC scale:
-     * 500 (~3.35 V empty) .. 620 (~4.20 V full), +-2% hysteresis */
-    int32_t raw = (g_batt_ema_x16 + 8) / 16;
-    int32_t pct;
-    if (raw <= 500)      pct = 0;
-    else if (raw >= 620) pct = 100;
-    else                 pct = ((raw - 500) * 100) / 120;
-
-    int32_t diff = pct - (int32_t)g_batt_pct;
-    if (g_batt_ema_x16 == b16 || pct == 0 || pct == 100 || diff >= 2 || diff <= -2) {
-        g_batt_pct = (uint8_t)pct;
-    }
-}
-
-/* ---------------- Matrix LEDs (FM1_KEYMAP) ---------------- */
-static void s1_set_led_id(uint32_t id, uint8_t level) {
-    for (uint32_t p = 0; p < FM1_NCOL; p++) {
-        for (uint32_t r = 1; r < 5u; r++) {
-            if (FM1_KEYMAP[r][p] == (int8_t)id) {
-                uint8_t bit = (uint8_t)(1u << r);
-                if (level >= 2u) {
-                    fm1_led[p]     |= bit;
-                    fm1_led_dim[p] &= (uint8_t)~bit;
-                } else if (level == 1u) {
-                    fm1_led[p]     &= (uint8_t)~bit;
-                    fm1_led_dim[p] |= bit;
-                } else {
-                    fm1_led[p]     &= (uint8_t)~bit;
-                    fm1_led_dim[p] &= (uint8_t)~bit;
-                }
-            }
-        }
-    }
-}
-
-static void s1_apply_leds(const s1_leds_t *leds) {
-    for (uint32_t b = 0; b < S1_BTN_COUNT; b++) {
-        s1_set_led_id(b, leds->btn[b]);
-    }
-    /* PLAY green LED sits at col 8, row PA5 (bit 1) */
-    if (leds->play_green >= 2u) {
-        fm1_led[8]     |= (1u << 1);
-        fm1_led_dim[8] &= (uint8_t)~(1u << 1);
-    } else if (leds->play_green == 1u) {
-        fm1_led[8]     &= (uint8_t)~(1u << 1);
-        fm1_led_dim[8] |= (1u << 1);
-    } else {
-        fm1_led[8]     &= (uint8_t)~(1u << 1);
-        fm1_led_dim[8] &= (uint8_t)~(1u << 1);
-    }
-    for (uint32_t k = 0; k < S1_KEY_COUNT; k++) {
-        s1_set_led_id(14u + k, leds->key[k]);
-    }
-}
-
-/* ---------------- M-UPGRADE OTA hooks (keeps the FM-1 reflashable over USB) ---------------- */
+/* ---------------- M-UPGRADE OTA hooks (keeps the WL82 device reflashable over USB) ---------------- */
 static uint32_t ota_now_ms(void) { return fm1_ms; }
 static void ota_idle(void) { fm1_wdt_feed(); }
 static int ota_in_area(uint32_t off, uint32_t n) { return FL_IN(off, n, OTA_AREA, OTA_AREA + OTA_AREA_LEN); }
@@ -1072,9 +998,20 @@ static int rpc_flash_read(void *ctx, uint32_t off, void *dst, uint32_t n) {
     (void)ctx;
     return fl_read(off, dst, n);
 }
+static int s1_board_trim_read(uint32_t off, void *dst, uint32_t len) {
+    return fl_read(off, (uint8_t *)dst, len);
+}
+
+static bool s1_ota_stage_range_ok(uint32_t off, uint32_t n) {
+    if (off >= S1_OTA_STAGE_LO && off <= S1_OTA_STAGE_HI && n <= (S1_OTA_STAGE_HI - off)) return true;
+    if (S1_OTA_STAGE2_HI > S1_OTA_STAGE2_LO &&
+        off >= S1_OTA_STAGE2_LO && off <= S1_OTA_STAGE2_HI && n <= (S1_OTA_STAGE2_HI - off)) return true;
+    return false;
+}
+
 static int rpc_flash_erase4k(void *ctx, uint32_t off) {
     (void)ctx;
-    if (!g_flash_ok || off < S1_OTA_STAGE_LO || (off + S1_OTA_SECTOR_SIZE) > S1_OTA_STAGE_HI ||
+    if (!g_flash_ok || !s1_ota_stage_range_ok(off, S1_OTA_SECTOR_SIZE) ||
         (off & (S1_OTA_SECTOR_SIZE - 1u)) != 0u) {
         return -1;
     }
@@ -1090,8 +1027,7 @@ static int rpc_flash_erase4k(void *ctx, uint32_t off) {
 }
 static int rpc_flash_write(void *ctx, uint32_t off, const void *src, uint32_t n) {
     (void)ctx;
-    if (!g_flash_ok || !src || n == 0u ||
-        off < S1_OTA_STAGE_LO || off > S1_OTA_STAGE_HI || n > (S1_OTA_STAGE_HI - off)) {
+    if (!g_flash_ok || !src || n == 0u || !s1_ota_stage_range_ok(off, n)) {
         return -1;
     }
     bool was_run = s1h_bus_lock();
@@ -1334,7 +1270,7 @@ static void s1_fill_sys_status(s1_sys_status_t *sys) {
     sys->ble_connected = (uint8_t)(s1_ble_is_connected() ? 1u : 0u);
     sys->ble_name      = s1_ble_name();
 
-    sys->battery_pct  = g_batt_pct;
+    sys->battery_pct  = s1_board_battery_pct();
     sys->isr_max_us   = g_s1_diag.isr_max_us;
     sys->isr_overruns = g_s1_diag.isr_overruns;
     sys->alnk_max_us  = g_s1_diag.alnk_max_us;
@@ -1371,7 +1307,9 @@ static void s1_run_deferred_action(void) {
         fm1_cpu1_stop();
         g_boot_guard.pending = 0;
         g_boot_guard.failed = 0;
-        FL_FAR(s1_ota_commit_ram)(g_ota_sec_buf, g_s1_rpc.ota.stage_lo,
+        FL_FAR(s1_ota_commit_ram)(g_ota_sec_buf,
+                                  g_s1_rpc.ota.stage_lo, g_s1_rpc.ota.stage_hi,
+                                  g_s1_rpc.ota.stage2_lo, g_s1_rpc.ota.stage2_hi,
                                   g_s1_rpc.ota.slot_off, g_s1_rpc.ota.num_slots);
     }
 }
@@ -1384,7 +1322,7 @@ static void s1_main(void) {
     fm1_clock_stock();
 
     g_flash_jedec = fl_jedec();
-    g_flash_ok = (g_flash_jedec == 0x856014u || g_flash_jedec == 0xB36014u);
+    g_flash_ok = S1_FLASH_JEDEC_OK(g_flash_jedec);
     if (g_flash_ok) {
         fl_plain_window_init();
         ota_boot_cleanup();
@@ -1394,8 +1332,7 @@ static void s1_main(void) {
     fm1_lcd_fill_rect(0, 0, 240, 240, 0x0000u);
     fm1_lcd_backlight(1);
     g_display_ready = true;
-    fm1_input_init();
-    fm1_adc_init();
+    s1_board_init(s1_board_trim_read);
     {
         static const uint8_t k_ncm_host_mac[6] = { 0x02u, 0x53u, 0x55u, 0x4Du, 0x31u, 0x02u };
         usb_ncm_set_mac(k_ncm_host_mac);
@@ -1479,6 +1416,7 @@ static void s1_main(void) {
 
     s1_rpc_init(&g_s1_rpc, &s1h_sched, &g_s1_diag,
                 g_ota_sec_buf, S1_OTA_STAGE_LO, S1_OTA_STAGE_HI, &k_rpc_ops, NULL);
+    s1_rpc_set_ota_stage2(&g_s1_rpc, S1_OTA_STAGE2_LO, S1_OTA_STAGE2_HI);
     s1_wifi_init(&g_s1_rpc, &k_wifi_net_cb);
     s1_diag_log(&g_s1_diag, fm1_ms, "BOOT %s FL=%06x C1=%s(%u)", S1_VERSION,
                 (unsigned)g_flash_jedec, fm1_cpu1_on ? "ON" : "OFF", (unsigned)fm1_cpu1_gave_up);
@@ -1498,10 +1436,12 @@ static void s1_main(void) {
     bool     splash_active    = true;
     uint32_t splash_start_ms  = fm1_ms;
     uint32_t splash_draw_ms   = splash_start_ms;
-    uint16_t splash_prev_btns = (uint16_t)(fm1_in.buttons & 0x3FFFu);
-    uint32_t splash_prev_keys = fm1_in.notes & 0x07FFFFFFu;
+    uint16_t splash_prev_btns = 0u;
+    uint32_t splash_prev_keys = 0u;
+    s1_board_poll_splash_keys(&splash_prev_btns, &splash_prev_keys);
     (void)s1_splash_render(g_fb, 0u);
     s1_flush_bands(true, true);
+    s1_board_flush_post_lcd();
 
     uint32_t t0 = fm1_ms;
     while ((uint32_t)(fm1_ms - t0) < 1500u) {
@@ -1510,8 +1450,9 @@ static void s1_main(void) {
         usb_retry(snow);
         while (s1_ota_service()) {}
         if (splash_active) {
-            uint16_t btns = (uint16_t)(fm1_in.buttons & 0x3FFFu);
-            uint32_t keys = fm1_in.notes & 0x07FFFFFFu;
+            uint16_t btns = 0u;
+            uint32_t keys = 0u;
+            s1_board_poll_splash_keys(&btns, &keys);
             uint16_t new_btns = (uint16_t)(btns & (uint16_t)(~splash_prev_btns));
             uint32_t new_keys = keys & (~splash_prev_keys);
             splash_prev_btns = btns;
@@ -1526,6 +1467,7 @@ static void s1_main(void) {
                     splash_active = false;
                 } else {
                     s1_flush_bands(true, false);
+                    s1_board_flush_post_lcd();
                 }
             }
         }
@@ -1540,16 +1482,27 @@ static void s1_main(void) {
         s1h_switch(1u);
     }
 
-    uint32_t last_ctrl_ms   = 0u;
-    uint32_t last_draw_ms   = splash_active ? splash_draw_ms : (fm1_ms - 66u);
-    uint32_t last_stats_ms  = 0u;
-    uint32_t last_meters_ms = 0u;
-    uint32_t last_diag_ms   = 0u;
+    uint32_t last_ctrl_ms     = 0u;
+    uint32_t last_draw_ms     = splash_active ? splash_draw_ms : (fm1_ms - 66u);
+    uint32_t last_stats_ms    = 0u;
+    uint32_t last_meters_ms   = 0u;
+    uint32_t last_diag_ms     = 0u;
+    uint32_t last_trs_clk_seq = s1h.trs_clk_seq;
 
     for (;;) {
         uint32_t now = fm1_ms;
         fm1_wdt_feed();
         s1h_task(now);
+
+        uint32_t cur_trs_seq = s1h.trs_clk_seq;
+        if ((uint32_t)(cur_trs_seq - last_trs_clk_seq) > 8u) {
+            last_trs_clk_seq = cur_trs_seq - 8u;
+        }
+        while (last_trs_clk_seq != cur_trs_seq) {
+            last_trs_clk_seq++;
+            s1_board_trs_midi_rt(0xF8u);
+        }
+        s1_board_trs_midi_poll();
 
         if (!s1h_active()) {
             usb_retry(now);
@@ -1619,20 +1572,10 @@ static void s1_main(void) {
         /* 30 Hz control, ADC, meter decay, and matrix LED update */
         if ((uint32_t)(now - last_ctrl_ms) >= 33u) {
             last_ctrl_ms = now;
-            s1_update_adc(now);
             s1_ble_set_fast_adv(now < 60000u || g_s1_ui.screen == S1_SCR_GLO);
 
             s1_input_t in;
-            in.buttons          = (uint16_t)(fm1_in.buttons & 0x3FFFu);
-            in.keys             = fm1_in.notes & 0x07FFFFFFu;
-            in.master_pot       = (uint8_t)(g_cached_pot >> 2);
-            in.master_pot_valid = g_pot_valid;
-            for (uint32_t e = 0; e < S1_ENC_COUNT; e++) {
-                int32_t d = fm1_enc_take(e);
-                if (d > 127) d = 127;
-                if (d < -127) d = -127;
-                in.enc[e] = (int8_t)d;
-            }
+            s1_board_poll_input(&in, now, g_s1_mixer.master_vol, g_s1_ui.screen != S1_SCR_MIDI);
 
             s1_sys_status_t sys;
             s1_fill_sys_status(&sys);
@@ -1674,7 +1617,7 @@ static void s1_main(void) {
 
             s1_leds_t leds;
             s1_ui_compute_leds(&g_s1_ui, &g_s1_mixer, now, &leds);
-            s1_apply_leds(&leds);
+            s1_board_apply_leds(&leds);
 
             s1_mixer_meter_tick(&g_s1_mixer);
         }
@@ -1787,6 +1730,7 @@ static void s1_main(void) {
             }
             s1_flush_bands(true, false);
         }
+        s1_board_flush_post_lcd();
     }
 }
 
