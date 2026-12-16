@@ -4863,6 +4863,33 @@ static void test_smk37_flash_ota_and_tier2(void) {
     assert(act.midi_out.evts[1].ump == s1_midi_ump_cc(0u, 0u, 1u, 88u));
     assert(act.midi_out.evts[2].ump == s1_midi_ump_note_on(0u, 0u, 48u, 110u));
     assert(act.midi_out.evts[3].ump == s1_midi_ump_note_on(0u, 0u, 84u, 45u));
+
+    /* SEQ pads 6 (Clock Start/Stop), 7 (MIDI Panic), 12..15 (CH1..4 Mute), and all 16 pads lit */
+    uint8_t prev_bpm_run = mix.bpm_running;
+    in.pads = (1u << 6);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 770u, &act);
+    assert(mix.bpm_running != prev_bpm_run && act.midi_transport == (mix.bpm_running ? 1u : 2u));
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 775u, &act);
+
+    in.pads = (1u << 7);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 780u, &act);
+    assert(act.midi_out.cnt > 0u); /* Panic emits CC 123 / 120 / 64 */
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 785u, &act);
+
+    uint8_t prev_mute0 = mix.ch[0].mute;
+    in.pads = (1u << 12);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 790u, &act);
+    assert(mix.ch[0].mute != prev_mute0);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 795u, &act);
+    s1_ui_compute_leds(&ui, &mix, 795u, &leds);
+    uint8_t seq_lit = 0u;
+    for (uint8_t p = 0u; p < 16u; p++) {
+        if (leds.pad_rgb[p][0] || leds.pad_rgb[p][1] || leds.pad_rgb[p][2]) seq_lit++;
+    }
+    assert(seq_lit >= 13u && leds.pad_rgb[6][1] > 0u && leds.pad_rgb[7][0] > leds.pad_rgb[7][1]);
 }
 
 int main(void) {

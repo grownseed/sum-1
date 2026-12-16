@@ -907,6 +907,20 @@ void s1_ui_process_input(s1_ui_t *ui,
                 s1_midi_ctrl_toggle_layer_all(&ui->midi, ui->midi_conn_mask);
                 s1_ui_hud(ui, ui->midi.layer_all ? "MIDI LAYER ALL" : "MIDI LAYER ONE", now_ms);
             }
+            if (pad_press & (1u << 6)) {
+                ui->tap_cnt         = 0u;
+                ui->tap_idx         = 0u;
+                mix->bpm_running    = mix->bpm_running ? 0u : 1u;
+                act->midi_transport = mix->bpm_running ? 1u : 2u;
+                char msg[40];
+                snprintf(msg, sizeof(msg), "CLK %s %uBPM",
+                         mix->bpm_running ? "PLAY" : "STOP", (unsigned)mix->bpm);
+                s1_ui_hud(ui, msg, now_ms);
+            }
+            if (pad_press & (1u << 7)) {
+                s1_midi_ctrl_panic(&ui->midi, &act->midi_out);
+                s1_ui_hud(ui, "MIDI PANIC SENT", now_ms);
+            }
             for (uint8_t b = 0u; b < S1_MIDI_BANK_COUNT; b++) {
                 if (pad_press & (1u << (8u + b))) {
                     ui->midi.bank = b;
@@ -914,6 +928,15 @@ void s1_ui_process_input(s1_ui_t *ui,
                     snprintf(msg, sizeof(msg), "MIDI CC BANK %u", (unsigned)(b + 1u));
                     s1_ui_hud(ui, msg, now_ms);
                     break;
+                }
+            }
+            for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+                if (pad_press & (1u << (12u + ch))) {
+                    mix->ch[ch].mute = mix->ch[ch].mute ? 0u : 1u;
+                    char msg[40];
+                    snprintf(msg, sizeof(msg), "CH%u %s",
+                             (unsigned)(ch + 1u), mix->ch[ch].mute ? "MUTED" : "UNMUTED");
+                    s1_ui_hud(ui, msg, now_ms);
                 }
             }
         }
@@ -1764,6 +1787,18 @@ void s1_ui_process_input(s1_ui_t *ui,
                         : -1;
 }
 
+static void set_ch_mute_pad_leds(const s1_mixer_t *mix, s1_leds_t *leds) {
+    for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+        if (mix->ch[ch].mute) {
+            leds->pad_rgb[12u + ch][0] = 112u; leds->pad_rgb[12u + ch][1] = 48u; leds->pad_rgb[12u + ch][2] = 4u;
+        } else if (mix->ch[ch].active) {
+            leds->pad_rgb[12u + ch][0] = 28u; leds->pad_rgb[12u + ch][1] = 12u; leds->pad_rgb[12u + ch][2] = 2u;
+        } else {
+            leds->pad_rgb[12u + ch][0] = 10u; leds->pad_rgb[12u + ch][1] = 4u; leds->pad_rgb[12u + ch][2] = 1u;
+        }
+    }
+}
+
 void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_ms, s1_leds_t *leds) {
     if (!ui || !mix || !leds) return;
     memset(leds, 0, sizeof(*leds));
@@ -1840,7 +1875,8 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
                 if (act_k & (1u << k)) leds->key[k] = 2u;
             }
         }
-        /* RGB Pads on SEQ screen: P1..P4 targets (0..3), Hold (4), Layer All (5), CC Banks 1..4 (8..11) */
+        /* RGB Pads on SEQ screen: P1..P4 (0..3), Hold (4), Layer All (5), Clock (6), Panic (7),
+         * CC Banks 1..4 (8..11), CH1..4 Mute (12..15) */
         for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
             if (p == ap) {
                 leds->pad_rgb[p][0] = 16u; leds->pad_rgb[p][1] = 104u; leds->pad_rgb[p][2] = 112u;
@@ -1860,6 +1896,20 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
         } else {
             leds->pad_rgb[5][0] = 10u; leds->pad_rgb[5][1] = 4u; leds->pad_rgb[5][2] = 12u;
         }
+        if (mix->bpm_running) {
+            if ((mix->beat_phase >> 22) == 0u) {
+                leds->pad_rgb[6][0] = 48u; leds->pad_rgb[6][1] = 120u; leds->pad_rgb[6][2] = 24u;
+            } else {
+                leds->pad_rgb[6][0] = 12u; leds->pad_rgb[6][1] = 64u; leds->pad_rgb[6][2] = 16u;
+            }
+        } else {
+            leds->pad_rgb[6][0] = 4u; leds->pad_rgb[6][1] = 16u; leds->pad_rgb[6][2] = 4u;
+        }
+        if (ui->prev_pads & (1u << 7)) {
+            leds->pad_rgb[7][0] = 120u; leds->pad_rgb[7][1] = 12u; leds->pad_rgb[7][2] = 12u;
+        } else {
+            leds->pad_rgb[7][0] = 24u; leds->pad_rgb[7][1] = 4u; leds->pad_rgb[7][2] = 4u;
+        }
         for (uint8_t b = 0u; b < S1_MIDI_BANK_COUNT; b++) {
             if (ui->midi.bank == b) {
                 leds->pad_rgb[8u + b][0] = 112u; leds->pad_rgb[8u + b][1] = 72u; leds->pad_rgb[8u + b][2] = 10u;
@@ -1867,6 +1917,7 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
                 leds->pad_rgb[8u + b][0] = 12u; leds->pad_rgb[8u + b][1] = 8u; leds->pad_rgb[8u + b][2] = 2u;
             }
         }
+        set_ch_mute_pad_leds(mix, leds);
         return;
     }
 
@@ -2034,15 +2085,8 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
             } else {
                 leds->pad_rgb[8u + ch][0] = 2u; leds->pad_rgb[8u + ch][1] = 6u; leds->pad_rgb[8u + ch][2] = 18u;
             }
-
-            if (mix->ch[ch].mute) {
-                leds->pad_rgb[12u + ch][0] = 112u; leds->pad_rgb[12u + ch][1] = 48u; leds->pad_rgb[12u + ch][2] = 4u;
-            } else if (mix->ch[ch].active) {
-                leds->pad_rgb[12u + ch][0] = 28u; leds->pad_rgb[12u + ch][1] = 12u; leds->pad_rgb[12u + ch][2] = 2u;
-            } else {
-                leds->pad_rgb[12u + ch][0] = 10u; leds->pad_rgb[12u + ch][1] = 4u; leds->pad_rgb[12u + ch][2] = 1u;
-            }
         }
+        set_ch_mute_pad_leds(mix, leds);
 
         /* Black keys 5..8 = Direct CH1..CH4 Mute toggles (2=muted, 1=active unmuted, 0=unplugged) */
         for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
