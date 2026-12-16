@@ -53,6 +53,21 @@ C_SRCS = [
     "src/platform/wl82/sum1_wl82.c",
 ]
 
+COLD_OZ_SRCS = {
+    "src/platform/wl82/s1_libc.c",
+    "src/midi/s1_midi_ctrl.c",
+    "src/store/s1_store.c",
+    "src/ui/s1_text.c",
+    "src/ui/s1_splash.c",
+    "src/ui/s1_ui.c",
+    "src/debug/s1_diag.c",
+    "src/debug/s1_rpc.c",
+    "src/core/s1_proto.c",
+    "src/net/s1_mini_tcp.c",
+    "src/net/s1_usb_ncm.c",
+    "src/platform/wl82/sum1_wl82.c",
+}
+
 
 def run(cmd, cwd=ROOT):
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
@@ -371,7 +386,7 @@ def main() -> int:
     ldr_dir.mkdir(parents=True, exist_ok=True)
     app_dir.mkdir(parents=True, exist_ok=True)
 
-    cc_base = [str(clang), "-target", "pi32v2", "-Os", "-ffunction-sections", "-fno-builtin"]
+    cc_base = [str(clang), "-target", "pi32v2", "-Os", "-ffunction-sections", "-fdata-sections", "-fno-builtin"]
     board_inc = f"-Isrc/platform/boards/{args.board}"
     bsp_inc = [f"-I{bsp / 'chip'}", f"-I{bsp / 'boards' / 'fm1'}"]
 
@@ -432,7 +447,8 @@ def main() -> int:
     c_objs = []
     for rel in C_SRCS:
         obj = app_dir / (rel.replace("/", "_") + ".o")
-        run([*c_flags, "-c", str(ROOT / rel), "-o", str(obj)])
+        extra = ["-Oz"] if rel in COLD_OZ_SRCS else []
+        run([*c_flags, *extra, "-c", str(ROOT / rel), "-o", str(obj)])
         c_objs.append(str(obj))
 
     app_elf = app_dir / "sum1.elf"
