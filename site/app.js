@@ -17,11 +17,6 @@
     });
   }
 
-  const printBtn = document.getElementById('btn-print');
-  if (printBtn) {
-    printBtn.addEventListener('click', () => window.print());
-  }
-
   /* ---- Progressive Disclosure Info Popover (ⓘ) ---- */
   const popover = document.getElementById('info-popover');
   const popTitle = document.getElementById('info-pop-title');

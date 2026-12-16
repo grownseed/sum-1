@@ -74,7 +74,7 @@ After about 2 seconds the screen shows your inputs.
 > [!TIP]
 > **Mic squealing?** Move it away from the speakers, select that input, turn up **Anti-Feedback** (`G5` on FM-1 / **`>`** + **pad 8** on SMK-37), and raise the first knob (**K1** on FM-1 / **K5** on SMK-37). Press **EDIT** (**`PARA`** on SMK-37) on Master or any input for Key/Scale, Input Strip, or 3-Band EQ.
 >
-> Print or keep handy: **[FM-1 Cheatsheet](CHEATSHEET_FM1.md)** · **[SMK-37 Cheatsheet](CHEATSHEET_SMK37.md)**.
+> Print or keep handy: **[FM-1 Cheatsheet](CHEATSHEET_FM1.md)** ([1-page PDF](https://sum-1.io/assets/sum1-fm1-cheatsheet.pdf)) · **[SMK-37 Cheatsheet](CHEATSHEET_SMK37.md)** ([1-page PDF](https://sum-1.io/assets/sum1-smk37-cheatsheet.pdf)).
 
 ## Quick fixes
 
@@ -89,7 +89,7 @@ More: [Troubleshooting](USER_GUIDE.md#troubleshooting).
 
 ## What's next?
 
-- **[FM-1 Cheatsheet](CHEATSHEET_FM1.md) · [SMK-37 Cheatsheet](CHEATSHEET_SMK37.md):** one-page screen flows, button/knob differences, and pad/key maps.
+- **[FM-1 Cheatsheet](CHEATSHEET_FM1.md)** ([PDF](https://sum-1.io/assets/sum1-fm1-cheatsheet.pdf)) · **[SMK-37 Cheatsheet](CHEATSHEET_SMK37.md)** ([PDF](https://sum-1.io/assets/sum1-smk37-cheatsheet.pdf)): one-page screen flows, button/knob differences, and pad/key maps.
 - **[User Guide](USER_GUIDE.md):** every screen, key, knob and effect.
 - **[Setup guide](SETUP.md):** wiring options, Wi-Fi updates, going back to stock firmware.
 - **[Main README](../README.md):** how it works, and known limitations.

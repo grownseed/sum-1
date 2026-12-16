@@ -133,8 +133,8 @@ flash, wire up and start mixing in a few minutes. You can also
 | [docs/QUICK_START.md](docs/QUICK_START.md) | Everyone | 3-minute path from unboxing to your first mix |
 | [docs/SETUP.md](docs/SETUP.md) | Everyone | Parts list, wiring options, flashing, Wi-Fi, updating, going back to stock |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Everyone | Screens, keys & knobs, SMK-37 pads/faders, effects, Anti-Feedback, tempo sync, troubleshooting |
-| [docs/CHEATSHEET_FM1.md](docs/CHEATSHEET_FM1.md) | Everyone | One-page FM-1 screen flow, per-screen button/knob differences, 27-key map & 16 FX |
-| [docs/CHEATSHEET_SMK37.md](docs/CHEATSHEET_SMK37.md) | Everyone | One-page SMK-37 screen flow, per-mode diffs, RGB pad maps, encoders & fader banks |
+| [docs/CHEATSHEET_FM1.md](docs/CHEATSHEET_FM1.md) | Everyone | One-page FM-1 screen flow, per-screen button/knob differences, 27-key map & 16 FX ([1-page PDF](https://sum-1.io/assets/sum1-fm1-cheatsheet.pdf)) |
+| [docs/CHEATSHEET_SMK37.md](docs/CHEATSHEET_SMK37.md) | Everyone | One-page SMK-37 screen flow, per-mode diffs, RGB pad maps, encoders & fader banks ([1-page PDF](https://sum-1.io/assets/sum1-smk37-cheatsheet.pdf)) |
 | [docs/DESIGN.md](docs/DESIGN.md) | Developers | Architecture, USB host internals, audio pipeline, safety, code layout, roadmap |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Developers | Building, versioning, flashing during development, releases/CI |
 | [docs/TESTING.md](docs/TESTING.md) | Developers / testers | Host tests, hardware checklist, Wi-Fi debugger, recorded results |

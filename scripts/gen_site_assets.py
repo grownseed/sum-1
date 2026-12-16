@@ -21,6 +21,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import gen_cheatsheets  # noqa: E402
 import pack_bbs  # noqa: E402
 
 SITE_DIR = os.path.join(ROOT, "site")
@@ -457,7 +458,7 @@ def stamp_site_version(manifest: dict, site_dir: str = SITE_DIR) -> None:
         with open(idx_path, "w", encoding="utf-8") as f:
             f.write(s)
 
-    for page in ("docs.html", "cheatsheet-fm1.html", "cheatsheet-smk37.html"):
+    for page in ("docs.html",):
         page_path = os.path.join(site_dir, page)
         if os.path.isfile(page_path):
             with open(page_path, "r", encoding="utf-8") as f:
@@ -470,6 +471,8 @@ def stamp_site_version(manifest: dict, site_dir: str = SITE_DIR) -> None:
             )
             with open(page_path, "w", encoding="utf-8") as f:
                 f.write(s)
+
+    gen_cheatsheets.generate_all(ver, site_dir=site_dir)
 
     app_path = os.path.join(site_dir, "app.js")
     if os.path.isfile(app_path):
@@ -601,9 +604,14 @@ def main() -> int:
     ap.add_argument("--fwsc", default="", help="Path to FM-1 .fwsc firmware package to stage into site/firmware/")
     ap.add_argument("--release-dir", default="", help="Directory containing FM-1 & SMK-37 .fwsc packages to stage")
     ap.add_argument("--firmware-only", action="store_true", help="Only stage site/firmware/*.fwsc & latest.json")
+    ap.add_argument("--cheatsheets-only", action="store_true", help="Only generate HTML & 1-page PDF cheatsheets")
     args = ap.parse_args()
 
     version = pack_bbs.detect_version()
+    if args.cheatsheets_only:
+        gen_cheatsheets.generate_all(version, site_dir=SITE_DIR)
+        print(f"Generated FM-1 and SMK-37 HTML + PDF cheatsheets (v{version})")
+        return 0
     if args.firmware_only:
         return 0 if stage_firmware(version, args.fwsc or None, args.release_dir or None) else 1
 
@@ -619,6 +627,7 @@ def main() -> int:
     if not args.no_chrome:
         capture_bbs_screenshots(demo_html)
     generate_og_card(version)
+    gen_cheatsheets.generate_all(version, site_dir=SITE_DIR)
     stage_firmware(version, args.fwsc or None, args.release_dir or None)
     return 0
 
