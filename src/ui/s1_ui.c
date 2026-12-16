@@ -237,21 +237,61 @@ static uint32_t smk_pads_to_mix_keys(uint16_t pads, uint8_t fx_page) {
     return m;
 }
 
-static void ui_process_wheels(s1_ui_t *ui, const s1_input_t *in, uint32_t now_ms, s1_ui_actions_t *act) {
+static void ui_process_wheels(s1_ui_t *ui, const s1_input_t *in, s1_mixer_t *mix,
+                              uint32_t now_ms, s1_ui_actions_t *act) {
+    bool fx_wheel_mode = (ui->screen == S1_SCR_MIXER && s1_ui_active_kmode(ui) == S1_KMODE_FX);
+    if (!fx_wheel_mode && ui->wheel_fx_pitch_active) {
+        mix->master_fx[S1_FX_LPF].p[0] = ui->wheel_saved_lpf;
+        mix->master_fx[S1_FX_HPF].p[0] = ui->wheel_saved_hpf;
+        ui->wheel_fx_pitch_active      = 0u;
+    }
+
     if (in->pitch_valid) {
         int32_t dp = (int32_t)in->pitch_bend - (int32_t)ui->last_pitch_bend;
         if ((in->pitch_bend == 0 && ui->last_pitch_bend != 0) || dp >= 64 || dp <= -64) {
             ui->last_pitch_bend = in->pitch_bend;
-            s1_midi_ctrl_send_pitch_bend(&ui->midi, in->pitch_bend, &act->midi_out);
-            if (ui->screen != S1_SCR_GLO) {
+            if (fx_wheel_mode) {
                 char msg[40];
                 if (in->pitch_bend == 0) {
-                    snprintf(msg, sizeof(msg), "PITCH C");
+                    if (ui->wheel_fx_pitch_active) {
+                        mix->master_fx[S1_FX_LPF].p[0] = ui->wheel_saved_lpf;
+                        mix->master_fx[S1_FX_HPF].p[0] = ui->wheel_saved_hpf;
+                        ui->wheel_fx_pitch_active      = 0u;
+                    }
+                    snprintf(msg, sizeof(msg), "MST FLT DRY");
                 } else {
-                    int pct = ((int)in->pitch_bend * 100) / 8192;
-                    snprintf(msg, sizeof(msg), "PITCH %+d%%", pct);
+                    if (!ui->wheel_fx_pitch_active) {
+                        ui->wheel_saved_lpf       = mix->master_fx[S1_FX_LPF].p[0];
+                        ui->wheel_saved_hpf       = mix->master_fx[S1_FX_HPF].p[0];
+                        ui->wheel_fx_pitch_active = 1u;
+                    }
+                    if (in->pitch_bend < 0) {
+                        uint8_t depth = (uint8_t)(((-(int32_t)in->pitch_bend) * 255) / 8192);
+                        mix->master_fx[S1_FX_LPF].p[0] = depth;
+                        mix->master_fx[S1_FX_HPF].p[0] = ui->wheel_saved_hpf;
+                        snprintf(msg, sizeof(msg), "MST LPF %u%%",
+                                 (unsigned)(((int)depth * 100 + 127) / 255));
+                    } else {
+                        uint8_t depth = (uint8_t)(((int32_t)in->pitch_bend * 255) / 8191);
+                        mix->master_fx[S1_FX_HPF].p[0] = depth;
+                        mix->master_fx[S1_FX_LPF].p[0] = ui->wheel_saved_lpf;
+                        snprintf(msg, sizeof(msg), "MST HPF %u%%",
+                                 (unsigned)(((int)depth * 100 + 127) / 255));
+                    }
                 }
                 s1_ui_hud(ui, msg, now_ms);
+            } else {
+                s1_midi_ctrl_send_pitch_bend(&ui->midi, in->pitch_bend, &act->midi_out);
+                if (ui->screen != S1_SCR_GLO) {
+                    char msg[40];
+                    if (in->pitch_bend == 0) {
+                        snprintf(msg, sizeof(msg), "PITCH C");
+                    } else {
+                        int pct = ((int)in->pitch_bend * 100) / 8192;
+                        snprintf(msg, sizeof(msg), "PITCH %+d%%", pct);
+                    }
+                    s1_ui_hud(ui, msg, now_ms);
+                }
             }
         }
     }
@@ -262,11 +302,31 @@ static void ui_process_wheels(s1_ui_t *ui, const s1_input_t *in, uint32_t now_ms
                     dm >= 2 || dm <= -2;
         if (edge) {
             ui->last_mod_wheel = in->mod_wheel;
-            s1_midi_ctrl_send_mod(&ui->midi, in->mod_wheel, &act->midi_out);
-            if (ui->screen != S1_SCR_GLO) {
+            if (fx_wheel_mode) {
+                int8_t scope = s1_ui_active_scope(ui);
+                uint8_t disp_fx = (scope < 0 && fx_is_ch_only(ui->focused_fx))
+                                      ? (uint8_t)S1_FX_LPF : ui->focused_fx;
+                uint8_t val = (uint8_t)(((uint32_t)in->mod_wheel * 255u + 63u) / 127u);
+                if (scope >= 0) {
+                    mix->ch[scope].fx[disp_fx].p[0] = val;
+                } else {
+                    mix->master_fx[disp_fx].p[0] = val;
+                }
                 char msg[40];
-                snprintf(msg, sizeof(msg), "MOD %u", (unsigned)in->mod_wheel);
+                unsigned pct = (unsigned)(((int)val * 100 + 127) / 255);
+                if (scope >= 0) {
+                    snprintf(msg, sizeof(msg), "CH%d %s %u%%", (int)scope + 1, s1_fx_tag(disp_fx), pct);
+                } else {
+                    snprintf(msg, sizeof(msg), "MST %s %u%%", s1_fx_tag(disp_fx), pct);
+                }
                 s1_ui_hud(ui, msg, now_ms);
+            } else {
+                s1_midi_ctrl_send_mod(&ui->midi, in->mod_wheel, &act->midi_out);
+                if (ui->screen != S1_SCR_GLO) {
+                    char msg[40];
+                    snprintf(msg, sizeof(msg), "MOD %u", (unsigned)in->mod_wheel);
+                    s1_ui_hud(ui, msg, now_ms);
+                }
             }
         }
     }
@@ -541,7 +601,7 @@ void s1_ui_process_input(s1_ui_t *ui,
 
     /* Tier-2 physical faders 1..4 (with FADER BANK + soft takeover) & global wheels */
     ui_process_faders(ui, in, mix, now_ms);
-    ui_process_wheels(ui, in, now_ms, act);
+    ui_process_wheels(ui, in, mix, now_ms, act);
     ui->ext_prev_btns = in->ext_btns;
 
     /* Dedicated physical Master Volume potentiometer (always true hardware position) */

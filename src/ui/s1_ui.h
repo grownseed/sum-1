@@ -300,6 +300,9 @@ typedef struct {
     uint8_t        fader_init_mask;
     int16_t        last_pitch_bend;
     uint8_t        last_mod_wheel;
+    uint8_t        wheel_fx_pitch_active;
+    uint8_t        wheel_saved_lpf;
+    uint8_t        wheel_saved_hpf;
 } s1_ui_t;
 
 void       s1_ui_init(s1_ui_t *ui);

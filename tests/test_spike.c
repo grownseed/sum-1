@@ -4794,18 +4794,39 @@ static void test_smk37_flash_ota_and_tier2(void) {
     assert(leds.pad_rgb[9][0] == 16u && leds.pad_rgb[9][1] == 56u && leds.pad_rgb[9][2] == 112u); /* CH2 select = bright blue */
     assert(leds.pad_rgb[12][0] == 112u && leds.pad_rgb[12][1] == 48u && leds.pad_rgb[12][2] == 4u); /* CH1 mute = bright orange */
 
-    /* Pitch Bend & Mod Wheel work globally on MIXER screen with live HUD */
+    /* Context-aware Pitch & Mod Wheels on MIXER:
+     * In FX mode: Mod sweeps focused FX wet, Pitch does momentary Master LPF/HPF */
+    mix.master_fx[S1_FX_LPF].p[0] = 20u;
+    mix.master_fx[S1_FX_HPF].p[0] = 10u;
     in.pitch_valid = 1u;
     in.pitch_bend = 4096;
     in.mod_valid = 1u;
-    in.mod_wheel = 40u;
+    in.mod_wheel = 64u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 560u, &act);
+    assert(act.midi_out.cnt == 0u);
+    assert(mix.ch[1].fx[8].p[0] == 129u && mix.master_fx[S1_FX_HPF].p[0] == 127u && mix.master_fx[S1_FX_LPF].p[0] == 20u);
+    in.pitch_bend = -4096;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 565u, &act);
+    assert(mix.master_fx[S1_FX_LPF].p[0] == 127u && mix.master_fx[S1_FX_HPF].p[0] == 10u);
+    in.pitch_bend = 0;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 568u, &act);
+    assert(mix.master_fx[S1_FX_LPF].p[0] == 20u && mix.master_fx[S1_FX_HPF].p[0] == 10u && ui.wheel_fx_pitch_active == 0u);
+
+    /* Outside FX mode on MIXER (MIX LEVELS): Pitch & Mod Wheels fall back to MIDI Pitch Bend + CC #1 */
+    in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
+    in.mod_wheel = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 570u, &act);
+    in.ext_btns = 0u;
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
+    in.pitch_bend = 4096;
+    in.mod_wheel = 40u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 575u, &act);
     assert(act.midi_out.cnt == 2u);
     assert(act.midi_out.evts[0].ump == s1_midi_ump_pitch_bend(0u, 0u, 4096));
     assert(act.midi_out.evts[1].ump == s1_midi_ump_cc(0u, 0u, 1u, 40u));
     in.pitch_bend = 0;
     in.mod_wheel = 0u;
-    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 570u, &act);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 580u, &act);
 
     /* Switch to SEQ (S1_SCR_MIDI) and exercise pads, 37-key velocity, pitch bend, mod wheel */
     in.buttons = (1u << S1_BTN_SEQ);
