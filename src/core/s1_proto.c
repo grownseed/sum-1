@@ -299,7 +299,10 @@ size_t s1_proto_pack_master_snapshot(uint8_t out[S1_PKT_MST_SNAP_LEN],
     out[15] = sched ? (uint8_t)sched->mode : 0u;
     out[16] = sys ? (uint8_t)sys->wifi_mode : 0u;
     out[17] = (uint8_t)((ble_enabled ? 1u : 0u) |
-                        (((sys ? sys->midi_clk_on : 0u) & 0x03u) << 1));
+                        (((sys ? sys->midi_clk_on : 0u) & 0x03u) << 1) |
+                        (((sys ? sys->ui_screen   : 0u) & 0x03u) << 3) |
+                        (((sys ? sys->edit_page   : 0u) & 0x03u) << 5) |
+                        (((sys && sys->ble_connected) ? 1u : 0u) << 7));
     out[18] = (uint8_t)mix->master_eq.low_db;
     out[19] = (uint8_t)mix->master_eq.mid_db;
     out[20] = mix->master_eq.mid_frq;

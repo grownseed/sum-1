@@ -157,6 +157,8 @@ typedef struct {
     uint32_t       alnk_max_us;
     uint8_t        board_id;         /* 0=FM-1, 1=SMK-37 Pro, 2=SMK-37 Elite, 3=MKE-P37 */
     uint8_t        fader_bank;       /* 0=LVL, 1=PAN, 2=ECH, 3=RVB */
+    uint8_t        ui_screen;        /* s1_screen_t: 0=MIXER, 1=USB_TECH, 2=GLO, 3=MIDI */
+    uint8_t        edit_page;        /* 0..2 active EDIT page */
     const char    *version;
 } s1_sys_status_t;
 

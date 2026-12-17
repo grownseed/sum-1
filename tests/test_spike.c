@@ -2981,8 +2981,17 @@ static void test_s1_proto(void) {
     assert(s1_proto_verify_crc(ch_snap, S1_PKT_CH_SNAP_LEN));
 
     uint8_t mst_snap[S1_PKT_MST_SNAP_LEN];
+    sys.ui_screen     = S1_SCR_MIDI;
+    sys.edit_page     = 2u;
+    sys.ble_connected = 1u;
     assert(s1_proto_pack_master_snapshot(mst_snap, &mix, &sched, &sys, 1u, 0u) == S1_PKT_MST_SNAP_LEN);
     assert(s1_proto_verify_crc(mst_snap, S1_PKT_MST_SNAP_LEN));
+    assert(((mst_snap[17] >> 3) & 0x03u) == S1_SCR_MIDI);
+    assert(((mst_snap[17] >> 5) & 0x03u) == 2u);
+    assert(((mst_snap[17] >> 7) & 1u) == 1u);
+    sys.ui_screen     = 0u;
+    sys.edit_page     = 0u;
+    sys.ble_connected = 0u;
 
     sys.wifi_clients = 3u;
     sys.fader_bank   = 2u; /* F:ECH */

@@ -176,13 +176,16 @@ assert.equal(sysexDecode(new Uint8Array([0xf0, 0x7d, 0x46, 0x31, 0x00, 0x01, 0xf
   assert.deepEqual(pms.eq, { low: 4, mid: -2, frq: 192, hi: 6 });
   assert.deepEqual(pms.duck, { src: 1, dep: 200, thr: 90, rel: 80 });
 
-  // 3-way MIDI CLK encoding in master snapshot out[17] bits 1..2 (0=OFF, 1=MASTER, 2=EXT SYNC)
-  mstSnap[17] = 1 | (2 << 1);
+  // 3-way MIDI CLK + uiScreen + editPage + bleConnected encoding in master snapshot out[17]
+  mstSnap[17] = 1 | (2 << 1) | (3 << 3) | (2 << 5) | 128;
   mdv.setUint16(78, crc16(mstSnap, 78), true);
   const pmsExt = parseBusSnapshot(mstSnap);
   assert.equal(pmsExt.bleEnabled, true);
+  assert.equal(pmsExt.bleConnected, true);
   assert.equal(pmsExt.midiClkOn, true);
   assert.equal(pmsExt.midiClkMode, 2);
+  assert.equal(pmsExt.uiScreen, 3);
+  assert.equal(pmsExt.editPage, 2);
 
   mstSnap[5] = 0b00100010; // midiClk bit 0
   mstSnap[17] = 0;

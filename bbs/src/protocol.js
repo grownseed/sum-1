@@ -351,10 +351,13 @@ export function createDefaultState() {
       midiClkOn: true,
       midiClkMode: 1,
       bleEnabled: false,
+      bleConnected: false,
       usbInHost: true,
       batteryPct: 85,
       boardId: -1,
       faderBank: 0,
+      uiScreen: 0,
+      editPage: 0,
     },
     diag: null,
     midi: {
@@ -561,6 +564,9 @@ export function parseBusSnapshot(buf) {
       pollMode: sub[15],
       wifiMode: sub[16],
       bleEnabled: Boolean(bleByte & 1),
+      bleConnected: Boolean(bleByte & 128),
+      uiScreen: (bleByte >> 3) & 0x03,
+      editPage: (bleByte >> 5) & 0x03,
       eq: {
         low: dv.getInt8(18),
         mid: dv.getInt8(19),
