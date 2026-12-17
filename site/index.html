@@ -956,7 +956,7 @@
             <button class="info-trigger" type="button" aria-label="Technical details: USB0 MIDI direction"
               aria-expanded="false" data-title="WL82 USB0 SIE Constraint">i</button>
             <div class="info-content">
-              <p>On the WL82 USB0 SIE, polling a NAK&rsquo;d MIDI IN endpoint alongside active 4-channel UAC1 RX disrupts <code>EP4</code> audio capture. Incoming MIDI while mixing uses BLE-MIDI (both boards) or FM-1 TRS MIDI IN.</p>
+              <p>On the WL82 USB0 SIE, polling a NAK&rsquo;d MIDI IN endpoint alongside active 4-channel UAC1 RX disrupts <code>EP4</code> audio capture. Incoming MIDI while mixing uses BLE-MIDI (both boards, supporting Ch 16 mixer/scene remote, Vocoder play, Ch 1&ndash;15 hub/TRS bridge, and optional <code>EXT SYNC</code> clock) or FM-1 TRS MIDI IN.</p>
             </div>
           </div>
         </div>
@@ -1272,8 +1272,9 @@
               <div>
                 <dt>Tempo &amp; MIDI control</dt>
                 <dd><code>40&ndash;240 BPM</code> (<code>PRESETS</code>/<code>K4</code>, <code>ARP</code> tap tempo, hold
-                  <code>ARP</code> or SMK-37 <code>SEQ</code> pad 7 for 24 PPQN clock); <code>SEQ</code> 4-port USB-MIDI
-                  Controller + 3.5 mm TRS MIDI Out on SMK-37; live 37-key MIDI on Mixer</dd>
+                  <code>ARP</code> or SMK-37 <code>SEQ</code> pad 7 for 24 PPQN clock, plus optional <code>EXT SYNC</code>);
+                  <code>SEQ</code> 4-port USB-MIDI Controller + bidirectional BLE-MIDI &amp; USB-Device MIDI Out/In (Ch 16
+                  mixer/scene remote, Vocoder play, Ch 1&ndash;15 hub/TRS bridge) + 3.5 mm TRS MIDI Out on SMK-37</dd>
               </div>
               <div>
                 <dt>Browser-Based &ldquo;Sister&rdquo;</dt>

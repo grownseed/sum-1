@@ -355,12 +355,13 @@
         </section>
 
         <section id="tempo" class="docs-sec">
-          <h2>Tempo (BPM) &amp; USB-MIDI clock</h2>
+          <h2>Tempo (BPM) &amp; MIDI clock</h2>
           <p>
             The tempo in the top bar drives <code>GT</code>, <code>TR</code>, <code>EC</code>, <code>CP</code> (<code>PMP</code>), and <code>ST</code>.
-            Turn <kbd>PRESETS</kbd> (40&ndash;240 BPM) or tap <kbd>ARP</kbd> for tap tempo. Hold <kbd>ARP</kbd> (~0.35 s) to start/stop the clock;
-            while <code>MIDI CLK</code> is on in <kbd>GLO</kbd>, SUM-1 sends 24 PPQN USB-MIDI clock to connected MIDI devices with clock enabled (for a second FM-1 running Sloop:
-            set <code>GLO &rarr; SYSTEM &rarr; SYNC = USB</code>). Non-MIDI devices such as mics and webcams are ignored automatically.
+            Turn <kbd>PRESETS</kbd> (40&ndash;240 BPM) or tap <kbd>ARP</kbd> for tap tempo. Hold <kbd>ARP</kbd> (~0.35 s) to start/stop the clock.
+            In <kbd>GLO</kbd>, <strong>MIDI CLK</strong> selects <code>MASTER (TX)</code> (default: sends 24 PPQN clock to enabled USB hub ports, TRS Out, BLE-MIDI, and USB-Device MIDI),
+            <code>EXT SYNC</code> (locks BPM/transport to incoming BLE-MIDI or USB-Device MIDI clock and forwards downstream), or <code>OFF</code>.
+            For a second FM-1 running Sloop, set <code>GLO &rarr; SYSTEM &rarr; SYNC = USB</code>; audio-only USB devices are ignored automatically.
           </p>
         </section>
 
@@ -383,6 +384,13 @@
             <li><strong>Hosted PWA (<a href="bbs/">sum-1.io/bbs/</a>) — USB WebMIDI:</strong> In <code>DEVICE (PC)</code> mode, open <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> in Chrome/Edge and click <strong>USB MIDI</strong> for standard 7-bit SysEx sync.</li>
             <li><strong>Offline PWA install:</strong> Install <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> (Add to Home Screen / Install App) once so BLE-MIDI and USB WebMIDI keep working without Wi-Fi or internet. Unavailable transport buttons are greyed out with a hover/tap explanation bubble.</li>
           </ul>
+          <h3>BLE-MIDI &amp; USB-Device MIDI Controller / Remote</h3>
+          <p>Connect a DAW, iPad synth, or MIDI controller over <strong>BLE-MIDI</strong> (while mixing USB Host audio) or <strong>USB-Device MIDI</strong> (<code>DEVICE (PC)</code>); BBS SysEx stays muted unless BBS is connected:</p>
+          <ul>
+            <li><strong>MIDI Out:</strong> <code>SEQ</code> notes, CCs, Pitch/Mod wheels, Sustain, Program Change, and 24 PPQN Clock (<code>MASTER (TX)</code>) mirror out wirelessly/over USB-C.</li>
+            <li><strong>Ch 1&ndash;15 In (Bridge &amp; Vocoder):</strong> Routed to matching USB hub synths (<code>P1&ndash;P4</code>) + SMK-37 TRS Out, or plays the Vocoder polyphonically when Vocoder is active and no hub synth matches.</li>
+            <li><strong>Ch 16 In (Mixer Remote &amp; Vocoder):</strong> Notes + <code>CC#64</code> play Vocoder; <code>PC 0/1</code> recalls Quick Mix Scenes 1/2; <code>CC 20&ndash;23</code> CH1&ndash;4 level, <code>24&ndash;27</code> pan, <code>28&ndash;31</code> mute, <code>102&ndash;105</code> solo, <code>106&ndash;109</code> FX bypass; <code>CC 7/10/11/12/14/15</code> Master vol/pan/trim/FX-bypass/mute/fade; <code>CC 9</code> Tap Tempo.</li>
+          </ul>
         </section>
 
         <section id="glo" class="docs-sec">
@@ -400,7 +408,7 @@
                 <tr><td><strong>WIFI</strong></td><td><code>OFF</code> / <code>SOFTAP</code> / <code>STA</code></td><td>Off, local hotspot, or join saved Wi-Fi network (<code>sum1.local</code>).</td></tr>
                 <tr><td><strong>BLE MIDI</strong></td><td><code>OFF</code> / <code>ADV</code> / <code>CONNECTED</code></td><td>Bluetooth LE MIDI radio (<code>SUM-1 XXXX</code>). Persisted with <kbd>SAVE</kbd>.</td></tr>
                 <tr><td><strong>DAC OUT</strong></td><td><code>ON (3.5MM)</code> / <code>MUTED</code></td><td>Master switch for the 3.5 mm headphone/line output.</td></tr>
-                <tr><td><strong>MIDI CLK</strong></td><td><code>ON (24PPQN)</code> / <code>OFF</code></td><td>Send tempo clock to connected USB-MIDI devices.</td></tr>
+                <tr><td><strong>MIDI CLK</strong></td><td><code>MASTER (TX)</code> / <code>EXT SYNC</code> / <code>OFF</code></td><td>Master 24 PPQN clock out (default), sync to external BLE/USB-Device MIDI clock, or off.</td></tr>
               </tbody>
             </table>
           </div>
@@ -429,7 +437,7 @@
                 <tr><td>No sound out</td><td>Check the physical <kbd>MASTER</kbd> pot, <code>DAC OUT</code> in <kbd>GLO</kbd>, Master mute (<kbd>PLAY</kbd>), and channel mute/solo.</td></tr>
                 <tr><td>Everything is quiet except one channel</td><td>A channel is soloed &mdash; press <kbd>SEL</kbd> in Master scope (or hold <kbd>SEL</kbd> ~&frac12; s anywhere) to clear all solos.</td></tr>
                 <tr><td>Howling / feedback</td><td>Move the mic away from speakers and enable Anti-Feedback (<code>G5</code> / <code>FB</code>) with gate + a few Hz of <code>SHF</code>.</td></tr>
-                <tr><td>Another FM-1 or synth doesn&rsquo;t follow tempo or read back CCs</td><td>Set receiver sync to USB (<code>GLO &rarr; SYSTEM &rarr; SYNC = USB</code> on FM-1) and ensure <code>MIDI CLK</code> is <code>ON</code>. Note: USB-MIDI over the hub is TX-only while audio streams due to the WL82 USB0 hardware constraint.</td></tr>
+                <tr><td>Another FM-1 or synth doesn&rsquo;t follow tempo or read back CCs</td><td>Set receiver sync to USB (<code>GLO &rarr; SYSTEM &rarr; SYNC = USB</code> on FM-1) and ensure <code>MIDI CLK</code> is <code>MASTER (TX)</code> (or <code>EXT SYNC</code> when following an external clock). Note: USB-MIDI over the hub is TX-only while audio streams due to the WL82 USB0 hardware constraint.</td></tr>
                 <tr><td>Computer won&rsquo;t see the unit for flashing</td><td>Set <code>USB ROLE</code> to <code>DEVICE (PC)</code> in <kbd>GLO</kbd> (<kbd>GLOBE</kbd>), or power-cycle while connected to the PC.</td></tr>
               </tbody>
             </table>

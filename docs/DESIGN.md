@@ -289,12 +289,14 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
 
 - One global BPM (`40..240`, default 120): PRESETS encoder, ARP tap tempo (250–1500 ms
   intervals), and it drives `GAT`/`TRM`/`ECH` via the Q24 `beat_phase` accumulator.
-- **Clock output:** 24 PPQN `0xF8` runs continuously while GLO → **MIDI CLK** is on;
-  long-pressing `ARP` (≥ 350 ms) sends `0xFA` (Start, aligned to beat 1) / `0xFC` (Stop)
-  and blinks the `ARP` LED on the beat. Only devices whose descriptor has a USB-MIDI
-  streaming OUT endpoint and whose per-port `clk_en` bit is set are targeted;
-  audio-only devices (webcams, mics) are ignored without error. Faulty endpoints are
-  quarantined after 3 errors.
+- **Clock & bidirectional BLE/USB-Device MIDI:** 3-way GLO → **MIDI CLK**
+  (`MASTER (TX)` default, `EXT SYNC`, `OFF`). In `MASTER`, 24 PPQN `0xF8` and
+  `0xFA`/`0xFC` run out to clock-enabled USB hub ports, TRS Out, BLE-MIDI, and
+  USB-Device MIDI. In `EXT SYNC`, `src/midi/s1_midi_in.[ch]` locks `mix->bpm`
+  and transport to incoming BLE/USB-Device MIDI clock and forwards downstream.
+  Only hub devices with a USB-MIDI streaming OUT endpoint and `clk_en` are
+  targeted; audio-only devices are ignored and faulty endpoints are quarantined
+  after 3 errors.
 - **USB-MIDI Controller (`SEQ`):** Toggles `S1_SCR_MIDI` via `src/midi/s1_midi_ctrl.[ch]`.
   Supports 4 independent hub ports (`P1..P4`), `CHR`/`SCL` 27-key mapping, latched
   Hold across target switches, Layer All bitmask, 3×4 customizable CC banks + 4/4 `MULTI`,
@@ -318,7 +320,10 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   `bbs/` + `docs/USER_GUIDE.md`) served over Wi-Fi HTTP/WS (`src/net/s1_mini_tcp.[ch]`)
   and USB CDC-NCM (`src/net/s1_usb_ncm.[ch]` on `192.168.8.1/24`), plus 7-bit SysEx
   (`F0 7D 53 31 ... F7`, `src/core/s1_proto.[ch]`) over USB WebMIDI and clean-room
-  BLE-MIDI (`SUM-1 XXXX`). Purely controls + meters/telemetry (zero audio).
+  BLE-MIDI (`SUM-1 XXXX`). Purely controls + meters/telemetry (zero audio); BBS
+  SysEx on USB-Device MIDI and BLE-MIDI is gated (`g_midi_bbs_active` /
+  `g_ble_bbs_active`) until a valid `F0 7D 53 31` packet arrives, so standard
+  MIDI apps/DAWs receive clean MIDI Out/In (`s1_midi_in.[ch]`) without SysEx spam.
 - **BLE-MIDI & RF Coexistence** ([`s1_ble_fm1.h`](../src/platform/wl82/s1_ble_fm1.h) +
   `src/platform/wl82/ble/`): MPL-2.0 clean-room stack running IRQ 45 (event) + IRQ 29
   (RX) at priority 2 (strictly below ALNK0 prio 3 and TIMER5 prio 4), sharing the
@@ -361,7 +366,8 @@ Details and commands are in [DEVELOPMENT.md](DEVELOPMENT.md). In short:
 | --- | --- |
 | `src/platform/wl82/sum1_wl82.c` | Shared WL82 bring-up, TIMER5/ALNK0 ISRs, DAC/CPU1 DSP, Wi-Fi OTA commit, boot guard, TFT glue |
 | `src/platform/wl82/s1_usb_host.h` | Multi-device host: hub enumeration, port polling/hot-plug, SOF-paced round-robin IN scheduler, USB-MIDI TX, DRP role switching |
-| `src/platform/wl82/s1_ble_fm1.h`, `ble/*` | Clean-room MPL-2.0 BLE-MIDI peripheral (`SUM-1 XXXX`), IRQ 45/29 prio 2, `rf_share.h` RF coexistence |
+| `src/platform/wl82/s1_ble_fm1.h`, `ble/*` | Clean-room MPL-2.0 BLE-MIDI peripheral (`SUM-1 XXXX`), IRQ 45/29 prio 2, `rf_share.h` RF coexistence, bidirectional MIDI Out/In |
+| `src/midi/s1_midi_ctrl.[ch]`, `s1_midi_in.[ch]` | 4-port `SEQ` controller engine (`FL_AUTO`) and standard MIDI-In router (Ch 16 mixer/scene remote, Vocoder play, Ch 1–15 hub/TRS bridge, `EXT SYNC` clock) |
 | `src/platform/wl82/s1_wifi_fm1.h` | Cooperative Wi-Fi STA/SoftAP, mDNS, UDP debug/OTA, HTTP/WS server |
 | `src/platform/wl82/s1_libc.c`, `s1_softfp.c`, `freestanding/`, `sum1_wl82.ld`, `sum1_smk37.ld` | Minimal freestanding libc/soft-float runtime, headers and per-board linker scripts |
 | `src/platform/boards/fm1/*` | FM-1 flash map, `S1_CAP_*` config, and board key/pot/LED adapter (`s1_board_cfg.h`, `s1_board_io.h`) |

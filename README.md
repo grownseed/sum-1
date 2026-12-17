@@ -48,9 +48,9 @@ together and plays the result out of the unit's **3.5 mm headphone/line jack**.
   play notes in Chromatic or Scale-locked mode with cross-port **Hold/Latch** and
   **Layer All**, tweak 3 × 4 CC banks plus a 4-port `MULTI` bank, send debounced
   Program Changes, adjust per-port channel volume directly, and customize CC
-  maps/templates in the browser (plus live BBS directly over Wi-Fi / USB-C NCM,
-  or via the offline-capable PWA at `https://sum-1.io/bbs/` for BLE-MIDI and
-  USB WebMIDI).
+  maps/templates in the browser (plus bidirectional BLE-MIDI & USB-Device MIDI
+  Out/In with Ch 16 mixer/scene remote, wireless Vocoder, Ch 1–15 bridge,
+  optional `EXT SYNC` clock, and live BBS via Wi-Fi / USB-C NCM or `https://sum-1.io/bbs/`).
 - **Keep other gear in time:** SUM-1 sends a tempo clock (BPM, hold **ARP**, or
   pad 7 on SMK-37 `SEQ`) to connected USB-MIDI devices (plus TRS MIDI Out on SMK-37).
 - **Update firmware cleanly** — over USB-C from your browser/CLI, or wirelessly

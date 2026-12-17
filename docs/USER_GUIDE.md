@@ -307,13 +307,18 @@ Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: o
 - Turn **PRESETS** (40–240 BPM; faster turns move faster) or tap **ARP** to
   tap a tempo.
 - Hold **ARP** (~0.35 s) to start/stop the clock (`ARP` LED blinks on the beat
-  when running). While the clock is *on* (GLO → **MIDI CLK**),
-  SUM-1 sends standard **USB-MIDI clock** to connected MIDI devices whose
-  per-port clock toggle (`MIDI EDIT 1/2`) is enabled. Devices without MIDI
-  (microphones, webcams…) are ignored automatically.
-- The other device must be set to follow external USB clock. For another FM-1
-  running Sloop: **GLO → SYSTEM → SYNC = USB**. It will lock on within about a
-  second (Sloop smooths its tempo display, so it may lag a bit).
+  when running). **GLO → MIDI CLK** selects one of three modes:
+  - **`MASTER (TX)`** *(default)*: SUM-1 generates 24 PPQN clock (`0xF8`) and
+    Start/Stop (`0xFA`/`0xFC`) out to connected USB-MIDI devices whose per-port
+    clock toggle (`MIDI EDIT 1/2`) is enabled, SMK-37 TRS MIDI Out, BLE-MIDI, and
+    USB-Device MIDI (unless BBS SysEx is active).
+  - **`EXT SYNC`**: SUM-1 locks its BPM and beat phase (`GT`, `TR`, `EC`, `CP`,
+    `ST`) to incoming BLE-MIDI or USB-Device MIDI clock (`0xF8`/`0xFA`/`0xFB`/`0xFC`)
+    and forwards it downstream to wired USB hub synths and TRS Out.
+  - **`OFF`**: disables MIDI clock TX and RX (internal BPM still runs FX).
+- Audio-only USB devices (microphones, webcams…) are ignored automatically. For
+  another FM-1 running Sloop, set **GLO → SYSTEM → SYNC = USB** (it locks within
+  about a second).
 
 ## Plugging devices in and out
 
@@ -372,6 +377,24 @@ Unavailable transport buttons are greyed out with a hover/tap info bubble explai
 The top-bar Bluetooth icon shows **dim grey** when BLE is off, **blue** when
 advertising, and **cyan** when a BLE-MIDI client is connected.
 
+## BLE-MIDI & USB-Device MIDI Controller / Remote Control
+
+SUM-1 speaks standard MIDI over **BLE-MIDI (`SUM-1 XXXX`)** (while mixing USB Host audio) and **USB-Device MIDI** (when plugged into a PC in `DEVICE (PC)` or `AUTO` mode). If a standard DAW, synth app, or controller connects instead of BBS, SUM-1 keeps BBS telemetry muted automatically so only clean MIDI traffic flows:
+
+- **MIDI Out (SUM-1 → DAW / iPad / Phone):** Notes, CCs, Pitch/Mod wheels, Sustain, Program Change, and 24 PPQN Clock (`MIDI CLK = MASTER`) mirror out over BLE-MIDI and USB-Device MIDI.
+- **MIDI In — Channels 1–15 (Bridge & Vocoder fallback):** Forwarded to any USB-MIDI hub port (`P1`–`P4`) configured on that channel (or the active/layered `SEQ` target if none match) and SMK-37 TRS Out. When Vocoder (`LFO`) is active and no hub synth matches the channel, Notes + Sustain (`CC#64`) play the Vocoder polyphonically.
+- **MIDI In — Channel 16 (Dedicated Mixer Remote + Vocoder):** Never bridged out to synths; controls SUM-1 directly:
+
+| Message (Ch 16) | Target |
+| --- | --- |
+| **Note On/Off**, **CC#64**, **CC#120/123** | Polyphonic Vocoder (`LFO`) play, sustain, and panic |
+| **Program Change `0` / `1`** | Recall **Quick Mix Scene 1 / 2** |
+| **CC `20–23`** / **`24–27`** | **CH1–CH4** Level / Pan (`64` = center) |
+| **CC `28–31`** / **`102–105`** / **`106–109`** | **CH1–CH4** Mute / Solo / FX Bypass (`≥ 64` = on) |
+| **CC `7`** / **`10`** / **`11`** | **Master** Volume / Balance / Trim |
+| **CC `12`** / **`14`** / **`15`** | **Master** FX Bypass / Mute / Smooth Fade (`≥ 64` = on) |
+| **CC `9`** | **Tap Tempo** (rising edge `≥ 64`) |
+
 ## Settings (GLO screen)
 
 Press **GLO** to open Settings, press **GLO** a second time for the **USB Tech**
@@ -389,7 +412,7 @@ endpoints.
 | **WIFI** | `OFF` / `SOFTAP` / `STA` | Hotspot, join saved network, or off. Shows the IP address and `sum1.local`. |
 | **BLE MIDI** | `OFF` / `ADV` / `CONNECTED` | Turn Bluetooth LE MIDI radio on/off (`SUM-1 XXXX`). Saved with **SAVE**. |
 | **DAC OUT** | `ON (3.5MM)` / `MUTED` | Master switch for the 3.5 mm output. |
-| **MIDI CLK** | `ON (24PPQN)` / `OFF` | Send tempo clock to MIDI devices. |
+| **MIDI CLK** | `MASTER (TX)` / `EXT SYNC` / `OFF` | Master 24 PPQN clock out (default), sync BPM/transport to external BLE/USB-Device MIDI clock, or off. |
 
 The header shows `SUM-1 v<version>` so you can always see which firmware is running.
 
@@ -422,7 +445,7 @@ channel stays greyed out).
 | Everything is quiet except one channel | A channel may be **soloed** — press **SEL** in Master scope, or hold **SEL** (~½ s) from any channel, to clear solos. |
 | Howling / feedback | Use [Anti-Feedback](#anti-feedback-for-microphones-g5--fb) (`G5`) and move the mic away from the speakers. |
 | A device briefly disrupts the others when plugged in | Expected: ~0.1 s pause, once, then smooth. |
-| Another synth/FM-1 doesn't follow tempo or read back CCs | Set receiver sync to USB and check **MIDI CLK** is ON. Note: USB-MIDI over the hub is TX-only while UAC1 audio is streaming (WL82 USB0 SIE hardware limit). |
+| Another synth/FM-1 doesn't follow tempo or read back CCs | Set receiver sync to USB and check **MIDI CLK** is `MASTER (TX)` (or `EXT SYNC` when syncing from an external clock). Note: USB-MIDI over the hub is TX-only while UAC1 audio is streaming (WL82 USB0 SIE hardware limit). |
 | Computer won't see the unit for flashing | Set **USB ROLE** to `DEVICE (PC)` or power-cycle while connected to the computer. |
 
 Still stuck? Capture diagnostics with the [Wi-Fi debugger](TESTING.md#4-wireless-debugger-and-wi-fi-ota)
