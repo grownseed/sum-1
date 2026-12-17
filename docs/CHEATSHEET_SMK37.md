@@ -71,7 +71,7 @@ MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (
 | **Top (`P1–4` / Ctrl)** | **1 · P1** (Target / Layer) | **2 · P2** (Target / Layer) | **3 · P3** (Target / Layer) | **4 · P4** (Target / Layer) | **5 · HOLD** (MIDI Latch) | **6 · LAYER** (Layer All) | **7 · CLK** (Play / Stop) | **8 · PANIC** (All Notes Off) |
 | **Bottom (`Bank` / Audio)** | **9 · BANK 1** (SYNTH) | **10 · BANK 2** (MOD/FX) | **11 · BANK 3** (MIX/USR) | **12 · BANK 4** (MULTI) | **13 · MUTE 1** (Mute CH1) | **14 · MUTE 2** (Mute CH2) | **15 · MUTE 3** (Mute CH3) | **16 · MUTE 4** (Mute CH4) |
 
-3.5 mm **TRS MIDI Out** mirrors all outgoing USB-MIDI notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes & Clock (`TRS` badge shows when 0 USB-MIDI devices are plugged in).
+3.5 mm **TRS Out**, **BLE-MIDI**, & **USB-Device MIDI** mirror `SEQ` notes, CCs, wheels, CC#64, PC & clock (`MASTER`). Incoming BLE/USB-Device MIDI bridges Ch 1–15 to hub/TRS (or Vocoder) & maps Ch 16 to mixer/scenes/Vocoder; `GLO MIDI CLK` = `MASTER`/`EXT SYNC`/`OFF`.
 
 ---
 
@@ -79,4 +79,4 @@ MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (
 
 - **Encoders:** `K1` = Master output · `K2` = `SELECT` (scope vol / Vocoder mix) · `K3` = `ALGORITHM` (scope pan with `0` detent / `SEQ` PGM) · `K4` = `PRESETS` (BPM / `GLO` scroll) · `K5–K8` = context `K1–K4` knobs (`KNOB BANK` toggles `MIX LEVELS ↔ FX EDIT`). All encoders work clockwise.
 - **Fader Banks (`FADER BANK` cycles `F:LVL` → `F:PAN` → `F:ECH` → `F:RVB`):** Each physical fader targets `CH1–CH4`. Banner hints (`MOVE DOWN` / `MOVE UP`) guide soft takeover after boot or bank switches so values never jump.
-- **3.5 mm TRS MIDI Out:** Continuously mirrors all outgoing USB-MIDI notes, CCs, Pitch/Mod wheels, Sustain Pedal CC#64, Program Changes, and 24 PPQN Clock (`Start`/`Stop`/`0xF8`). When zero USB-MIDI devices are plugged in, the `SEQ` strip shows a `TRS` badge and `</>` cycles `P1–P4` freely as four TRS channel/CC presets.
+- **3.5 mm TRS MIDI Out, BLE & USB-Device MIDI:** Continuously mirrors outgoing `SEQ` notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes, and 24 PPQN Clock (`MIDI CLK = MASTER (TX)`). When zero USB-MIDI devices are plugged in, `SEQ` shows `TRS` and `</>` cycles `P1–P4` as four presets. Incoming BLE/USB-Device MIDI bridges Ch 1–15 to matching hub synths + TRS Out (or Vocoder fallback), maps Ch 16 to Mixer/Scene remote (`PC 0/1`) & Vocoder, and locks BPM/transport in `GLO → MIDI CLK = EXT SYNC`. Hosted BBS PWA for BLE/WebMIDI: `https://sum-1.io/bbs/`.

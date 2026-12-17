@@ -226,8 +226,8 @@ FM1_SPEC = {
         ("G5", "FB", "CH", "AMT GAT SHF HPF"),
     ],
     "footnote": (
-        "Tapping `E5`, `F5`, or `G5` from `MST` jumps to the first active channel. "
-        "On `GLO`, scroll rows with [K:PRESETS] / [K:K1] and edit values with [K:SELECT] / [K:K2] / [K:SEL] / [K:OCT−/+]."
+        "Tapping `E5`/`F5`/`G5` from `MST` jumps to the 1st active ch. `GLO`: [K:PRESETS]/[K:K1] scrolls, [K:SELECT]/[K:K2]/[K:SEL]/[K:OCT−/+] edits (`MIDI CLK`: `MASTER`/`EXT SYNC`/`OFF`). "
+        "BLE & USB-Device MIDI mirror `SEQ` out and accept Ch 1–15 hub bridge / Vocoder fallback + Ch 16 mixer/scene remote & Vocoder."
     ),
     "md_intro": "Quick reference for every button, key, knob, and screen on the **M-VAVE FM-1**.\nAlso see the [User Guide](USER_GUIDE.md), [SMK-37 Cheatsheet](CHEATSHEET_SMK37.md), and [1-Page Printable PDF](https://sum-1.io/assets/sum1-fm1-cheatsheet.pdf).",
     "md_ascii_flow": (
@@ -250,7 +250,8 @@ FM1_SPEC = {
         "  - `2/3 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut\n"
         "  - `3/3 EQ`: `K1` Low · `K2` Mid · `K3` Mid Freq · `K4` High\n"
         "- **`SEQ` (`MIDI EDIT`):** `1/2 ROUT` (`K1` CH, `K2` Vel, `K3` `CHR`/`SCL`, `K4` Clock `ON`/`OFF`) → `2/2 MAP` (`K1–K4` CC# `0..127` for current bank, or `MULTI` CC slot pick). Shows `NOUSB` badge when 0 USB-MIDI devices are plugged in.\n"
-        "- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`**, then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Press `GLO` a 2nd time for **`USB TECH`**, and 3rd time (or `HOME`) to exit."
+        "- **BLE & USB-Device MIDI / `MIDI CLK`:** `SEQ` MIDI & 24 PPQN clock mirror over BLE-MIDI (`SUM-1 XXXX`) and USB-Device MIDI. Incoming Ch 1–15 routes to matching hub synths (or Vocoder fallback); Ch 16 controls mixer (`CC 20–31`/`102–109`/`7`/`9–15`), Scenes 1–2 (`PC 0/1`), & Vocoder (`CC#64`). Use `https://sum-1.io/bbs/` for BLE/WebMIDI BBS.\n"
+        "- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`** (`MASTER (TX)` / `EXT SYNC` / `OFF`), then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Press `GLO` a 2nd time for **`USB TECH`**, and 3rd time (or `HOME`) to exit."
     ),
 }
 
@@ -525,7 +526,8 @@ SMK37_SPEC = {
         ("16 · MUTE 4", "Mute CH4", "orange"),
     ],
     "seq_pads_note": (
-        "3.5 mm **TRS MIDI Out** mirrors all outgoing USB-MIDI notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes & Clock (`TRS` badge shows when 0 USB-MIDI devices are plugged in)."
+        "3.5 mm **TRS Out**, **BLE-MIDI**, & **USB-Device MIDI** mirror `SEQ` notes, CCs, wheels, CC#64, PC & clock (`MASTER`). "
+        "Incoming BLE/USB-Device MIDI bridges Ch 1–15 to hub/TRS (or Vocoder) & maps Ch 16 to mixer/scenes/Vocoder; `GLO MIDI CLK` = `MASTER`/`EXT SYNC`/`OFF`."
     ),
     "md_intro": "Quick reference for every button, encoder, fader bank, RGB pad, wheel, pedal, and screen on the **SMK-37**.\nAlso see the [User Guide](USER_GUIDE.md), [FM-1 Cheatsheet](CHEATSHEET_FM1.md), and [1-Page Printable PDF](https://sum-1.io/assets/sum1-smk37-cheatsheet.pdf).",
     "md_ascii_flow": (
@@ -541,7 +543,7 @@ SMK37_SPEC = {
         "## 4. Encoders (`K1–K8`), Fader Banks & `TRS MIDI OUT`\n\n"
         "- **Encoders:** `K1` = Master output · `K2` = `SELECT` (scope vol / Vocoder mix) · `K3` = `ALGORITHM` (scope pan with `0` detent / `SEQ` PGM) · `K4` = `PRESETS` (BPM / `GLO` scroll) · `K5–K8` = context `K1–K4` knobs (`KNOB BANK` toggles `MIX LEVELS ↔ FX EDIT`). All encoders work clockwise.\n"
         "- **Fader Banks (`FADER BANK` cycles `F:LVL` → `F:PAN` → `F:ECH` → `F:RVB`):** Each physical fader targets `CH1–CH4`. Banner hints (`MOVE DOWN` / `MOVE UP`) guide soft takeover after boot or bank switches so values never jump.\n"
-        "- **3.5 mm TRS MIDI Out:** Continuously mirrors all outgoing USB-MIDI notes, CCs, Pitch/Mod wheels, Sustain Pedal CC#64, Program Changes, and 24 PPQN Clock (`Start`/`Stop`/`0xF8`). When zero USB-MIDI devices are plugged in, the `SEQ` strip shows a `TRS` badge and `</>` cycles `P1–P4` freely as four TRS channel/CC presets."
+        "- **3.5 mm TRS MIDI Out, BLE & USB-Device MIDI:** Continuously mirrors outgoing `SEQ` notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes, and 24 PPQN Clock (`MIDI CLK = MASTER (TX)`). When zero USB-MIDI devices are plugged in, `SEQ` shows `TRS` and `</>` cycles `P1–P4` as four presets. Incoming BLE/USB-Device MIDI bridges Ch 1–15 to matching hub synths + TRS Out (or Vocoder fallback), maps Ch 16 to Mixer/Scene remote (`PC 0/1`) & Vocoder, and locks BPM/transport in `GLO → MIDI CLK = EXT SYNC`. Hosted BBS PWA for BLE/WebMIDI: `https://sum-1.io/bbs/`."
     ),
 }
 

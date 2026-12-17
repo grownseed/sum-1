@@ -333,6 +333,7 @@ def render_html(spec: dict, version: str) -> str:
         <a href="index.html#screenshots">Screenshots</a>
         <a href="index.html#quick-start">Quick Start</a>
         <a href="index.html#specs">Specs</a>
+        <a href="bbs/">BBS</a>
         <a class="nav-active" href="docs.html">Docs</a>
         <a class="nav-cta" href="index.html#flash">Flash &amp; Download</a>
       </nav>
@@ -1070,7 +1071,7 @@ def render_pdf(spec: dict, version: str) -> bytes:
     c.text(
         PAGE_W - MARGIN_X,
         footer_y + 7.5,
-        "Full User Guide & Web Flasher: https://sum-1.io/docs.html",
+        "Docs & Online BBS (BLE/USB MIDI): https://sum-1.io/docs.html · https://sum-1.io/bbs/",
         font="F1",
         size=5.4,
         color=C_MUTED,

@@ -73,7 +73,7 @@ MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ
 | `E4` | `MN` | All | `AMT BAS BAL SID` | `F5` | `CH` | CH | `MIX VOI SPR MOD` |
 | `F4` | `KL` | All | `AMT MOD FRQ MIX` | `G5` | `FB` | CH | `AMT GAT SHF HPF` |
 
-*(Tapping `E5`, `F5`, or `G5` from `MST` jumps to the first active channel. On `GLO`, scroll rows with **PRESETS** / **K1** and edit values with **SELECT** / **K2** / **SEL** / **OCT−/+**.)*
+*(Tapping `E5`/`F5`/`G5` from `MST` jumps to the 1st active ch. `GLO`: **PRESETS**/**K1** scrolls, **SELECT**/**K2**/**SEL**/**OCT−/+** edits (`MIDI CLK`: `MASTER`/`EXT SYNC`/`OFF`). BLE & USB-Device MIDI mirror `SEQ` out and accept Ch 1–15 hub bridge / Vocoder fallback + Ch 16 mixer/scene remote & Vocoder.)*
 
 ---
 
@@ -88,4 +88,5 @@ MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ
   - `2/3 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut
   - `3/3 EQ`: `K1` Low · `K2` Mid · `K3` Mid Freq · `K4` High
 - **`SEQ` (`MIDI EDIT`):** `1/2 ROUT` (`K1` CH, `K2` Vel, `K3` `CHR`/`SCL`, `K4` Clock `ON`/`OFF`) → `2/2 MAP` (`K1–K4` CC# `0..127` for current bank, or `MULTI` CC slot pick). Shows `NOUSB` badge when 0 USB-MIDI devices are plugged in.
-- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`**, then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Press `GLO` a 2nd time for **`USB TECH`**, and 3rd time (or `HOME`) to exit.
+- **BLE & USB-Device MIDI / `MIDI CLK`:** `SEQ` MIDI & 24 PPQN clock mirror over BLE-MIDI (`SUM-1 XXXX`) and USB-Device MIDI. Incoming Ch 1–15 routes to matching hub synths (or Vocoder fallback); Ch 16 controls mixer (`CC 20–31`/`102–109`/`7`/`9–15`), Scenes 1–2 (`PC 0/1`), & Vocoder (`CC#64`). Use `https://sum-1.io/bbs/` for BLE/WebMIDI BBS.
+- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`** (`MASTER (TX)` / `EXT SYNC` / `OFF`), then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Press `GLO` a 2nd time for **`USB TECH`**, and 3rd time (or `HOME`) to exit.
