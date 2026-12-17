@@ -40,9 +40,31 @@ let heldWhiteKeyMask = 0;
 let vocKeysDom = [];
 let meterDom = null;
 let midiDeckOpen = false;
-let lcdOpen = false;
+let viewMode = 'bbs';
 let lcdMode = 'auto';
 let lcdClean = false;
+
+function syncViewUi() {
+  const app = $('app');
+  if (app) {
+    app.classList.remove('view-bbs', 'view-both', 'view-lcd', 'lcd-clean');
+    app.classList.add(`view-${viewMode}`);
+    if (lcdClean && viewMode === 'lcd') app.classList.add('lcd-clean');
+  }
+  document.querySelectorAll('[data-view]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === viewMode);
+  });
+  document.querySelectorAll('#lcd-pane [data-lcd]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.lcd === String(lcdMode));
+  });
+  $('btn-lcd-clean')?.classList.toggle('active', lcdClean && viewMode === 'lcd');
+}
+
+function setViewMode(mode) {
+  viewMode = (mode === 'both' || mode === 'lcd') ? mode : 'bbs';
+  if (viewMode !== 'lcd') lcdClean = false;
+  syncViewUi();
+}
 const heldMidiNotes = new Map(); // domKeyIdx -> midiNote
 let transportAvail = getTransportAvailability();
 let tipAnchorBtn = null;
@@ -1792,13 +1814,13 @@ function updateMetersLoop() {
     paint(md.mst.fillL, md.mst.holdL, md.mst.cFillL, dispPeaks.mstL, dispPeaks.mstHoldL);
     paint(md.mst.fillR, md.mst.holdR, md.mst.cFillR, dispPeaks.mstR, dispPeaks.mstHoldR);
 
-    if (lcdOpen) {
+    if (viewMode !== 'bbs') {
       renderLcdCanvas($('lcd-canvas'), state, dispPeaks, {
         mode: lcdMode,
         connected: transport.mode !== 'DISCONNECTED',
       }, now);
     }
-    const lcdTechActive = lcdOpen && ((lcdMode === 'auto' ? (state.sys.uiScreen || 0) : Number(lcdMode)) === 1);
+    const lcdTechActive = viewMode !== 'bbs' && ((lcdMode === 'auto' ? (state.sys.uiScreen || 0) : Number(lcdMode)) === 1);
     if (now - lastDiagReqMs > 2000 && ((md.modalGlo && !md.modalGlo.classList.contains('hidden')) || lcdTechActive)) {
       lastDiagReqMs = now;
       transport.sendSyncReq();
@@ -2217,32 +2239,11 @@ function wireStaticControls() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) transport.pokeReconnect();
   });
-  const modalIds = ['modal-wifi', 'modal-glo', 'modal-docs', 'modal-lcd'];
-  const syncLcdUi = () => {
-    const ml = $('modal-lcd');
-    if (ml) {
-      ml.classList.toggle('hidden', !lcdOpen);
-      ml.classList.toggle('lcd-clean', lcdClean);
-    }
-    $('btn-lcd-open')?.classList.toggle('active', lcdOpen);
-    $('btn-lcd-clean')?.classList.toggle('active', lcdClean);
-    document.querySelectorAll('#modal-lcd [data-lcd]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.lcd === String(lcdMode));
-    });
-  };
-  const setLcdOpen = (on) => {
-    lcdOpen = Boolean(on);
-    if (lcdOpen) closeAllModals('modal-lcd');
-    syncLcdUi();
-  };
+  const modalIds = ['modal-wifi', 'modal-glo', 'modal-docs'];
   const closeAllModals = (exceptId = null) => {
     hideLinkTip();
     for (const id of modalIds) {
       if (id !== exceptId) $(id)?.classList.add('hidden');
-    }
-    if (exceptId !== 'modal-lcd') {
-      lcdOpen = false;
-      $('btn-lcd-open')?.classList.remove('active');
     }
   };
   const hasOpenModal = () => modalIds.some((id) => !$(id)?.classList.contains('hidden'));
@@ -2274,14 +2275,20 @@ function wireStaticControls() {
     if (!midiDeckOpen) releaseAllMidiNotes();
     renderMidiDeck();
   };
-  $('btn-lcd-open').onclick = () => setLcdOpen(!lcdOpen);
-  $('btn-lcd-close').onclick = () => setLcdOpen(false);
+  document.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.onclick = () => setViewMode(btn.dataset.view);
+  });
   $('btn-lcd-clean').onclick = () => {
-    lcdClean = !lcdClean;
-    syncLcdUi();
+    if (viewMode !== 'lcd') {
+      viewMode = 'lcd';
+      lcdClean = true;
+    } else {
+      lcdClean = !lcdClean;
+    }
+    syncViewUi();
   };
   $('btn-lcd-fs').onclick = () => {
-    const el = $('modal-lcd');
+    const el = viewMode === 'lcd' ? document.documentElement : $('lcd-pane');
     if (!el) return;
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     else el.requestFullscreen?.().catch(() => {});
@@ -2289,13 +2296,13 @@ function wireStaticControls() {
   $('lcd-canvas').ondblclick = () => {
     if (lcdClean) {
       lcdClean = false;
-      syncLcdUi();
+      syncViewUi();
     }
   };
-  document.querySelectorAll('#modal-lcd [data-lcd]').forEach((btn) => {
+  document.querySelectorAll('#lcd-pane [data-lcd]').forEach((btn) => {
     btn.onclick = () => {
       lcdMode = btn.dataset.lcd === 'auto' ? 'auto' : Number(btn.dataset.lcd);
-      syncLcdUi();
+      syncViewUi();
     };
   });
   const setBpm = (nb) => {
@@ -2638,7 +2645,7 @@ function wireStaticControls() {
       hideLinkTip();
     }
     if (!hasOpenModal()) return;
-    if (e.target.closest('.modal,.modal-docs,#lcd-frame,.lcd-bar,#btn-wifi-open,#btn-glo-open,#btn-docs-open,#btn-lcd-open')) return;
+    if (e.target.closest('.modal,.modal-docs,#btn-wifi-open,#btn-glo-open,#btn-docs-open')) return;
     closeAllModals();
   });
   window.addEventListener('blur', () => {
@@ -2652,6 +2659,10 @@ function wireStaticControls() {
       return;
     }
     if (e.key === 'Escape') {
+      if (lcdClean) {
+        lcdClean = false;
+        syncViewUi();
+      }
       closeAllModals();
       return;
     }
@@ -2681,7 +2692,8 @@ function wireStaticControls() {
       return;
     }
     if (e.key.toLowerCase() === 'l') {
-      setLcdOpen(!lcdOpen);
+      const order = ['bbs', 'both', 'lcd'];
+      setViewMode(order[(order.indexOf(viewMode) + 1) % order.length]);
       return;
     }
     if (e.key >= '0' && e.key <= '4') {
@@ -2703,16 +2715,11 @@ function boot() {
   const qScr = { mixer: 0, tech: 1, glo: 2, midi: 3 }[String(qp.get('screen') || '').toLowerCase()];
   if (qScr !== undefined) lcdMode = qScr;
   if (qp.get('clean') === '1') lcdClean = true;
-  if (qp.get('view') === 'lcd') {
-    lcdOpen = true;
-    $('modal-lcd')?.classList.remove('hidden');
-    $('modal-lcd')?.classList.toggle('lcd-clean', lcdClean);
-    $('btn-lcd-open')?.classList.add('active');
-    $('btn-lcd-clean')?.classList.toggle('active', lcdClean);
-    document.querySelectorAll('#modal-lcd [data-lcd]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.lcd === String(lcdMode));
-    });
-  }
+  if (qp.get('bg') === '0') document.documentElement.classList.add('lcd-nobg');
+  const qView = String(qp.get('view') || '').toLowerCase();
+  if (qView === 'both' || qView === 'lcd' || qView === 'bbs') viewMode = qView;
+  else if (lcdClean) viewMode = 'lcd';
+  syncViewUi();
   updateMetersLoop();
   if (transportAvail.ws.available) {
     transport.connectWebSocket();

@@ -203,13 +203,31 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 #link-tip .tip-links{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
 #link-tip a{color:var(--mint);text-decoration:none;border:1px solid #234744;background:#0d2020;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700}
 #link-tip a:hover{border-color:var(--mint);background:#123330}
-#modal-lcd{position:fixed;inset:0;z-index:50;background:rgba(4,8,12,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}
-#lcd-frame{padding:10px;background:#0d141a;border:2px solid #26424a;border-radius:12px;box-shadow:0 16px 48px rgba(0,0,0,.85)}
-#lcd-canvas{display:block;width:min(90vw,calc(100vh - 96px));height:min(90vw,calc(100vh - 96px));border-radius:4px;image-rendering:pixelated;image-rendering:crisp-edges}
-.lcd-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}
-#modal-lcd.lcd-clean{padding:0;gap:0}
-#modal-lcd.lcd-clean #lcd-canvas{width:min(98vw,98vh);height:min(98vw,98vh)}
-#modal-lcd.lcd-clean .lcd-bar{display:none}
+#workspace{flex:1;min-width:0}
+#bbs-pane{flex:1;min-width:0}
+#lcd-pane{display:none;flex-direction:column;align-items:center;gap:8px}
+#lcd-frame{padding:8px;background:#0d141a;border:2px solid #26424a;border-radius:10px;box-shadow:0 12px 36px rgba(0,0,0,.65)}
+#lcd-canvas{display:block;border-radius:4px;image-rendering:pixelated;image-rendering:crisp-edges}
+.lcd-bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:center}
+#app.view-both #workspace{display:flex;align-items:flex-start;gap:14px;padding:10px 14px}
+#app.view-both #lcd-pane{display:flex;position:sticky;top:58px;flex:0 0 auto}
+#app.view-both #lcd-canvas{width:min(360px,34vw);height:min(360px,34vw)}
+#app.view-both #mixer-strips{padding:0}
+#app.view-lcd #bbs-pane{display:none}
+#app.view-lcd #workspace{display:flex;align-items:center;justify-content:center;padding:12px}
+#app.view-lcd #lcd-pane{display:flex}
+#app.view-lcd #lcd-canvas{width:min(92vw,calc(100vh - 136px));height:min(92vw,calc(100vh - 136px))}
+#app.lcd-clean{padding-bottom:0}
+#app.lcd-clean #topbar,#app.lcd-clean .lcd-bar{display:none}
+#app.lcd-clean #workspace{padding:0}
+#app.lcd-clean #lcd-canvas{width:min(98vw,98vh);height:min(98vw,98vh)}
+html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!important}
+@media (max-width: 960px) {
+  #app.view-both #workspace{flex-direction:column;align-items:center}
+  #app.view-both #lcd-pane{position:static}
+  #app.view-both #lcd-canvas{width:min(86vw,380px);height:min(86vw,380px)}
+  #app.view-both #bbs-pane{width:100%}
+}
 
 @media (max-width: 1020px) {
   .bus-main-row{grid-template-columns:180px 1fr}
@@ -225,7 +243,7 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="link-tip" class="hidden" role="tooltip"></div>
 
-<div id="app">
+<div id="app" class="view-bbs">
   <header id="topbar">
     <div class="brand">
       <svg viewBox="216 807 1585 354" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SUM-1"><defs><linearGradient id="sum1-grad" x1="0" y1="827.312" x2="0" y2="1141.59" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb400"/><stop offset="1" stop-color="#7800ff"/></linearGradient><mask id="sum-cut" maskUnits="userSpaceOnUse" x="215" y="807" width="1200" height="354"><rect x="215" y="807" width="1200" height="354" fill="#fff"/><rect x="215" y="964" width="1186.06" height="45.26" fill="#000"/></mask><mask id="one-halo" maskUnits="userSpaceOnUse" x="1470" y="807" width="320" height="354"><rect x="1470" y="807" width="320" height="354" fill="#fff"/><path d="M1580.75,1135.36h96.02V829.81H1504.72v78.933h76.03V1135.36Z" fill="#000" stroke="#000" stroke-width="22" stroke-linejoin="round"/></mask></defs><g fill="url(#sum1-grad)" mask="url(#sum-cut)"><path d="M240.7,926.988c0,85.482,86.935,87.662,150.59,91.662,40.012,2.55,70.93,5.82,70.93,28.01,0,16.73-17.823,25.1-55.653,25.1-47.65,0-72.021-13.1-72.021-38.92H236.7c0,69.84,55.653,108.76,163.685,108.76,102.939,0,158.592-35.29,158.592-106.94,0-80.755-96.028-78.936-166.231-84.392-30.191-2.183-55.653-5.82-55.653-24.371,0-17.1,19.642-28.736,55.653-28.736,37.466,0,63.655,12.367,63.655,37.466h97.484c0-69.476-55.653-107.3-156.774-107.3C297.812,827.322,240.7,863.7,240.7,926.988Z"/><path d="M753.225,1141.6c103.667,0,162.958-45.11,162.958-123.68V831.687H820.154V1015.74c0,29.1-23.643,45.11-66.929,45.11s-67.293-16.01-67.293-45.11V831.687H589.9V1017.92C589.9,1096.49,649.558,1141.6,753.225,1141.6Z"/><path d="M958.015,1137.23h93.845V930.262l85.12,162.6h67.65l80.76-159.325v203.7h93.84V831.687H1247.56l-77.12,144.77-80.75-144.77H958.015V1137.23Z"/></g><rect x="1475.01" y="964" width="306" height="45.26" fill="#7a02fc" mask="url(#one-halo)"/><path d="M1580.75,1135.36h96.02V829.81H1504.72v78.933h76.03V1135.36Z" fill="url(#sum1-grad)"/></svg>
@@ -263,8 +281,14 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
       </div>
 
       <div class="top-grp">
+        <span class="grp-lbl">View</span>
+        <button id="btn-view-bbs" data-view="bbs" class="active" title="BBS Mixer Only">BBS</button>
+        <button id="btn-view-both" data-view="both" title="Split BBS + Hardware LCD">Both</button>
+        <button id="btn-view-lcd" data-view="lcd" title="Hardware LCD Only [L]">LCD</button>
+      </div>
+
+      <div class="top-grp">
         <button id="btn-midi-deck" title="Toggle USB-MIDI Controller Deck"><span id="midi-top-dot" class="fx-dot"></span> MIDI</button>
-        <button id="btn-lcd-open" title="Large Hardware Screen Mirror [L]">LCD</button>
         <button id="btn-save" title="Save all settings to SUM-1 flash [Ctrl+S]">SAVE</button>
         <button id="btn-toggle-all" title="Collapse or expand all mixer strips">Collapse All</button>
         <button id="btn-glo-open" title="SUM-1 GLO settings and USB Tech diagnostics">GLO</button>
@@ -276,9 +300,24 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
     </div>
   </header>
 
-  <section id="midi-deck" class="hidden" aria-label="USB-MIDI Controller Deck"></section>
-
-  <main id="mixer-strips" aria-label="SUM-1 Horizontal Mixer Strips"></main>
+  <div id="workspace">
+    <section id="lcd-pane" aria-label="Hardware LCD Mirror">
+      <div id="lcd-frame"><canvas id="lcd-canvas" width="480" height="480"></canvas></div>
+      <div class="lcd-bar">
+        <button data-lcd="auto" class="active">AUTO</button>
+        <button data-lcd="0">MIXER</button>
+        <button data-lcd="3">MIDI</button>
+        <button data-lcd="1">TECH</button>
+        <button data-lcd="2">GLO</button>
+        <button id="btn-lcd-fs">Full</button>
+        <button id="btn-lcd-clean" title="Hide chrome (double-click screen to restore)">Clean</button>
+      </div>
+    </section>
+    <div id="bbs-pane">
+      <section id="midi-deck" class="hidden" aria-label="USB-MIDI Controller Deck"></section>
+      <main id="mixer-strips" aria-label="SUM-1 Horizontal Mixer Strips"></main>
+    </div>
+  </div>
 </div>
 
 <!-- Wi-Fi & MIDI Port Setup Modal -->
@@ -323,21 +362,6 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
     <button id="btn-diag-refresh" class="mini-btn">Refresh</button>
   </div>
   <div id="diag-summary"><span class="muted">Connect SUM-1 to view live diagnostics.</span></div>
-</div>
-
-<!-- Large Hardware Screen Mirror Modal -->
-<div id="modal-lcd" class="hidden" aria-label="Hardware LCD Mirror">
-  <div id="lcd-frame"><canvas id="lcd-canvas" width="480" height="480"></canvas></div>
-  <div class="lcd-bar">
-    <button data-lcd="auto" class="active">AUTO</button>
-    <button data-lcd="0">MIXER</button>
-    <button data-lcd="3">MIDI</button>
-    <button data-lcd="1">TECH</button>
-    <button data-lcd="2">GLO</button>
-    <button id="btn-lcd-fs">Full</button>
-    <button id="btn-lcd-clean" title="Hide controls (double-tap screen to restore)">Clean</button>
-    <button id="btn-lcd-close">Close</button>
-  </div>
 </div>
 
 <!-- Embedded User Guide Modal -->

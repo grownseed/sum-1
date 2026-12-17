@@ -584,7 +584,7 @@ assert.ok(rawHtml.includes('ch-rng-'), 'Channel vocal range select missing');
 assert.ok(rawHtml.includes('ch-root-'), 'Channel root key select missing');
 assert.ok(rawHtml.includes('collapsed-meter'), 'Collapsed mini-meter missing');
 assert.ok(rawHtml.includes('btn-midi-deck') && rawHtml.includes('id="midi-deck"'), 'USB-MIDI Deck UI missing');
-assert.ok(rawHtml.includes('btn-lcd-open') && rawHtml.includes('id="modal-lcd"'), 'Hardware LCD Mirror UI missing');
+assert.ok(rawHtml.includes('btn-view-lcd') && rawHtml.includes('btn-view-both') && rawHtml.includes('id="lcd-pane"'), 'Hardware LCD workspace view missing');
 assert.ok(rawHtml.includes('id="hw-pill"') && rawHtml.includes('id="fbank-pill"'), 'Topbar HW/fader pills missing');
 assert.ok(rawHtml.includes('id="link-tip"') && rawHtml.includes('button.unavail'), 'Context-aware link tip UI missing');
 assert.ok(rawHtml.includes('EXT SYNC'), '3-way MIDI CLK selector missing');
@@ -604,7 +604,7 @@ assert.ok(hostedHtml.includes('Direct Mutes and Quick Mix Scenes'), 'Hosted BBS 
 assert.ok(hostedHtml.includes('manifest.webmanifest'), 'Hosted BBS must link manifest.webmanifest');
 assert.ok(hostedHtml.includes("serviceWorker.register('./sw.js')"), 'Hosted BBS must register ./sw.js');
 assert.ok(hostedHtml.includes('id="link-tip"'), 'Hosted BBS must include link-tip tooltip');
-assert.ok(hostedHtml.includes('btn-lcd-open') && hostedHtml.includes('id="modal-lcd"'), 'Hosted BBS must include LCD Mirror UI');
+assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-both') && hostedHtml.includes('id="lcd-pane"'), 'Hosted BBS must include LCD workspace view');
 
 // 9. LCD Canvas Mirror smoke test across all 4 screens & both boards
 {
