@@ -6,6 +6,8 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 import {
+  BOARD_NAMES,
+  FADER_BANKS,
   FX_META,
   MIDI_BANK_NAMES,
   MIDI_TEMPLATES,
@@ -179,6 +181,8 @@ assert.equal(sysexDecode(new Uint8Array([0xf0, 0x7d, 0x46, 0x31, 0x00, 0x01, 0xf
   ddv.setUint32(12, 690, true);
   ddv.setUint32(16, 2000, true);
   diag[20] = 58;
+  diag[22] = 2 | (3 << 6); // wifiClients=2, faderBank=3 (RVB)
+  diag[23] = 4 | (2 << 4); // probed=4, boardId=2 (SMK-37 Elite)
   diag[24] = 100; diag[25] = 0; ddv.setUint16(26, 2, true);
   diag.set(new TextEncoder().encode('192.168.4.1'), 40);
   diag.set(new TextEncoder().encode('0.4.0'), 56);
@@ -187,6 +191,12 @@ assert.equal(sysexDecode(new Uint8Array([0xf0, 0x7d, 0x46, 0x31, 0x00, 0x01, 0xf
   assert.equal(pd.isrMaxUs, 42);
   assert.equal(pd.alnkMaxUs, 690);
   assert.equal(pd.busLoadPct, 58);
+  assert.equal(pd.wifiClients, 2);
+  assert.equal(pd.faderBank, 3);
+  assert.equal(FADER_BANKS[pd.faderBank], 'RVB');
+  assert.equal(pd.probed, 4);
+  assert.equal(pd.boardId, 2);
+  assert.equal(BOARD_NAMES[pd.boardId], 'SMK-37 Elite');
   assert.equal(pd.channels[0].deliveryPct, 100);
   assert.equal(pd.channels[0].underruns, 2);
   assert.equal(pd.wifiIp, '192.168.4.1');
@@ -486,6 +496,8 @@ assert.ok(rawHtml.includes('ch-rng-'), 'Channel vocal range select missing');
 assert.ok(rawHtml.includes('ch-root-'), 'Channel root key select missing');
 assert.ok(rawHtml.includes('collapsed-meter'), 'Collapsed mini-meter missing');
 assert.ok(rawHtml.includes('btn-midi-deck') && rawHtml.includes('id="midi-deck"'), 'USB-MIDI Deck UI missing');
+assert.ok(rawHtml.includes('id="hw-pill"') && rawHtml.includes('id="fbank-pill"'), 'Topbar HW/fader pills missing');
+assert.ok(rawHtml.includes('Scene + MIDI snapshot loaded'), 'Version 2 MIDI snapshot import missing');
 assert.ok(!rawHtml.includes('id="inspector"'), 'Global inspector panel should be removed');
 for (const forbidden of ['mediabunny', 'viz-canvas', 'stage-pop', 'graphics-only', 'shader-open']) {
   assert.ok(!rawHtml.includes(forbidden), `Unexpected VizardFM artifact "${forbidden}" in packed BBS`);

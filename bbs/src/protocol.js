@@ -131,6 +131,8 @@ export const P_MIDI = {
 };
 
 export const MIDI_BANK_NAMES = ['SYNTH', 'MOD/FX', 'MIX/USR', 'MULTI'];
+export const BOARD_NAMES = ['FM-1', 'SMK-37 Pro', 'SMK-37 Elite', 'MKE-P37'];
+export const FADER_BANKS = ['LVL', 'PAN', 'ECH', 'RVB'];
 export const MIDI_DEF_CC_NUM = [74, 71, 73, 72, 1, 11, 91, 93, 7, 10, 64, 75];
 export const MIDI_DEF_CC_VAL = [96, 24, 16, 48, 0, 127, 32, 0, 100, 64, 0, 64];
 export const MIDI_DEF_CC_LBL = ['CUT', 'RES', 'ATK', 'REL', 'MOD', 'EXP', 'REV', 'CHO', 'VOL', 'PAN', 'SUS', 'BRT'];
@@ -350,6 +352,8 @@ export function createDefaultState() {
       bleEnabled: false,
       usbInHost: true,
       batteryPct: 85,
+      boardId: -1,
+      faderBank: 0,
     },
     diag: null,
     midi: {
@@ -647,8 +651,10 @@ export function parseSysDiag(buf) {
     usbRun: Boolean(hw & 32),
     usbInHost: Boolean(hw & 64),
     usbDevConn: Boolean(hw & 128),
-    wifiClients: sub[22],
-    probed: sub[23],
+    wifiClients: sub[22] & 0x3f,
+    faderBank: (sub[22] >> 6) & 0x03,
+    probed: sub[23] & 0x0f,
+    boardId: (sub[23] >> 4) & 0x0f,
     channels,
     wifiIp: readStr(40, 16),
     version: readStr(56, 6),

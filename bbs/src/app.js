@@ -1,5 +1,5 @@
 import {
-  FX_META, IN_MODES, LOW_CUTS,
+  BOARD_NAMES, FADER_BANKS, FX_META, IN_MODES, LOW_CUTS,
   MIDI_BANK_NAMES, MIDI_DEF_CC_LBL, MIDI_DEF_CC_NUM, MIDI_DEF_CC_VAL, MIDI_TEMPLATES,
   PARAM_GROUP, PKT_TYPE, P_ACT, P_DUCK, P_EQ, P_GLO, P_IN, P_MIDI, P_STRIP, P_VOC, SCOPE,
   VOC_CARRIERS, VOC_CHORDS, VOC_ROOTS, VOC_SCALES, WHITE_KEY_LABELS,
@@ -440,6 +440,9 @@ function handleIncomingPacket(pkt) {
 
   if (pkt.type === PKT_TYPE.SYS_DIAG) {
     state.diag = pkt.data;
+    if (typeof pkt.data.boardId === 'number') state.sys.boardId = pkt.data.boardId;
+    if (typeof pkt.data.faderBank === 'number') state.sys.faderBank = pkt.data.faderBank;
+    renderHeaderState();
     renderSysDiagTable();
     return;
   }
@@ -1661,6 +1664,22 @@ function renderHeaderState() {
   if (saveBtn) saveBtn.classList.toggle('warn', state.saveDirty);
   const batEl = $('bat-pill');
   if (batEl) batEl.textContent = `BAT ${state.sys.batteryPct}%`;
+  const hwEl = $('hw-pill');
+  if (hwEl) {
+    const valid = state.sys.boardId >= 0 && state.sys.boardId < BOARD_NAMES.length;
+    hwEl.classList.toggle('hidden', !valid);
+    if (valid) hwEl.textContent = BOARD_NAMES[state.sys.boardId];
+  }
+  const fbEl = $('fbank-pill');
+  if (fbEl) {
+    const showFb = state.sys.boardId > 0;
+    fbEl.classList.toggle('hidden', !showFb);
+    if (showFb) {
+      const fb = state.sys.faderBank & 3;
+      fbEl.textContent = `F:${FADER_BANKS[fb] || 'LVL'}`;
+      fbEl.classList.toggle('warn', fb > 0);
+    }
+  }
   syncHeaderSoloButton();
 }
 
@@ -2220,9 +2239,23 @@ function wireStaticControls() {
     transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MST_DAC, state.master.dacEnabled ? 1 : 0);
   };
 
-  // Snapshot Export / Import JSON
+  // Snapshot Export / Import JSON (Mixer + Quick Scenes/Master + 4-port MIDI profiles)
   $('btn-snap-export').onclick = () => {
-    const payload = { version: 1, ch: state.ch, master: state.master };
+    const payload = {
+      version: 2,
+      ch: state.ch,
+      master: state.master,
+      midi: {
+        activePort: state.midi.activePort,
+        bank: state.midi.bank,
+        layerAll: state.midi.layerAll,
+        ports: state.midi.ports.map((mp) => ({
+          ch: mp.ch, cable: mp.cable, vel: mp.vel, oct: mp.oct,
+          keyMode: mp.keyMode, clkEn: mp.clkEn, pgm: mp.pgm, multiCcIdx: mp.multiCcIdx,
+          ccNum: mp.ccNum, ccVal: mp.ccVal, ccLbl: mp.ccLbl,
+        })),
+      },
+    };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -2348,6 +2381,56 @@ function wireStaticControls() {
       cmds.push([SCOPE.MASTER, PARAM_GROUP.DUCK, 0, P_DUCK.REL, m.duck.rel]);
       queueFx(SCOPE.MASTER, prevMstFx, m.fx, 13);
 
+      const lblCmds = [];
+      let hasMidiSnap = false;
+      if (data.midi && Array.isArray(data.midi.ports)) {
+        hasMidiSnap = true;
+        const mm = state.midi;
+        mm.activePort = Math.max(0, Math.min(3, (data.midi.activePort ?? mm.activePort) | 0));
+        mm.bank = Math.max(0, Math.min(3, (data.midi.bank ?? mm.bank) | 0));
+        mm.layerAll = Boolean(data.midi.layerAll);
+        for (let p = 0; p < 4; p++) {
+          const sp = data.midi.ports[p];
+          const mp = mm.ports[p];
+          if (!sp || !mp) continue;
+          if (sp.ch != null) mp.ch = Math.max(0, Math.min(15, sp.ch | 0));
+          if (sp.cable != null) mp.cable = Math.max(0, Math.min(15, sp.cable | 0));
+          if (sp.vel != null) mp.vel = Math.max(1, Math.min(127, sp.vel | 0));
+          if (sp.oct != null) mp.oct = Math.max(-3, Math.min(3, sp.oct | 0));
+          if (sp.keyMode != null) mp.keyMode = sp.keyMode ? 1 : 0;
+          if (sp.clkEn != null) mp.clkEn = Boolean(sp.clkEn);
+          if (sp.pgm != null) mp.pgm = sp.pgm === 255 ? 255 : Math.max(0, Math.min(127, sp.pgm | 0));
+          if (sp.multiCcIdx != null) mp.multiCcIdx = Math.max(0, Math.min(11, sp.multiCcIdx | 0));
+          cmds.push([p, PARAM_GROUP.MIDI, 0, P_MIDI.CH, mp.ch]);
+          cmds.push([p, PARAM_GROUP.MIDI, 0, P_MIDI.CABLE, mp.cable]);
+          cmds.push([p, PARAM_GROUP.MIDI, 0, P_MIDI.VEL, mp.vel]);
+          cmds.push([p, PARAM_GROUP.MIDI, 0, P_MIDI.OCT, mp.oct]);
+          cmds.push([p, PARAM_GROUP.MIDI, 0, P_MIDI.KEY_MODE, mp.keyMode]);
+          cmds.push([p, PARAM_GROUP.MIDI, 0, P_MIDI.CLK_EN, mp.clkEn ? 1 : 0]);
+          if (mp.pgm < 128) cmds.push([p, PARAM_GROUP.MIDI, 0, P_MIDI.PGM, mp.pgm]);
+          cmds.push([p, PARAM_GROUP.MIDI, 0, P_MIDI.MULTI_IDX, mp.multiCcIdx]);
+          for (let i = 0; i < 12; i++) {
+            if (Array.isArray(sp.ccNum) && sp.ccNum[i] != null) {
+              mp.ccNum[i] = Math.max(0, Math.min(127, sp.ccNum[i] | 0));
+              cmds.push([p, PARAM_GROUP.MIDI, i, P_MIDI.CC_NUM, mp.ccNum[i]]);
+            }
+            if (Array.isArray(sp.ccVal) && sp.ccVal[i] != null) {
+              mp.ccVal[i] = Math.max(0, Math.min(127, sp.ccVal[i] | 0));
+              cmds.push([p, PARAM_GROUP.MIDI, i, P_MIDI.CC_VAL, mp.ccVal[i]]);
+            }
+            if (Array.isArray(sp.ccLbl) && typeof sp.ccLbl[i] === 'string') {
+              mp.ccLbl[i] = sp.ccLbl[i].toUpperCase().slice(0, 4) || mp.ccLbl[i];
+              lblCmds.push([p, i, mp.ccLbl[i]]);
+            }
+          }
+        }
+        cmds.push([mm.activePort, PARAM_GROUP.MIDI, 0, P_MIDI.ACTIVE_PORT, mm.activePort]);
+        cmds.push([mm.activePort, PARAM_GROUP.MIDI, 0, P_MIDI.BANK, mm.bank]);
+        cmds.push([mm.activePort, PARAM_GROUP.MIDI, 0, P_MIDI.LAYER_ALL, mm.layerAll ? 1 : 0]);
+        renderMidiDeck();
+        syncMidiTopDot();
+      }
+
       markDirtyLocal();
       syncMasterStripDom();
       syncFxPillsDom(SCOPE.MASTER);
@@ -2363,7 +2446,14 @@ function wireStaticControls() {
           await new Promise((r) => setTimeout(r, 15));
         }
       }
-      showToast('Scene snapshot loaded');
+      for (let idx = 0; idx < lblCmds.length; idx++) {
+        const [p, ccIdx, lbl] = lblCmds[idx];
+        transport.sendMidiLabel(p, ccIdx, lbl);
+        if (transport.mode === 'BLE' && ((idx + 1) % 4 === 0)) {
+          await new Promise((r) => setTimeout(r, 15));
+        }
+      }
+      showToast(hasMidiSnap ? 'Scene + MIDI snapshot loaded' : 'Scene snapshot loaded');
     } catch (err) {
       showToast(`Import error: ${err?.message || err}`);
     }
