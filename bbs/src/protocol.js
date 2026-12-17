@@ -349,6 +349,7 @@ export function createDefaultState() {
       wifiLink: 0,
       wifiRssi: 0,
       midiClkOn: true,
+      midiClkMode: 1,
       bleEnabled: false,
       usbInHost: true,
       batteryPct: 85,
@@ -535,13 +536,17 @@ export function parseBusSnapshot(buf) {
       const off = 26 + i * 4;
       fx.push([sub[off], sub[off + 1], sub[off + 2], sub[off + 3]]);
     }
+    const bleByte = sub[17];
+    const rawClkMode = (bleByte >> 1) & 0x03;
+    const midiClkMode = (rawClkMode > 0 && rawClkMode <= 2) ? rawClkMode : ((fl & 16) ? 1 : 0);
     return {
       busId: -1,
       masterMute: Boolean(fl & 1),
       dacEnabled: Boolean(fl & 2),
       masterMono: Boolean(fl & 4),
       bpmRunning: Boolean(fl & 8),
-      midiClkOn: Boolean(fl & 16),
+      midiClkOn: midiClkMode !== 0,
+      midiClkMode,
       saveDirty: Boolean(fl & 32),
       fxBypass: Boolean(fl & 64),
       fadeOut: Boolean(fl & 128),
@@ -555,7 +560,7 @@ export function parseBusSnapshot(buf) {
       usbRole: sub[14],
       pollMode: sub[15],
       wifiMode: sub[16],
-      bleEnabled: Boolean(sub[17]),
+      bleEnabled: Boolean(bleByte & 1),
       eq: {
         low: dv.getInt8(18),
         mid: dv.getInt8(19),

@@ -350,6 +350,8 @@ function handleIncomingPacket(pkt) {
     state.sys.wifiMode = m.wifiMode;
     state.sys.wifiLink = m.wifiLink;
     state.sys.midiClkOn = m.midiClkOn;
+    if (!m.midiClkOn) state.sys.midiClkMode = 0;
+    else if (state.sys.midiClkMode === 0) state.sys.midiClkMode = 1;
     state.sys.wifiRssi = m.wifiRssi;
     state.sys.usbInHost = m.usbInHost;
     if (m.selectedCh !== state.selectedScope) selectScope(m.selectedCh);
@@ -395,6 +397,7 @@ function handleIncomingPacket(pkt) {
       state.sys.pollMode = s.pollMode;
       state.sys.wifiMode = s.wifiMode;
       state.sys.midiClkOn = s.midiClkOn;
+      state.sys.midiClkMode = s.midiClkMode ?? (s.midiClkOn ? 1 : 0);
       state.sys.bleEnabled = s.bleEnabled;
       syncMasterStripDom();
       syncFxPillsDom(SCOPE.MASTER);
@@ -1692,7 +1695,7 @@ function syncGloModalControls() {
   if ($('glo-poll-mode')) $('glo-poll-mode').value = String(state.sys.pollMode);
   if ($('glo-wifi-mode')) $('glo-wifi-mode').value = String(state.sys.wifiMode);
   if ($('glo-ble-en')) $('glo-ble-en').classList.toggle('active', state.sys.bleEnabled);
-  if ($('glo-midi-clk')) $('glo-midi-clk').classList.toggle('active', state.sys.midiClkOn);
+  if ($('glo-midi-clk')) $('glo-midi-clk').value = String(state.sys.midiClkMode ?? (state.sys.midiClkOn ? 1 : 0));
   if ($('glo-dac-out')) $('glo-dac-out').classList.toggle('active', state.master.dacEnabled);
 }
 
@@ -2322,10 +2325,12 @@ function wireStaticControls() {
     syncGloModalControls();
     transport.sendParam(SCOPE.SYS, PARAM_GROUP.GLO, 0, P_GLO.BLE_EN, state.sys.bleEnabled ? 1 : 0);
   };
-  $('glo-midi-clk').onclick = () => {
-    state.sys.midiClkOn = !state.sys.midiClkOn;
+  $('glo-midi-clk').onchange = (e) => {
+    const mode = Math.max(0, Math.min(2, Number(e.target.value) | 0));
+    state.sys.midiClkMode = mode;
+    state.sys.midiClkOn = mode !== 0;
     syncGloModalControls();
-    transport.sendParam(SCOPE.SYS, PARAM_GROUP.GLO, 0, P_GLO.MIDI_CLK, state.sys.midiClkOn ? 1 : 0);
+    transport.sendParam(SCOPE.SYS, PARAM_GROUP.GLO, 0, P_GLO.MIDI_CLK, mode);
   };
   $('glo-dac-out').onclick = () => {
     state.master.dacEnabled = !state.master.dacEnabled;

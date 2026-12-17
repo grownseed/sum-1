@@ -168,11 +168,28 @@ assert.equal(sysexDecode(new Uint8Array([0xf0, 0x7d, 0x46, 0x31, 0x00, 0x01, 0xf
   const pms = parseBusSnapshot(mstSnap);
   assert.equal(pms.busId, -1);
   assert.equal(pms.dacEnabled, true);
+  assert.equal(pms.midiClkOn, true);
+  assert.equal(pms.midiClkMode, 1);
   assert.equal(pms.saveDirty, true);
   assert.equal(pms.bpm, 132);
   assert.equal(pms.fx.length, 13);
   assert.deepEqual(pms.eq, { low: 4, mid: -2, frq: 192, hi: 6 });
   assert.deepEqual(pms.duck, { src: 1, dep: 200, thr: 90, rel: 80 });
+
+  // 3-way MIDI CLK encoding in master snapshot out[17] bits 1..2 (0=OFF, 1=MASTER, 2=EXT SYNC)
+  mstSnap[17] = 1 | (2 << 1);
+  mdv.setUint16(78, crc16(mstSnap, 78), true);
+  const pmsExt = parseBusSnapshot(mstSnap);
+  assert.equal(pmsExt.bleEnabled, true);
+  assert.equal(pmsExt.midiClkOn, true);
+  assert.equal(pmsExt.midiClkMode, 2);
+
+  mstSnap[5] = 0b00100010; // midiClk bit 0
+  mstSnap[17] = 0;
+  mdv.setUint16(78, crc16(mstSnap, 78), true);
+  const pmsOff = parseBusSnapshot(mstSnap);
+  assert.equal(pmsOff.midiClkOn, false);
+  assert.equal(pmsOff.midiClkMode, 0);
 
   const diag = new Uint8Array(64);
   const ddv = new DataView(diag.buffer);
@@ -564,6 +581,7 @@ assert.ok(rawHtml.includes('collapsed-meter'), 'Collapsed mini-meter missing');
 assert.ok(rawHtml.includes('btn-midi-deck') && rawHtml.includes('id="midi-deck"'), 'USB-MIDI Deck UI missing');
 assert.ok(rawHtml.includes('id="hw-pill"') && rawHtml.includes('id="fbank-pill"'), 'Topbar HW/fader pills missing');
 assert.ok(rawHtml.includes('id="link-tip"') && rawHtml.includes('button.unavail'), 'Context-aware link tip UI missing');
+assert.ok(rawHtml.includes('EXT SYNC'), '3-way MIDI CLK selector missing');
 assert.ok(rawHtml.includes('Scene + MIDI snapshot loaded'), 'Version 2 MIDI snapshot import missing');
 assert.ok(!rawHtml.includes('id="inspector"'), 'Global inspector panel should be removed');
 for (const forbidden of ['mediabunny', 'viz-canvas', 'stage-pop', 'graphics-only', 'shader-open']) {
