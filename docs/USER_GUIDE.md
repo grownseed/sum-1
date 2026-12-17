@@ -356,20 +356,18 @@ Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: o
 
 ## Browser-Based Sister (BBS) & Connectivity
 
-SUM-1 includes a built-in full-screen web mixer (**BBS**, controls and meters
-only — no audio is streamed over BBS) reachable over four transports:
+SUM-1 includes a full-screen web mixer (**BBS**, controls and meters only — no audio is streamed over BBS) with two ways to open it depending on your connection:
 
-- **Wi-Fi (WebSocket):** connect to the `SUM-1` SoftAP (`SUM1DEBUG`,
-  `http://192.168.4.1`) or join your Wi-Fi network in STA mode (`http://<ip>` or
-  `http://sum1.local`).
-- **USB-C Network (CDC-NCM):** when in `DEVICE (PC)` mode (or `AUTO` plugged
-  into a computer), open `http://192.168.8.1` directly over USB-C — works even
-  with Wi-Fi turned off.
-- **USB WebMIDI:** in `DEVICE (PC)` mode, click **USB MIDI** in BBS (Chrome/Edge)
-  to connect over standard 7-bit SysEx (`SUM-1 FM-1` or `SUM-1 SMK-37 ...`).
-- **BLE-MIDI (`SUM-1 XXXX`):** in Chrome/Edge (with Web Bluetooth enabled), click
-  **BLE-MIDI** in BBS and select `SUM-1 XXXX` (shown in **GLO**). Works
-  alongside live USB Host audio and Wi-Fi.
+**1. Direct from SUM-1 (HTTP WebSocket):**
+- **Wi-Fi (WebSocket):** connect to the `SUM-1` SoftAP (`SUM1DEBUG`, `http://192.168.4.1`) or join your Wi-Fi network in STA mode (`http://<ip>` or `http://sum1.local`).
+- **USB-C Network (CDC-NCM):** when in `DEVICE (PC)` mode (or `AUTO` plugged into a computer), open `http://192.168.8.1` directly over USB-C — works even with Wi-Fi turned off.
+
+**2. Hosted online / offline PWA ([https://sum-1.io/bbs/](https://sum-1.io/bbs/)):**
+- **BLE-MIDI (`SUM-1 XXXX`):** open `https://sum-1.io/bbs/` in Chrome/Edge (with Web Bluetooth enabled), click **BLE**, and select `SUM-1 XXXX` (shown in **GLO**). Works alongside live USB Host audio without joining SUM-1's Wi-Fi.
+- **USB WebMIDI:** in `DEVICE (PC)` mode, open `https://sum-1.io/bbs/` in Chrome/Edge and click **USB MIDI** to connect over standard 7-bit SysEx (`SUM-1 FM-1` or `SUM-1 SMK-37 ...`).
+- **Offline PWA install:** install `https://sum-1.io/bbs/` (Add to Home Screen / Install App) once so BLE-MIDI and USB WebMIDI keep working even with no Wi-Fi or internet connection.
+
+Unavailable transport buttons are greyed out with a hover/tap info bubble explaining why (browsers require HTTPS for BLE-MIDI and WebMIDI SysEx, and block LAN WebSockets from HTTPS pages).
 
 The top-bar Bluetooth icon shows **dim grey** when BLE is off, **blue** when
 advertising, and **cyan** when a BLE-MIDI client is connected.

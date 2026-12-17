@@ -24,6 +24,7 @@
         <a href="index.html#screenshots">Screenshots</a>
         <a href="index.html#quick-start">Quick Start</a>
         <a href="index.html#specs">Specs</a>
+        <a href="bbs/">BBS</a>
         <a class="nav-active" href="docs.html" aria-current="page">Docs</a>
         <a class="nav-cta" href="index.html#flash">Flash &amp; Download</a>
       </nav>
@@ -95,7 +96,7 @@
             </div>
             <div class="card">
               <h3>Optional browser screen</h3>
-              <p>Need wider faders and sliders? Open the built-in <strong>Browser-Based &ldquo;Sister&rdquo; (BBS)</strong> over Wi-Fi, USB-C, WebMIDI, or Bluetooth MIDI.</p>
+              <p>Need wider faders and sliders? Open the built-in <strong>Browser-Based &ldquo;Sister&rdquo; (BBS)</strong> over Wi-Fi / USB-C, or launch the installable PWA at <a href="bbs/">sum-1.io/bbs/</a> for BLE-MIDI &amp; USB WebMIDI.</p>
             </div>
           </div>
         </section>
@@ -374,12 +375,13 @@
 
         <section id="bbs" class="docs-sec">
           <h2>Browser-Based &ldquo;Sister&rdquo; (BBS) &amp; Connectivity</h2>
-          <p>SUM-1 serves a self-hosted full-screen web mixer directly from flash (controls and live meters only &mdash; audio always exits the 3.5 mm jack) over four transports:</p>
+          <p>SUM-1 includes a full-screen web mixer (controls and live meters only &mdash; audio always exits the 3.5 mm jack) with two ways to connect depending on transport:</p>
           <ul>
-            <li><strong>Wi-Fi (WebSocket):</strong> Join the <code>SUM-1</code> SoftAP (password <code>SUM1DEBUG</code>, <code>http://192.168.4.1</code>) or connect to your router in STA mode (<code>http://sum1.local</code> or shown IP).</li>
-            <li><strong>USB-C Network (CDC-NCM):</strong> When connected to a computer in <code>DEVICE (PC)</code> or <code>AUTO</code> mode, open <code>http://192.168.8.1</code> directly over USB-C.</li>
-            <li><strong>USB WebMIDI:</strong> In <code>DEVICE (PC)</code> mode, click <strong>USB WebMIDI</strong> in BBS (Chrome/Edge) for standard 7-bit SysEx sync.</li>
-            <li><strong>BLE-MIDI (<code>SUM-1 XXXX</code>):</strong> Click <strong>BLE-MIDI</strong> in BBS (Chrome/Edge with Web Bluetooth) while keeping live USB Host audio active.</li>
+            <li><strong>Direct from SUM-1 — Wi-Fi (WebSocket):</strong> Join the <code>SUM-1</code> SoftAP (password <code>SUM1DEBUG</code>, <code>http://192.168.4.1</code>) or connect to your router in STA mode (<code>http://sum1.local</code> or shown IP).</li>
+            <li><strong>Direct from SUM-1 — USB-C Network (CDC-NCM):</strong> When connected to a computer in <code>DEVICE (PC)</code> or <code>AUTO</code> mode, open <code>http://192.168.8.1</code> directly over USB-C.</li>
+            <li><strong>Hosted PWA (<a href="bbs/">sum-1.io/bbs/</a>) — BLE-MIDI (<code>SUM-1 XXXX</code>):</strong> Open <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> in Chrome/Edge (with Web Bluetooth enabled) and click <strong>BLE</strong> while keeping live USB Host audio active.</li>
+            <li><strong>Hosted PWA (<a href="bbs/">sum-1.io/bbs/</a>) — USB WebMIDI:</strong> In <code>DEVICE (PC)</code> mode, open <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> in Chrome/Edge and click <strong>USB MIDI</strong> for standard 7-bit SysEx sync.</li>
+            <li><strong>Offline PWA install:</strong> Install <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> (Add to Home Screen / Install App) once so BLE-MIDI and USB WebMIDI keep working without Wi-Fi or internet. Unavailable transport buttons are greyed out with a hover/tap explanation bubble.</li>
           </ul>
         </section>
 
