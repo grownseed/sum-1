@@ -38,6 +38,7 @@ import {
   verifyPacketCrc,
 } from '../bbs/src/protocol.js';
 import { Fm1Transport, bleMidiDecodePacket, bleMidiEncodeSysex, getTransportAvailability } from '../bbs/src/io.js';
+import { renderLcdCanvas } from '../bbs/src/lcd.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -583,6 +584,7 @@ assert.ok(rawHtml.includes('ch-rng-'), 'Channel vocal range select missing');
 assert.ok(rawHtml.includes('ch-root-'), 'Channel root key select missing');
 assert.ok(rawHtml.includes('collapsed-meter'), 'Collapsed mini-meter missing');
 assert.ok(rawHtml.includes('btn-midi-deck') && rawHtml.includes('id="midi-deck"'), 'USB-MIDI Deck UI missing');
+assert.ok(rawHtml.includes('btn-lcd-open') && rawHtml.includes('id="modal-lcd"'), 'Hardware LCD Mirror UI missing');
 assert.ok(rawHtml.includes('id="hw-pill"') && rawHtml.includes('id="fbank-pill"'), 'Topbar HW/fader pills missing');
 assert.ok(rawHtml.includes('id="link-tip"') && rawHtml.includes('button.unavail'), 'Context-aware link tip UI missing');
 assert.ok(rawHtml.includes('EXT SYNC'), '3-way MIDI CLK selector missing');
@@ -602,6 +604,44 @@ assert.ok(hostedHtml.includes('Direct Mutes and Quick Mix Scenes'), 'Hosted BBS 
 assert.ok(hostedHtml.includes('manifest.webmanifest'), 'Hosted BBS must link manifest.webmanifest');
 assert.ok(hostedHtml.includes("serviceWorker.register('./sw.js')"), 'Hosted BBS must register ./sw.js');
 assert.ok(hostedHtml.includes('id="link-tip"'), 'Hosted BBS must include link-tip tooltip');
+assert.ok(hostedHtml.includes('btn-lcd-open') && hostedHtml.includes('id="modal-lcd"'), 'Hosted BBS must include LCD Mirror UI');
+
+// 9. LCD Canvas Mirror smoke test across all 4 screens & both boards
+{
+  const ops = [];
+  const mockCtx = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textBaseline: '',
+    textAlign: '',
+    save() {},
+    restore() {},
+    scale() {},
+    fillRect(x, y, w, h) { ops.push(['fill', x, y, w, h]); },
+    strokeRect(x, y, w, h) { ops.push(['rect', x, y, w, h]); },
+    fillText(t, x, y) { ops.push(['txt', String(t), x, y]); },
+  };
+  const mockCanvas = { width: 480, height: 480, getContext: () => mockCtx };
+  const st = createDefaultState();
+  st.ch[0].active = true; st.ch[0].srcRate = 44100; st.ch[0].srcChannels = 2; st.ch[0].fx[8][0] = 120;
+  st.ch[1].active = true; st.ch[1].srcRate = 16000; st.ch[1].srcChannels = 1;
+  st.midi.ports[0].connected = true; st.midi.ports[0].name = 'SHRUB';
+  const pk = { chL: [120, 80, 0, 0], chR: [110, 80, 0, 0], chHoldL: [150, 90, 0, 0], chHoldR: [140, 90, 0, 0], mstL: 160, mstR: 150, mstHoldL: 190, mstHoldR: 180 };
+  for (const boardId of [0, 2]) {
+    st.sys.boardId = boardId;
+    for (const scr of [0, 1, 2, 3]) {
+      st.kMode = scr === 0 ? 1 : 0;
+      st.selectedScope = scr === 0 ? 0 : -1;
+      st.focusedFx = 13;
+      st.tuner = { ch: 0, voiced: true, midi: 67, cents: 3 };
+      ops.length = 0;
+      renderLcdCanvas(mockCanvas, st, pk, { mode: scr, connected: true }, 1200);
+      assert.ok(ops.length > 20, `Expected draw ops on board=${boardId} screen=${scr}`);
+    }
+  }
+}
 const hostedScripts = [...hostedHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 assert.ok(hostedScripts.length >= 2, 'Hosted BBS must contain main bundle and SW registration scripts');
 for (const m of hostedScripts) new vm.Script(m[1]);

@@ -203,6 +203,13 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 #link-tip .tip-links{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
 #link-tip a{color:var(--mint);text-decoration:none;border:1px solid #234744;background:#0d2020;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700}
 #link-tip a:hover{border-color:var(--mint);background:#123330}
+#modal-lcd{position:fixed;inset:0;z-index:50;background:rgba(4,8,12,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}
+#lcd-frame{padding:10px;background:#0d141a;border:2px solid #26424a;border-radius:12px;box-shadow:0 16px 48px rgba(0,0,0,.85)}
+#lcd-canvas{display:block;width:min(90vw,calc(100vh - 96px));height:min(90vw,calc(100vh - 96px));border-radius:4px;image-rendering:pixelated;image-rendering:crisp-edges}
+.lcd-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}
+#modal-lcd.lcd-clean{padding:0;gap:0}
+#modal-lcd.lcd-clean #lcd-canvas{width:min(98vw,98vh);height:min(98vw,98vh)}
+#modal-lcd.lcd-clean .lcd-bar{display:none}
 
 @media (max-width: 1020px) {
   .bus-main-row{grid-template-columns:180px 1fr}
@@ -257,6 +264,7 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 
       <div class="top-grp">
         <button id="btn-midi-deck" title="Toggle USB-MIDI Controller Deck"><span id="midi-top-dot" class="fx-dot"></span> MIDI</button>
+        <button id="btn-lcd-open" title="Large Hardware Screen Mirror [L]">LCD</button>
         <button id="btn-save" title="Save all settings to SUM-1 flash [Ctrl+S]">SAVE</button>
         <button id="btn-toggle-all" title="Collapse or expand all mixer strips">Collapse All</button>
         <button id="btn-glo-open" title="SUM-1 GLO settings and USB Tech diagnostics">GLO</button>
@@ -315,6 +323,21 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
     <button id="btn-diag-refresh" class="mini-btn">Refresh</button>
   </div>
   <div id="diag-summary"><span class="muted">Connect SUM-1 to view live diagnostics.</span></div>
+</div>
+
+<!-- Large Hardware Screen Mirror Modal -->
+<div id="modal-lcd" class="hidden" aria-label="Hardware LCD Mirror">
+  <div id="lcd-frame"><canvas id="lcd-canvas" width="480" height="480"></canvas></div>
+  <div class="lcd-bar">
+    <button data-lcd="auto" class="active">AUTO</button>
+    <button data-lcd="0">MIXER</button>
+    <button data-lcd="3">MIDI</button>
+    <button data-lcd="1">TECH</button>
+    <button data-lcd="2">GLO</button>
+    <button id="btn-lcd-fs">Full</button>
+    <button id="btn-lcd-clean" title="Hide controls (double-tap screen to restore)">Clean</button>
+    <button id="btn-lcd-close">Close</button>
+  </div>
 </div>
 
 <!-- Embedded User Guide Modal -->

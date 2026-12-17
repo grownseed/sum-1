@@ -6,6 +6,7 @@ import {
   createDefaultState, formatDuckRel, formatEqFrq, formatFxParam, formatPan,
 } from './protocol.js';
 import { Fm1Transport, getTransportAvailability } from './io.js';
+import { renderLcdCanvas } from './lcd.js';
 
 const $ = (id) => document.getElementById(id);
 const state = createDefaultState();
@@ -39,6 +40,9 @@ let heldWhiteKeyMask = 0;
 let vocKeysDom = [];
 let meterDom = null;
 let midiDeckOpen = false;
+let lcdOpen = false;
+let lcdMode = 'auto';
+let lcdClean = false;
 const heldMidiNotes = new Map(); // domKeyIdx -> midiNote
 let transportAvail = getTransportAvailability();
 let tipAnchorBtn = null;
@@ -354,6 +358,8 @@ function handleIncomingPacket(pkt) {
     else if (state.sys.midiClkMode === 0) state.sys.midiClkMode = 1;
     state.sys.wifiRssi = m.wifiRssi;
     state.sys.usbInHost = m.usbInHost;
+    state.focusedFx = m.focusedFx;
+    state.kMode = m.kMode;
     if (m.selectedCh !== state.selectedScope) selectScope(m.selectedCh);
     syncMasterBadgesOnly();
     renderHeaderState();
@@ -399,6 +405,9 @@ function handleIncomingPacket(pkt) {
       state.sys.midiClkOn = s.midiClkOn;
       state.sys.midiClkMode = s.midiClkMode ?? (s.midiClkOn ? 1 : 0);
       state.sys.bleEnabled = s.bleEnabled;
+      state.sys.bleConnected = Boolean(s.bleConnected);
+      state.sys.uiScreen = s.uiScreen ?? 0;
+      state.sys.editPage = s.editPage ?? 0;
       syncMasterStripDom();
       syncFxPillsDom(SCOPE.MASTER);
       renderBusFxCards(SCOPE.MASTER);
@@ -1783,7 +1792,14 @@ function updateMetersLoop() {
     paint(md.mst.fillL, md.mst.holdL, md.mst.cFillL, dispPeaks.mstL, dispPeaks.mstHoldL);
     paint(md.mst.fillR, md.mst.holdR, md.mst.cFillR, dispPeaks.mstR, dispPeaks.mstHoldR);
 
-    if (now - lastDiagReqMs > 2000 && md.modalGlo && !md.modalGlo.classList.contains('hidden')) {
+    if (lcdOpen) {
+      renderLcdCanvas($('lcd-canvas'), state, dispPeaks, {
+        mode: lcdMode,
+        connected: transport.mode !== 'DISCONNECTED',
+      }, now);
+    }
+    const lcdTechActive = lcdOpen && ((lcdMode === 'auto' ? (state.sys.uiScreen || 0) : Number(lcdMode)) === 1);
+    if (now - lastDiagReqMs > 2000 && ((md.modalGlo && !md.modalGlo.classList.contains('hidden')) || lcdTechActive)) {
       lastDiagReqMs = now;
       transport.sendSyncReq();
     }
@@ -2201,11 +2217,32 @@ function wireStaticControls() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) transport.pokeReconnect();
   });
-  const modalIds = ['modal-wifi', 'modal-glo', 'modal-docs'];
+  const modalIds = ['modal-wifi', 'modal-glo', 'modal-docs', 'modal-lcd'];
+  const syncLcdUi = () => {
+    const ml = $('modal-lcd');
+    if (ml) {
+      ml.classList.toggle('hidden', !lcdOpen);
+      ml.classList.toggle('lcd-clean', lcdClean);
+    }
+    $('btn-lcd-open')?.classList.toggle('active', lcdOpen);
+    $('btn-lcd-clean')?.classList.toggle('active', lcdClean);
+    document.querySelectorAll('#modal-lcd [data-lcd]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lcd === String(lcdMode));
+    });
+  };
+  const setLcdOpen = (on) => {
+    lcdOpen = Boolean(on);
+    if (lcdOpen) closeAllModals('modal-lcd');
+    syncLcdUi();
+  };
   const closeAllModals = (exceptId = null) => {
     hideLinkTip();
     for (const id of modalIds) {
       if (id !== exceptId) $(id)?.classList.add('hidden');
+    }
+    if (exceptId !== 'modal-lcd') {
+      lcdOpen = false;
+      $('btn-lcd-open')?.classList.remove('active');
     }
   };
   const hasOpenModal = () => modalIds.some((id) => !$(id)?.classList.contains('hidden'));
@@ -2237,6 +2274,30 @@ function wireStaticControls() {
     if (!midiDeckOpen) releaseAllMidiNotes();
     renderMidiDeck();
   };
+  $('btn-lcd-open').onclick = () => setLcdOpen(!lcdOpen);
+  $('btn-lcd-close').onclick = () => setLcdOpen(false);
+  $('btn-lcd-clean').onclick = () => {
+    lcdClean = !lcdClean;
+    syncLcdUi();
+  };
+  $('btn-lcd-fs').onclick = () => {
+    const el = $('modal-lcd');
+    if (!el) return;
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else el.requestFullscreen?.().catch(() => {});
+  };
+  $('lcd-canvas').ondblclick = () => {
+    if (lcdClean) {
+      lcdClean = false;
+      syncLcdUi();
+    }
+  };
+  document.querySelectorAll('#modal-lcd [data-lcd]').forEach((btn) => {
+    btn.onclick = () => {
+      lcdMode = btn.dataset.lcd === 'auto' ? 'auto' : Number(btn.dataset.lcd);
+      syncLcdUi();
+    };
+  });
   const setBpm = (nb) => {
     const bpm = Math.max(40, Math.min(240, nb | 0));
     state.master.bpm = bpm;
@@ -2577,7 +2638,7 @@ function wireStaticControls() {
       hideLinkTip();
     }
     if (!hasOpenModal()) return;
-    if (e.target.closest('.modal,.modal-docs,#btn-wifi-open,#btn-glo-open,#btn-docs-open')) return;
+    if (e.target.closest('.modal,.modal-docs,#lcd-frame,.lcd-bar,#btn-wifi-open,#btn-glo-open,#btn-docs-open,#btn-lcd-open')) return;
     closeAllModals();
   });
   window.addEventListener('blur', () => {
@@ -2619,6 +2680,10 @@ function wireStaticControls() {
       $('btn-tap')?.click();
       return;
     }
+    if (e.key.toLowerCase() === 'l') {
+      setLcdOpen(!lcdOpen);
+      return;
+    }
     if (e.key >= '0' && e.key <= '4') {
       selectScope(e.key === '0' ? SCOPE.MASTER : Number(e.key) - 1);
     }
@@ -2634,6 +2699,20 @@ function boot() {
   buildChannelStrips();
   wireStaticControls();
   renderHeaderState();
+  const qp = new URLSearchParams(location.search);
+  const qScr = { mixer: 0, tech: 1, glo: 2, midi: 3 }[String(qp.get('screen') || '').toLowerCase()];
+  if (qScr !== undefined) lcdMode = qScr;
+  if (qp.get('clean') === '1') lcdClean = true;
+  if (qp.get('view') === 'lcd') {
+    lcdOpen = true;
+    $('modal-lcd')?.classList.remove('hidden');
+    $('modal-lcd')?.classList.toggle('lcd-clean', lcdClean);
+    $('btn-lcd-open')?.classList.add('active');
+    $('btn-lcd-clean')?.classList.toggle('active', lcdClean);
+    document.querySelectorAll('#modal-lcd [data-lcd]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lcd === String(lcdMode));
+    });
+  }
   updateMetersLoop();
   if (transportAvail.ws.available) {
     transport.connectWebSocket();

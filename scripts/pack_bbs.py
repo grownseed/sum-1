@@ -28,6 +28,7 @@ OUT_H = os.path.join(ROOT, "src", "net", "bbs_assets.h")
 MODULES = [
     "protocol.js",
     "io.js",
+    "lcd.js",
     "app.js",
 ]
 
