@@ -5,7 +5,7 @@ import {
   VOC_CARRIERS, VOC_CHORDS, VOC_ROOTS, VOC_SCALES, WHITE_KEY_LABELS,
   createDefaultState, formatDuckRel, formatEqFrq, formatFxParam, formatPan,
 } from './protocol.js';
-import { Fm1Transport } from './io.js';
+import { Fm1Transport, getTransportAvailability } from './io.js';
 
 const $ = (id) => document.getElementById(id);
 const state = createDefaultState();
@@ -40,6 +40,10 @@ let vocKeysDom = [];
 let meterDom = null;
 let midiDeckOpen = false;
 const heldMidiNotes = new Map(); // domKeyIdx -> midiNote
+let transportAvail = getTransportAvailability();
+let tipAnchorBtn = null;
+let tipPinned = false;
+let tipHideTimer = null;
 
 const VOC_SCALE_IVS = [
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], // CHR
@@ -2089,6 +2093,92 @@ function renderMidiDeck() {
   });
 }
 
+function hideLinkTip() {
+  clearTimeout(tipHideTimer);
+  tipHideTimer = null;
+  tipAnchorBtn = null;
+  tipPinned = false;
+  $('link-tip')?.classList.add('hidden');
+}
+
+function scheduleHideLinkTip() {
+  if (tipPinned) return;
+  clearTimeout(tipHideTimer);
+  tipHideTimer = setTimeout(() => hideLinkTip(), 180);
+}
+
+function showLinkTip(btn, info, pin = false) {
+  const tip = $('link-tip');
+  if (!tip || !btn || !info) return;
+  clearTimeout(tipHideTimer);
+  tipHideTimer = null;
+  tipAnchorBtn = btn;
+  tipPinned = pin;
+
+  tip.textContent = '';
+  const titleEl = document.createElement('strong');
+  titleEl.textContent = info.title;
+  const reasonEl = document.createElement('span');
+  reasonEl.textContent = info.reason;
+  tip.append(titleEl, reasonEl);
+
+  if (info.links && info.links.length) {
+    const linksWrap = document.createElement('div');
+    linksWrap.className = 'tip-links';
+    for (const lnk of info.links) {
+      const a = document.createElement('a');
+      a.href = lnk.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = lnk.label;
+      linksWrap.appendChild(a);
+    }
+    tip.appendChild(linksWrap);
+  }
+
+  tip.classList.remove('hidden');
+  const rect = btn.getBoundingClientRect();
+  const tipRect = tip.getBoundingClientRect();
+  const left = Math.max(10, Math.min(window.innerWidth - tipRect.width - 10, Math.round(rect.left)));
+  const top = Math.min(window.innerHeight - tipRect.height - 10, Math.round(rect.bottom + 6));
+  tip.style.left = `${left}px`;
+  tip.style.top = `${Math.max(10, top)}px`;
+}
+
+function applyTransportAvailability() {
+  const map = [
+    ['ws', 'btn-connect-ws', () => transport.connectWebSocket()],
+    ['midi', 'btn-connect-midi', () => transport.connectWebMidi()],
+    ['ble', 'btn-connect-ble', () => transport.connectBleMidi()],
+  ];
+  for (const [key, id, action] of map) {
+    const btn = $(id);
+    const info = transportAvail[key];
+    if (!btn || !info) continue;
+    if (info.available) {
+      btn.classList.remove('unavail');
+      btn.removeAttribute('aria-disabled');
+      btn.onclick = action;
+      btn.onmouseenter = null;
+      btn.onmouseleave = null;
+      btn.onfocus = null;
+      btn.onblur = null;
+    } else {
+      btn.classList.add('unavail');
+      btn.setAttribute('aria-disabled', 'true');
+      btn.removeAttribute('title');
+      btn.onclick = () => {
+        if (tipPinned && tipAnchorBtn === btn) hideLinkTip();
+        else showLinkTip(btn, info, true);
+      };
+      btn.onmouseenter = () => { if (!tipPinned) showLinkTip(btn, info, false); };
+      btn.onmouseleave = () => scheduleHideLinkTip();
+      btn.onfocus = () => { if (!tipPinned) showLinkTip(btn, info, false); };
+      btn.onblur = () => scheduleHideLinkTip();
+    }
+  }
+}
+
 function wireStaticControls() {
   const fillSelect = (sel, arr) => {
     sel.innerHTML = arr.map((lbl, idx) => `<option value="${idx}">${lbl}</option>`).join('');
@@ -2097,15 +2187,20 @@ function wireStaticControls() {
   fillSelect($('song-scale'), VOC_SCALES);
 
   // Connectivity
-  $('btn-connect-ws').onclick = () => transport.connectWebSocket();
-  $('btn-connect-midi').onclick = () => transport.connectWebMidi();
-  $('btn-connect-ble').onclick = () => transport.connectBleMidi();
+  transportAvail = getTransportAvailability();
+  applyTransportAvailability();
+  const linkTip = $('link-tip');
+  if (linkTip) {
+    linkTip.onmouseenter = () => { clearTimeout(tipHideTimer); tipHideTimer = null; };
+    linkTip.onmouseleave = () => scheduleHideLinkTip();
+  }
   window.addEventListener('online', () => transport.pokeReconnect());
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) transport.pokeReconnect();
   });
   const modalIds = ['modal-wifi', 'modal-glo', 'modal-docs'];
   const closeAllModals = (exceptId = null) => {
+    hideLinkTip();
     for (const id of modalIds) {
       if (id !== exceptId) $(id)?.classList.add('hidden');
     }
@@ -2473,6 +2568,9 @@ function wireStaticControls() {
     });
   };
   document.addEventListener('pointerdown', (e) => {
+    if (tipAnchorBtn && !e.target.closest('#link-tip,#btn-connect-ws.unavail,#btn-connect-midi.unavail,#btn-connect-ble.unavail')) {
+      hideLinkTip();
+    }
     if (!hasOpenModal()) return;
     if (e.target.closest('.modal,.modal-docs,#btn-wifi-open,#btn-glo-open,#btn-docs-open')) return;
     closeAllModals();
@@ -2532,8 +2630,16 @@ function boot() {
   wireStaticControls();
   renderHeaderState();
   updateMetersLoop();
-  if (typeof location !== 'undefined' && /^https?:/.test(location.protocol)) {
+  if (transportAvail.ws.available) {
     transport.connectWebSocket();
+  } else {
+    const pill = $('conn-status');
+    if (pill && transport.mode === 'DISCONNECTED') {
+      if (transportAvail.ble.available && transportAvail.midi.available) pill.textContent = 'Ready — BLE / USB MIDI';
+      else if (transportAvail.ble.available) pill.textContent = 'Ready — BLE-MIDI';
+      else if (transportAvail.midi.available) pill.textContent = 'Ready — USB MIDI';
+      else pill.textContent = 'Offline';
+    }
   }
 }
 

@@ -17,6 +17,8 @@ button,select,input[type=text],input[type=password],input[type=number]{backgroun
 button:hover,select:hover{border-color:var(--mint)}
 button.active{background:#14443b;border-color:var(--mint);color:#fff}
 button.warn{background:#4d3409;border-color:var(--amber);color:#ffe49e}
+button.unavail{opacity:.44;border-style:dashed;border-color:#2c4248;color:var(--muted);cursor:help}
+button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .hidden{display:none!important}
 .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .muted{color:var(--muted);font-size:11px}
@@ -196,6 +198,11 @@ button.warn{background:#4d3409;border-color:var(--amber);color:#ffe49e}
 .diag-kv{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 10px;font-size:11px;padding:6px;background:#0d171e;border:1px solid #1e333a;border-radius:5px}
 #toast{position:fixed;left:50%;top:54px;transform:translateX(-50%);z-index:60;padding:6px 14px;border-radius:6px;background:rgba(8,16,22,.94);border:1px solid var(--mint);color:#e4f7f2;pointer-events:none;opacity:0;transition:opacity .2s}
 #toast.show{opacity:1}
+#link-tip{position:fixed;z-index:55;width:290px;max-width:calc(100vw - 20px);padding:9px 11px;background:rgba(10,16,22,.98);border:1px solid var(--amber);border-radius:7px;box-shadow:0 10px 28px rgba(0,0,0,.7);display:flex;flex-direction:column;gap:5px;font-size:11px;line-height:1.45;color:var(--txt)}
+#link-tip strong{color:var(--amber);font-size:11px}
+#link-tip .tip-links{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+#link-tip a{color:var(--mint);text-decoration:none;border:1px solid #234744;background:#0d2020;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700}
+#link-tip a:hover{border-color:var(--mint);background:#123330}
 
 @media (max-width: 1020px) {
   .bus-main-row{grid-template-columns:180px 1fr}
@@ -209,6 +216,7 @@ button.warn{background:#4d3409;border-color:var(--amber);color:#ffe49e}
 </head>
 <body>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="link-tip" class="hidden" role="tooltip"></div>
 
 <div id="app">
   <header id="topbar">

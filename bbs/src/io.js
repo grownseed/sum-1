@@ -92,6 +92,94 @@ export function bleMidiDecodePacket(data, rx) {
   return out;
 }
 
+const DEVICE_HTTP_LINKS = [
+  { url: 'http://sum1.local/', label: 'http://sum1.local' },
+  { url: 'http://192.168.4.1/', label: 'http://192.168.4.1' },
+  { url: 'http://192.168.8.1/', label: 'http://192.168.8.1' },
+];
+const HOSTED_BBS_LINKS = [
+  { url: 'https://sum-1.io/bbs/', label: 'https://sum-1.io/bbs/' },
+];
+
+export function getTransportAvailability(env = {}) {
+  const protocol = env.protocol !== undefined
+    ? env.protocol
+    : (typeof location !== 'undefined' ? location.protocol : '');
+  const isSecureContext = env.isSecureContext !== undefined
+    ? Boolean(env.isSecureContext)
+    : (typeof window !== 'undefined' ? Boolean(window.isSecureContext) : false);
+  const hasWebMidi = env.hasWebMidi !== undefined
+    ? Boolean(env.hasWebMidi)
+    : (typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function');
+  const hasBluetooth = env.hasBluetooth !== undefined
+    ? Boolean(env.hasBluetooth)
+    : (typeof navigator !== 'undefined' && Boolean(navigator.bluetooth));
+  const userAgent = env.userAgent !== undefined
+    ? String(env.userAgent || '')
+    : (typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '');
+
+  const wsAvail = protocol === 'http:';
+  const ws = wsAvail
+    ? { available: true, title: '', reason: '', links: [] }
+    : (protocol === 'https:'
+      ? {
+          available: false,
+          title: 'WebSocket unavailable on HTTPS',
+          reason: 'Browsers block local LAN WebSockets from HTTPS pages. Open BBS directly from SUM-1 over Wi-Fi or USB-C:',
+          links: DEVICE_HTTP_LINKS,
+        }
+      : {
+          available: false,
+          title: 'WebSocket unavailable here',
+          reason: 'Open BBS directly from SUM-1 over Wi-Fi or USB-C to use WebSocket:',
+          links: DEVICE_HTTP_LINKS,
+        });
+
+  const midiAvail = Boolean(isSecureContext && hasWebMidi);
+  const midi = midiAvail
+    ? { available: true, title: '', reason: '', links: [] }
+    : (!isSecureContext
+      ? {
+          available: false,
+          title: 'USB WebMIDI requires HTTPS',
+          reason: 'WebMIDI SysEx requires a secure HTTPS context. Open the hosted BBS in Chrome or Edge:',
+          links: HOSTED_BBS_LINKS,
+        }
+      : {
+          available: false,
+          title: 'WebMIDI unsupported',
+          reason: 'This browser does not support WebMIDI. Use Chrome or Edge on desktop or Android.',
+          links: [],
+        });
+
+  const isLinuxDesktop = /linux/i.test(userAgent) && !/android/i.test(userAgent);
+  const bleAvail = Boolean(isSecureContext && hasBluetooth);
+  const ble = bleAvail
+    ? { available: true, title: '', reason: '', links: [] }
+    : (!isSecureContext
+      ? {
+          available: false,
+          title: 'BLE-MIDI requires HTTPS',
+          reason: 'Web Bluetooth requires a secure HTTPS context. Open the hosted BBS in Chrome or Edge:',
+          links: HOSTED_BBS_LINKS,
+        }
+      : (isLinuxDesktop
+        ? {
+            available: false,
+            title: 'Web Bluetooth disabled on Linux',
+            reason: 'Web Bluetooth is off by default in Linux Chrome/Chromium. Enable chrome://flags/#enable-web-bluetooth and restart.',
+            links: [],
+          }
+        : {
+            available: false,
+            title: 'Web Bluetooth unsupported',
+            reason: 'This browser does not support Web Bluetooth. Use Chrome/Edge (or Bluefy on iOS).',
+            links: [],
+          }));
+
+  return { ws, midi, ble };
+}
+
 export class Fm1Transport {
   constructor(onPacket, onStatus, onConnect = null) {
     this.onPacket = onPacket;

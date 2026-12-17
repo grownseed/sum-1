@@ -37,7 +37,7 @@ import {
   sysexEncode,
   verifyPacketCrc,
 } from '../bbs/src/protocol.js';
-import { Fm1Transport, bleMidiDecodePacket, bleMidiEncodeSysex } from '../bbs/src/io.js';
+import { Fm1Transport, bleMidiDecodePacket, bleMidiEncodeSysex, getTransportAvailability } from '../bbs/src/io.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -460,6 +460,72 @@ assert.equal(formatFxParam(0, 0, 255), '100%');
   assert.deepEqual(parseParamSet(pm), { scope: 1, group: PARAM_GROUP.MIDI, slot: 5, param: P_MIDI.CC_VAL, val: 99 });
 }
 
+// 6c. Context-aware transport availability (HTTPS hosted vs device HTTP vs localhost)
+{
+  const hostedChrome = getTransportAvailability({
+    protocol: 'https:',
+    isSecureContext: true,
+    hasWebMidi: true,
+    hasBluetooth: true,
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0',
+  });
+  assert.equal(hostedChrome.ws.available, false);
+  assert.match(hostedChrome.ws.title, /HTTPS/i);
+  assert.deepEqual(hostedChrome.ws.links.map((l) => l.url), [
+    'http://sum1.local/',
+    'http://192.168.4.1/',
+    'http://192.168.8.1/',
+  ]);
+  assert.equal(hostedChrome.midi.available, true);
+  assert.equal(hostedChrome.ble.available, true);
+
+  const deviceHttp = getTransportAvailability({
+    protocol: 'http:',
+    isSecureContext: false,
+    hasWebMidi: false,
+    hasBluetooth: false,
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/130.0.0.0',
+  });
+  assert.equal(deviceHttp.ws.available, true);
+  assert.equal(deviceHttp.midi.available, false);
+  assert.equal(deviceHttp.midi.links[0].url, 'https://sum-1.io/bbs/');
+  assert.equal(deviceHttp.ble.available, false);
+  assert.equal(deviceHttp.ble.links[0].url, 'https://sum-1.io/bbs/');
+
+  const localhostDev = getTransportAvailability({
+    protocol: 'http:',
+    isSecureContext: true,
+    hasWebMidi: true,
+    hasBluetooth: true,
+    userAgent: 'Mozilla/5.0 Chrome/130.0.0.0',
+  });
+  assert.equal(localhostDev.ws.available, true);
+  assert.equal(localhostDev.midi.available, true);
+  assert.equal(localhostDev.ble.available, true);
+
+  const linuxNoFlag = getTransportAvailability({
+    protocol: 'https:',
+    isSecureContext: true,
+    hasWebMidi: true,
+    hasBluetooth: false,
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0.0.0',
+  });
+  assert.equal(linuxNoFlag.ble.available, false);
+  assert.match(linuxNoFlag.ble.reason, /chrome:\/\/flags\/#enable-web-bluetooth/);
+
+  const safari = getTransportAvailability({
+    protocol: 'https:',
+    isSecureContext: true,
+    hasWebMidi: false,
+    hasBluetooth: false,
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15',
+  });
+  assert.equal(safari.midi.available, false);
+  assert.equal(safari.midi.links.length, 0);
+  assert.equal(safari.ble.available, false);
+  assert.equal(safari.ble.links.length, 0);
+}
+
 // 7. Packed BBS bundle validation
 const bbsHtmlPath = path.join(ROOT, 'build', 'bbs.html');
 const bbsGzPath = path.join(ROOT, 'build', 'bbs.html.gz');
@@ -497,6 +563,7 @@ assert.ok(rawHtml.includes('ch-root-'), 'Channel root key select missing');
 assert.ok(rawHtml.includes('collapsed-meter'), 'Collapsed mini-meter missing');
 assert.ok(rawHtml.includes('btn-midi-deck') && rawHtml.includes('id="midi-deck"'), 'USB-MIDI Deck UI missing');
 assert.ok(rawHtml.includes('id="hw-pill"') && rawHtml.includes('id="fbank-pill"'), 'Topbar HW/fader pills missing');
+assert.ok(rawHtml.includes('id="link-tip"') && rawHtml.includes('button.unavail'), 'Context-aware link tip UI missing');
 assert.ok(rawHtml.includes('Scene + MIDI snapshot loaded'), 'Version 2 MIDI snapshot import missing');
 assert.ok(!rawHtml.includes('id="inspector"'), 'Global inspector panel should be removed');
 for (const forbidden of ['mediabunny', 'viz-canvas', 'stage-pop', 'graphics-only', 'shader-open']) {
