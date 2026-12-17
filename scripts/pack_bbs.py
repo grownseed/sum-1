@@ -4,8 +4,11 @@ Packs the SUM-1 Browser-Based "Sister" (BBS) web app + end-user guide (docs/USER
 into a single self-contained gzipped HTML file (build/bbs.html.gz) and generates a
 C byte-array header (src/net/bbs_assets.h) for FM-1 XIP SPI flash HTTP serving.
 """
+import argparse
 import gzip
+import hashlib
 import html as html_lib
+import json
 import os
 import re
 import shutil
@@ -17,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BBS_DIR = os.path.join(ROOT, "bbs")
 SRC_DIR = os.path.join(BBS_DIR, "src")
 DOCS_MD = os.path.join(ROOT, "docs", "USER_GUIDE.md")
+SITE_DIR = os.path.join(ROOT, "site")
 OUT_GZ = os.path.join(ROOT, "build", "bbs.html.gz")
 OUT_HTML = os.path.join(ROOT, "build", "bbs.html")
 OUT_H = os.path.join(ROOT, "src", "net", "bbs_assets.h")
@@ -428,7 +432,11 @@ def minify_html_chrome(html: str) -> str:
     return html
 
 
-def detect_version() -> str:
+def detect_version(override: str = "") -> str:
+    if override:
+        val = override.strip().lstrip("v")
+        if re.match(r"^[0-9A-Za-z._-]{1,12}$", val):
+            return val
     for env_key in ("SUM1_VERSION", "GITHUB_REF_NAME", "GITEA_REF_NAME"):
         val = os.environ.get(env_key, "").strip()
         if env_key == "SUM1_VERSION" and val:
@@ -448,11 +456,34 @@ def detect_version() -> str:
             return out
     except Exception:
         pass
+    latest_json = os.path.join(SITE_DIR, "firmware", "latest.json")
+    if os.path.isfile(latest_json):
+        try:
+            with open(latest_json, "r", encoding="utf-8") as f:
+                ver = str(json.load(f).get("version", "")).strip().lstrip("v")
+            if re.match(r"^[0-9A-Za-z._-]{1,12}$", ver):
+                return ver
+        except Exception:
+            pass
     return "0.4.0"
 
 
-def main() -> int:
-    version = detect_version()
+HOSTED_HEAD_TAGS = (
+    '<link rel="canonical" href="https://sum-1.io/bbs/">'
+    '<link rel="manifest" href="./manifest.webmanifest">'
+    '<meta name="theme-color" content="#060a0e">'
+    '<meta name="apple-mobile-web-app-capable" content="yes">'
+    '<meta name="apple-mobile-web-app-title" content="SUM-1 BBS">'
+    '<link rel="apple-touch-icon" href="./icon-192.png">'
+)
+
+HOSTED_SW_SCRIPT = (
+    "<script>if('serviceWorker'in navigator&&location.protocol==='https:')"
+    "navigator.serviceWorker.register('./sw.js').catch(()=>{});</script>"
+)
+
+
+def build_packed_html(version: str, hosted: bool = False) -> tuple[str, str]:
     with open(os.path.join(BBS_DIR, "index.html"), "r", encoding="utf-8") as f:
         html = minify_html_chrome(f.read())
     html = re.sub(r"((?:SUM-1 Browser-Based Sister|BBS)\s*·\s*)v[0-9A-Za-z._-]+", rf"\1v{version}", html, count=1)
@@ -472,9 +503,163 @@ def main() -> int:
 
     tag = '<script type="module" src="./src/app.js"></script>'
     if tag not in html:
-        print("ERROR: Could not find app.js script tag in bbs/index.html", file=sys.stderr)
-        return 1
+        raise RuntimeError("Could not find app.js script tag in bbs/index.html")
     packed_html = html.replace(tag, f"<script>\n{bundle_js}\n</script>")
+
+    if hosted:
+        packed_html = packed_html.replace("</head>", f"{HOSTED_HEAD_TAGS}</head>", 1)
+        packed_html = packed_html.replace("</body>", f"{HOSTED_SW_SCRIPT}</body>", 1)
+
+    return packed_html, minifier_used
+
+
+def _render_pwa_icons(bbs_site_dir: str) -> None:
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return
+
+    base_size = 2048
+    s = base_size / 120.0
+    img = Image.new("RGBA", (base_size, base_size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle((0, 0, base_size - 1, base_size - 1), radius=round(22 * s), fill=(8, 12, 16, 255))
+
+    def to_px(x: float, y: float) -> tuple[float, float]:
+        gx = 60.0 + (x - 1628.01) * 0.2876
+        gy = 60.0 + (y - 982.585) * 0.2876
+        return (gx * s, gy * s)
+
+    # #7a02fc horizontal bar
+    bar_tl = to_px(1475.01, 964.0)
+    bar_br = to_px(1781.01, 1009.26)
+    draw.rectangle((bar_tl[0], bar_tl[1], bar_br[0], bar_br[1]), fill=(122, 2, 252, 255))
+
+    # Halo cutout around the '1' glyph
+    halo_pad = 11.0 * 0.2876 * s
+    one_pts = [
+        (1580.75, 1135.36),
+        (1676.77, 1135.36),
+        (1676.77, 829.81),
+        (1504.72, 829.81),
+        (1504.72, 908.743),
+        (1580.75, 908.743),
+    ]
+    halo_top = to_px(1504.72, 829.81)
+    halo_mid = to_px(1580.75, 908.743)
+    halo_bot = to_px(1676.77, 1135.36)
+    draw.rounded_rectangle(
+        (halo_top[0] - halo_pad, halo_top[1] - halo_pad, halo_bot[0] + halo_pad, halo_mid[1] + halo_pad),
+        radius=halo_pad * 0.6,
+        fill=(8, 12, 16, 255),
+    )
+    draw.rounded_rectangle(
+        (halo_mid[0] - halo_pad, halo_top[1] - halo_pad, halo_bot[0] + halo_pad, halo_bot[1] + halo_pad),
+        radius=halo_pad * 0.6,
+        fill=(8, 12, 16, 255),
+    )
+
+    # Vertical gradient fill (#ffb400 -> #7800ff) masked to the '1' polygon
+    grad = Image.new("RGBA", (base_size, base_size), (0, 0, 0, 0))
+    gdraw = ImageDraw.Draw(grad)
+    y0 = to_px(1580.75, 829.81)[1]
+    y1 = to_px(1580.75, 1135.36)[1]
+    span = max(1.0, y1 - y0)
+    for py in range(int(y0), int(y1) + 1):
+        t = max(0.0, min(1.0, (py - y0) / span))
+        r = round(255 + (120 - 255) * t)
+        g = round(180 + (0 - 180) * t)
+        b = round(0 + (255 - 0) * t)
+        gdraw.line((0, py, base_size, py), fill=(r, g, b, 255))
+
+    mask = Image.new("L", (base_size, base_size), 0)
+    ImageDraw.Draw(mask).polygon([to_px(x, y) for x, y in one_pts], fill=255)
+    img.paste(grad, (0, 0), mask)
+
+    for sz in (192, 512):
+        resized = img.resize((sz, sz), Image.Resampling.LANCZOS)
+        resized.save(os.path.join(bbs_site_dir, f"icon-{sz}.png"), "PNG", optimize=True)
+
+
+def write_site_bbs(version: str, site_dir: str | None = None) -> dict:
+    target_site = site_dir or SITE_DIR
+    bbs_site_dir = os.path.join(target_site, "bbs")
+    os.makedirs(bbs_site_dir, exist_ok=True)
+
+    packed_html, minifier_used = build_packed_html(version, hosted=True)
+    html_bytes = packed_html.encode("utf-8")
+    with open(os.path.join(bbs_site_dir, "index.html"), "wb") as f:
+        f.write(html_bytes)
+
+    src_icon = os.path.join(ROOT, "docs", "assets", "sum1-icon.svg")
+    if os.path.isfile(src_icon):
+        shutil.copyfile(src_icon, os.path.join(bbs_site_dir, "icon.svg"))
+    _render_pwa_icons(bbs_site_dir)
+
+    manifest = {
+        "name": "SUM-1 Browser-Based Sister (BBS)",
+        "short_name": "SUM-1 BBS",
+        "description": "4-channel USB audio mixer & MIDI controller companion for M-VAVE FM-1 and SMK-37 (BLE-MIDI & USB WebMIDI).",
+        "start_url": "./",
+        "scope": "./",
+        "display": "standalone",
+        "background_color": "#060a0e",
+        "theme_color": "#060a0e",
+        "icons": [
+            {"src": "./icon.svg", "sizes": "any", "type": "image/svg+xml"},
+            {"src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        ],
+    }
+    with open(os.path.join(bbs_site_dir, "manifest.webmanifest"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+        f.write("\n")
+
+    hash8 = hashlib.sha256(html_bytes).hexdigest()[:8]
+    cache_name = f"sum1-bbs-v{version}-{hash8}"
+    sw_js = (
+        f"const CACHE_NAME = '{cache_name}';\n"
+        "const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];\n\n"
+        "self.addEventListener('install', (event) => {\n"
+        "  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));\n"
+        "});\n\n"
+        "self.addEventListener('activate', (event) => {\n"
+        "  event.waitUntil(\n"
+        "    caches.keys().then((keys) => Promise.all(\n"
+        "      keys.filter((k) => k.startsWith('sum1-bbs-') && k !== CACHE_NAME).map((k) => caches.delete(k))\n"
+        "    )).then(() => self.clients.claim())\n"
+        "  );\n"
+        "});\n\n"
+        "self.addEventListener('fetch', (event) => {\n"
+        "  const req = event.request;\n"
+        "  if (req.method !== 'GET') return;\n"
+        "  const url = new URL(req.url);\n"
+        "  if (url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return;\n"
+        "  event.respondWith(\n"
+        "    fetch(req).then((res) => {\n"
+        "      if (res && res.ok) {\n"
+        "        const copy = res.clone();\n"
+        "        caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));\n"
+        "      }\n"
+        "      return res;\n"
+        "    }).catch(async () => {\n"
+        "      const cached = await caches.match(req, { ignoreSearch: true });\n"
+        "      if (cached) return cached;\n"
+        "      if (req.mode === 'navigate') return caches.match('./index.html');\n"
+        "      throw new Error('Offline and not cached');\n"
+        "    })\n"
+        "  );\n"
+        "});\n"
+    )
+    with open(os.path.join(bbs_site_dir, "sw.js"), "w", encoding="utf-8") as f:
+        f.write(sw_js)
+
+    print(f"Wrote hosted BBS PWA ({minifier_used}): {os.path.relpath(bbs_site_dir, ROOT)}/index.html ({len(html_bytes)} B, cache={cache_name})")
+    return {"bytes": len(html_bytes), "cache": cache_name, "minifier": minifier_used}
+
+
+def write_firmware_bbs(version: str) -> int:
+    packed_html, minifier_used = build_packed_html(version, hosted=False)
 
     os.makedirs(os.path.dirname(OUT_GZ), exist_ok=True)
     os.makedirs(os.path.dirname(OUT_H), exist_ok=True)
@@ -512,6 +697,23 @@ def main() -> int:
     if len(gz_bytes) > 64 * 1024:
         print("ERROR: Gzipped BBS exceeds 64 kB target!", file=sys.stderr)
         return 1
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Pack SUM-1 BBS for firmware flash and/or hosted site PWA")
+    ap.add_argument("--site-only", action="store_true", help="Only emit site/bbs/ hosted PWA files")
+    ap.add_argument("--firmware-only", action="store_true", help="Only emit build/bbs.html* and src/net/bbs_assets.h")
+    ap.add_argument("--version", default="", help="Override version string")
+    args = ap.parse_args()
+
+    version = detect_version(args.version)
+    if not args.site_only:
+        rc = write_firmware_bbs(version)
+        if rc != 0:
+            return rc
+    if not args.firmware_only:
+        write_site_bbs(version)
     return 0
 
 

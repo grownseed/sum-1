@@ -6,10 +6,13 @@ on:
       - main
     paths:
       - "site/**"
+      - "bbs/**"
       - "docs/assets/**"
+      - "docs/USER_GUIDE.md"
       - "scripts/cheatsheet_spec.py"
       - "scripts/gen_cheatsheets.py"
       - "scripts/gen_site_assets.py"
+      - "scripts/pack_bbs.py"
       - ".gitea/workflows/pages.yml"
   workflow_dispatch:
 
@@ -21,6 +24,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Stage latest release firmware
         env:
@@ -95,6 +100,9 @@ jobs:
           env = dict(os.environ, SUM1_VERSION=staged_tag.lstrip("v"))
           subprocess.run(["python3", "scripts/gen_site_assets.py", "--firmware-only", "--release-dir", tmp_dir], check=True, env=env)
           PY
+
+      - name: Build hosted BBS PWA
+        run: python3 scripts/pack_bbs.py --site-only
 
       - name: Deploy site/ via Wrangler
         env:

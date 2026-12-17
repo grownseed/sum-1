@@ -124,7 +124,11 @@ DEMO_BOOTSTRAP_JS = r"""
       pill.className = 'pill ok';
     }
     const wsBtn = $('btn-connect-ws');
-    if (wsBtn) wsBtn.classList.add('active');
+    if (wsBtn) {
+      wsBtn.classList.remove('unavail');
+      wsBtn.removeAttribute('aria-disabled');
+      wsBtn.classList.add('active');
+    }
 
     if (view === 'vocoder') {
       state.selectedScope = 2;
@@ -473,6 +477,7 @@ def stamp_site_version(manifest: dict, site_dir: str = SITE_DIR) -> None:
                 f.write(s)
 
     gen_cheatsheets.generate_all(ver, site_dir=site_dir, docs_dir=None)
+    pack_bbs.write_site_bbs(ver, site_dir=site_dir)
 
     app_path = os.path.join(site_dir, "app.js")
     if os.path.isfile(app_path):

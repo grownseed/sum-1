@@ -1,0 +1,29 @@
+{
+  "name": "SUM-1 Browser-Based Sister (BBS)",
+  "short_name": "SUM-1 BBS",
+  "description": "4-channel USB audio mixer & MIDI controller companion for M-VAVE FM-1 and SMK-37 (BLE-MIDI & USB WebMIDI).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#060a0e",
+  "theme_color": "#060a0e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

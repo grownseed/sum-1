@@ -570,4 +570,24 @@ for (const forbidden of ['mediabunny', 'viz-canvas', 'stage-pop', 'graphics-only
   assert.ok(!rawHtml.includes(forbidden), `Unexpected VizardFM artifact "${forbidden}" in packed BBS`);
 }
 
+// 8. Hosted BBS PWA validation (site/bbs/)
+const siteBbsDir = path.join(ROOT, 'site', 'bbs');
+for (const fname of ['index.html', 'manifest.webmanifest', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png']) {
+  assert.ok(fs.existsSync(path.join(siteBbsDir, fname)), `site/bbs/${fname} must exist`);
+}
+const hostedHtml = fs.readFileSync(path.join(siteBbsDir, 'index.html'), 'utf-8');
+assert.ok(hostedHtml.includes('manifest.webmanifest'), 'Hosted BBS must link manifest.webmanifest');
+assert.ok(hostedHtml.includes("serviceWorker.register('./sw.js')"), 'Hosted BBS must register ./sw.js');
+assert.ok(hostedHtml.includes('id="link-tip"'), 'Hosted BBS must include link-tip tooltip');
+const hostedScripts = [...hostedHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+assert.ok(hostedScripts.length >= 2, 'Hosted BBS must contain main bundle and SW registration scripts');
+for (const m of hostedScripts) new vm.Script(m[1]);
+
+const manifestJson = JSON.parse(fs.readFileSync(path.join(siteBbsDir, 'manifest.webmanifest'), 'utf-8'));
+assert.ok(Array.isArray(manifestJson.icons) && manifestJson.icons.some((i) => i.sizes === '192x192') && manifestJson.icons.some((i) => i.sizes === '512x512'), 'PWA manifest must declare 192x192 and 512x512 icons');
+
+const swSrc = fs.readFileSync(path.join(siteBbsDir, 'sw.js'), 'utf-8');
+new vm.Script(swSrc);
+assert.ok(swSrc.includes('./index.html'), 'Service worker must precache ./index.html');
+
 console.log(`PASS: SUM-1 BBS & protocol tests (gzip=${(gzBytes.length / 1024).toFixed(1)} kB)`);
