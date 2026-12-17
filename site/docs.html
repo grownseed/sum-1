@@ -96,7 +96,7 @@
             </div>
             <div class="card">
               <h3>Optional browser screen</h3>
-              <p>Need wider faders and sliders? Open the built-in <strong>Browser-Based &ldquo;Sister&rdquo; (BBS)</strong> over Wi-Fi / USB-C, or launch the installable PWA at <a href="bbs/">sum-1.io/bbs/</a> for BLE-MIDI &amp; USB WebMIDI.</p>
+              <p>Need wider faders or a big stage screen? Open <strong>Browser-Based &ldquo;Sister&rdquo; (BBS)</strong> with <strong>BBS</strong> / <strong>Both</strong> / <strong>LCD</strong> views over Wi-Fi or USB-C, or launch the installable PWA at <a href="bbs/">sum-1.io/bbs/</a> (<a href="bbs/?view=lcd">LCD mirror</a>) for BLE-MIDI &amp; USB WebMIDI.</p>
             </div>
           </div>
         </section>
@@ -383,6 +383,14 @@
             <li><strong>Hosted PWA (<a href="bbs/">sum-1.io/bbs/</a>) — BLE-MIDI (<code>SUM-1 XXXX</code>):</strong> Open <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> in Chrome/Edge (with Web Bluetooth enabled) and click <strong>BLE</strong> while keeping live USB Host audio active.</li>
             <li><strong>Hosted PWA (<a href="bbs/">sum-1.io/bbs/</a>) — USB WebMIDI:</strong> In <code>DEVICE (PC)</code> mode, open <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> in Chrome/Edge and click <strong>USB MIDI</strong> for standard 7-bit SysEx sync.</li>
             <li><strong>Offline PWA install:</strong> Install <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> (Add to Home Screen / Install App) once so BLE-MIDI and USB WebMIDI keep working without Wi-Fi or internet. Unavailable transport buttons are greyed out with a hover/tap explanation bubble.</li>
+          </ul>
+          <h3>Workspace Views &amp; Live Hardware LCD Mirror</h3>
+          <p>Switch cleanly between three non-overlapping views from the top bar (or press <kbd>L</kbd>) without any overlay behind the screen:</p>
+          <ul>
+            <li><strong><code>BBS</code></strong> (default): full horizontal mixer strips and USB-MIDI Controller Deck.</li>
+            <li><strong><code>Both</code>:</strong> side-by-side live hardware LCD mirror next to BBS (stacks on narrow/phone screens).</li>
+            <li><strong><code>LCD</code> (<a href="bbs/?view=lcd">open standalone</a>):</strong> large live hardware screen mirror with BBS completely hidden. Uses <strong><code>AUTO</code></strong> to mirror hardware <code>MIXER</code>, <code>SEQ</code>, <code>USB TECH</code>, <code>GLO</code>, and <code>EDIT</code> screens automatically, or tap <strong><code>MIXER</code></strong> / <strong><code>MIDI</code></strong> / <strong><code>TECH</code></strong> / <strong><code>GLO</code></strong> to pin a screen. Includes <strong><code>Full</code></strong> and <strong><code>Clean</code></strong> (double-click/tap screen or press <kbd>Esc</kbd> to restore).</li>
+            <li><strong>Direct URL flags:</strong> <code>?view=bbs|both|lcd</code>, <code>&amp;clean=1</code>, <code>&amp;bg=0</code> (transparent background for OBS Browser Source layering), and <code>&amp;screen=mixer|midi|tech|glo</code>.</li>
           </ul>
           <h3>BLE-MIDI &amp; USB-Device MIDI Controller / Remote</h3>
           <p>Connect a DAW, iPad synth, or MIDI controller over <strong>BLE-MIDI</strong> (while mixing USB Host audio) or <strong>USB-Device MIDI</strong> (<code>DEVICE (PC)</code>); BBS SysEx stays muted unless BBS is connected:</p>

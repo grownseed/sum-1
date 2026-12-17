@@ -250,7 +250,7 @@ FM1_SPEC = {
         "  - `2/3 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut\n"
         "  - `3/3 EQ`: `K1` Low · `K2` Mid · `K3` Mid Freq · `K4` High\n"
         "- **`SEQ` (`MIDI EDIT`):** `1/2 ROUT` (`K1` CH, `K2` Vel, `K3` `CHR`/`SCL`, `K4` Clock `ON`/`OFF`) → `2/2 MAP` (`K1–K4` CC# `0..127` for current bank, or `MULTI` CC slot pick). Shows `NOUSB` badge when 0 USB-MIDI devices are plugged in.\n"
-        "- **BLE & USB-Device MIDI / `MIDI CLK`:** `SEQ` MIDI & 24 PPQN clock mirror over BLE-MIDI (`SUM-1 XXXX`) and USB-Device MIDI. Incoming Ch 1–15 routes to matching hub synths (or Vocoder fallback); Ch 16 controls mixer (`CC 20–31`/`102–109`/`7`/`9–15`), Scenes 1–2 (`PC 0/1`), & Vocoder (`CC#64`). Use `https://sum-1.io/bbs/` for BLE/WebMIDI BBS.\n"
+        "- **BLE & USB-Device MIDI / `MIDI CLK`:** `SEQ` MIDI & 24 PPQN clock mirror over BLE-MIDI (`SUM-1 XXXX`) and USB-Device MIDI. Incoming Ch 1–15 routes to matching hub synths (or Vocoder fallback); Ch 16 controls mixer (`CC 20–31`/`102–109`/`7`/`9–15`), Scenes 1–2 (`PC 0/1`), & Vocoder (`CC#64`). Use `https://sum-1.io/bbs/` for BLE/WebMIDI BBS (**`BBS`/`Both`/`LCD`** views, `?view=lcd`).\n"
         "- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`** (`MASTER (TX)` / `EXT SYNC` / `OFF`), then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Press `GLO` a 2nd time for **`USB TECH`**, and 3rd time (or `HOME`) to exit."
     ),
 }
@@ -543,7 +543,7 @@ SMK37_SPEC = {
         "## 4. Encoders (`K1–K8`), Fader Banks & `TRS MIDI OUT`\n\n"
         "- **Encoders:** `K1` = Master output · `K2` = `SELECT` (scope vol / Vocoder mix) · `K3` = `ALGORITHM` (scope pan with `0` detent / `SEQ` PGM) · `K4` = `PRESETS` (BPM / `GLO` scroll) · `K5–K8` = context `K1–K4` knobs (`KNOB BANK` toggles `MIX LEVELS ↔ FX EDIT`). All encoders work clockwise.\n"
         "- **Fader Banks (`FADER BANK` cycles `F:LVL` → `F:PAN` → `F:ECH` → `F:RVB`):** Each physical fader targets `CH1–CH4`. Banner hints (`MOVE DOWN` / `MOVE UP`) guide soft takeover after boot or bank switches so values never jump.\n"
-        "- **3.5 mm TRS MIDI Out, BLE & USB-Device MIDI:** Continuously mirrors outgoing `SEQ` notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes, and 24 PPQN Clock (`MIDI CLK = MASTER (TX)`). When zero USB-MIDI devices are plugged in, `SEQ` shows `TRS` and `</>` cycles `P1–P4` as four presets. Incoming BLE/USB-Device MIDI bridges Ch 1–15 to matching hub synths + TRS Out (or Vocoder fallback), maps Ch 16 to Mixer/Scene remote (`PC 0/1`) & Vocoder, and locks BPM/transport in `GLO → MIDI CLK = EXT SYNC`. Hosted BBS PWA for BLE/WebMIDI: `https://sum-1.io/bbs/`."
+        "- **3.5 mm TRS MIDI Out, BLE & USB-Device MIDI:** Continuously mirrors outgoing `SEQ` notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes, and 24 PPQN Clock (`MIDI CLK = MASTER (TX)`). When zero USB-MIDI devices are plugged in, `SEQ` shows `TRS` and `</>` cycles `P1–P4` as four presets. Incoming BLE/USB-Device MIDI bridges Ch 1–15 to matching hub synths + TRS Out (or Vocoder fallback), maps Ch 16 to Mixer/Scene remote (`PC 0/1`) & Vocoder, and locks BPM/transport in `GLO → MIDI CLK = EXT SYNC`. Hosted BBS PWA for BLE/WebMIDI: `https://sum-1.io/bbs/` (**`BBS`/`Both`/`LCD`** views, `?view=lcd`)."
     ),
 }
 

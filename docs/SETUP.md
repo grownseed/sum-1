@@ -162,7 +162,7 @@ Next stop: the [User Guide](USER_GUIDE.md).
 
 ## 4. Wi-Fi and wireless updates
 
-SUM-1's Wi-Fi powers the **Browser-Based "Sister" (BBS)** web mixer, live telemetry, and wireless firmware updates:
+SUM-1's Wi-Fi powers the **Browser-Based "Sister" (BBS)** web mixer (with **View: BBS | Both | LCD** layouts, or `http://sum1.local/?view=lcd` for a standalone live hardware LCD mirror), live telemetry, and wireless firmware updates:
 
 - If your FM-1 or SMK-37 already has a saved Wi-Fi network, SUM-1 connects automatically and shows the IP address on **GLO** (**`GLOBE`** on SMK-37).
 - Otherwise it can open its own hotspot **`SUM-1`** (password `SUM1DEBUG`, address `192.168.4.1`).

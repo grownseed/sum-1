@@ -317,9 +317,13 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   `0x09D000` on SMK-37; magic `'FM1C'`, versions 1..3) → SoftAP `SUM-1` /
   `SUM1DEBUG` at `192.168.4.1`. mDNS name `sum1.local`.
 - **BBS Web App & Transports:** gzipped web UI (`src/net/bbs_assets.h`, packed from
-  `bbs/` + `docs/USER_GUIDE.md`) served over Wi-Fi HTTP/WS (`src/net/s1_mini_tcp.[ch]`)
+  `bbs/` + `docs/USER_GUIDE.md`, including the non-overlapping **BBS / Both / LCD**
+  Canvas 2D hardware screen mirror in `bbs/src/lcd.js` and `?view=lcd&clean=1&bg=0`
+  URL flags) served over Wi-Fi HTTP/WS (`src/net/s1_mini_tcp.[ch]`)
   and USB CDC-NCM (`src/net/s1_usb_ncm.[ch]` on `192.168.8.1/24`), plus 7-bit SysEx
-  (`F0 7D 53 31 ... F7`, `src/core/s1_proto.[ch]`) over USB WebMIDI and clean-room
+  (`F0 7D 53 31 ... F7`, `src/core/s1_proto.[ch]` — Master snapshot `out[17]` bits `3..7`
+  also carry live `ui_screen`, `edit_page`, and `ble_connected` for automatic LCD mirror
+  following) over USB WebMIDI and clean-room
   BLE-MIDI (`SUM-1 XXXX`). Purely controls + meters/telemetry (zero audio); BBS
   SysEx on USB-Device MIDI and BLE-MIDI is gated (`g_midi_bbs_active` /
   `g_ble_bbs_active`) until a valid `F0 7D 53 31` packet arrives, so standard

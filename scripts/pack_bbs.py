@@ -526,6 +526,7 @@ Full manual: `https://sum-1.io/docs.html` · Hosted BBS (BLE / USB WebMIDI): `ht
 ## Connectivity & GLO
 - **Direct HTTP (WS):** SoftAP `SUM-1` / `SUM1DEBUG` (`http://192.168.4.1`), STA (`http://sum1.local`), or USB-C NCM (`http://192.168.8.1`).
 - **BLE-MIDI & USB WebMIDI:** Use HTTPS PWA at `https://sum-1.io/bbs/` (install once for offline use).
+- **Views (`L`):** Switch **BBS** / **Both** / **LCD** (live hardware screen mirror with `AUTO` following, `Full`, `Clean`, or `?view=lcd&clean=1&bg=0`).
 - **GLO:** `USB ROLE` (`AUTO`/`HOST`/`DEVICE`), `USB POLL` (`BULK-EMU`/`ISO`), `USB RESCAN`, `WIFI`, `BLE MIDI` (saved), `DAC OUT`, `MIDI CLK`.
 """
 

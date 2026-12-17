@@ -377,6 +377,19 @@ Unavailable transport buttons are greyed out with a hover/tap info bubble explai
 The top-bar Bluetooth icon shows **dim grey** when BLE is off, **blue** when
 advertising, and **cyan** when a BLE-MIDI client is connected.
 
+### Workspace views & Hardware LCD Mirror (`BBS` / `Both` / `LCD`)
+
+Use the **`View`** buttons in the top bar (or press **`L`**) to switch cleanly between three non-overlapping layouts:
+
+- **`BBS`** (default): full browser mixer strips and USB-MIDI Controller Deck.
+- **`Both`**: side-by-side live hardware **LCD mirror** next to BBS (stacks on mobile/narrow viewports).
+- **`LCD`**: standalone large hardware screen mirror with BBS hidden (zero overlay) — ideal as a big phone/tablet stage display or OBS Browser Source.
+
+Inside the LCD pane:
+- **`AUTO`** (default) follows the hardware screen (`MIXER`, `SEQ` MIDI, `USB TECH`, `GLO`) and `EDIT` pages in real time; tap **`MIXER`**, **`MIDI`**, **`TECH`**, or **`GLO`** to pin a specific screen instead.
+- **`Full`** toggles fullscreen, and **`Clean`** hides the top bar and LCD bar (double-click/tap the LCD screen or press **`Esc`** to restore).
+- **Direct URL parameters:** append `?view=bbs|both|lcd`, `&clean=1`, `&bg=0` (transparent page background for OBS layering), or `&screen=mixer|midi|tech|glo` (for example `http://sum1.local/?view=lcd` or `http://sum1.local/?view=lcd&clean=1&bg=0`).
+
 ## BLE-MIDI & USB-Device MIDI Controller / Remote Control
 
 SUM-1 speaks standard MIDI over **BLE-MIDI (`SUM-1 XXXX`)** (while mixing USB Host audio) and **USB-Device MIDI** (when plugged into a PC in `DEVICE (PC)` or `AUTO` mode). If a standard DAW, synth app, or controller connects instead of BBS, SUM-1 keeps BBS telemetry muted automatically so only clean MIDI traffic flows:
