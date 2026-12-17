@@ -15,6 +15,7 @@
 #include "ui/s1_text.h"
 #include "ui/s1_splash.h"
 #include "ui/s1_ui.h"
+#include "midi/s1_midi_in.h"
 #include "debug/s1_wifi_cfg.h"
 #include "debug/s1_diag.h"
 #include "debug/s1_rpc.h"
@@ -1369,7 +1370,24 @@ static void test_ui_controls_leds_and_screens(void) {
     memset(&in, 0, sizeof(in));
     in.buttons = (1u << S1_BTN_SEL);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1620u, &act);
-    assert(act.toggle_midi_clk == 1u);
+    assert(act.set_midi_clk == 1u && act.new_midi_clk == S1_MCLK_EXT);
+    sys.midi_clk_on = act.new_midi_clk;
+
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1630u, &act);
+    memset(&in, 0, sizeof(in));
+    in.buttons = (1u << S1_BTN_SEL);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1640u, &act);
+    assert(act.set_midi_clk == 1u && act.new_midi_clk == S1_MCLK_OFF);
+    sys.midi_clk_on = act.new_midi_clk;
+
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1650u, &act);
+    memset(&in, 0, sizeof(in));
+    in.buttons = (1u << S1_BTN_SEL);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1660u, &act);
+    assert(act.set_midi_clk == 1u && act.new_midi_clk == S1_MCLK_MASTER);
+    sys.midi_clk_on = act.new_midi_clk;
 
     /* Render all 3 screens + verify GLO HUD banner & Bluetooth icon states (OFF / ADV / CONNECTED) */
     sys.ble_enabled   = 1u;
@@ -2989,6 +3007,17 @@ static void test_s1_proto(void) {
     s1_param_evt_t glo_clk = { .scope = S1_SCOPE_SYS, .group = S1_PG_GLO, .slot = 0u, .param = S1_P_GLO_MIDI_CLK, .val = 1 };
     assert(s1_proto_apply_param(&mix, &ui, &glo_clk, 1000u, &act));
     assert(act.set_midi_clk == 1u && act.new_midi_clk == 1u);
+    glo_clk.val = 2;
+    assert(s1_proto_apply_param(&mix, &ui, &glo_clk, 1001u, &act));
+    assert(act.set_midi_clk == 1u && act.new_midi_clk == 2u);
+    glo_clk.val = 0;
+    assert(s1_proto_apply_param(&mix, &ui, &glo_clk, 1002u, &act));
+    assert(act.set_midi_clk == 1u && act.new_midi_clk == 0u);
+
+    sys.midi_clk_on = S1_MCLK_EXT;
+    assert(s1_proto_pack_master_snapshot(mst_snap, &mix, &sched, &sys, 1u, 1u) == S1_PKT_MST_SNAP_LEN);
+    assert((mst_snap[5] & 16u) != 0u);
+    assert(mst_snap[17] == (1u | (2u << 1)));
 
     /* Wi-Fi provision packet parse */
     uint8_t wp[32];
@@ -5081,6 +5110,125 @@ static void test_smk37_flash_ota_and_tier2(void) {
     assert(ui.selected_ch == -1);
 }
 
+static void test_midi_in(void) {
+    s1_mixer_t mix;
+    s1_ui_t ui;
+    s1_sched_t sched;
+    s1_sys_status_t sys;
+    s1_midi_in_t mi;
+    s1_midi_in_out_t out;
+
+    s1_mixer_init(&mix);
+    s1_ui_init(&ui);
+    s1_sched_init(&sched, S1_POLL_BULK_EMU);
+    memset(&sys, 0, sizeof(sys));
+    sys.midi_clk_on = S1_MCLK_MASTER;
+    s1_midi_in_init(&mi);
+
+    /* Save Scene 1 (CH1 level=90) and Scene 2 (CH1 level=210) */
+    mix.ch[0].level = 90u;
+    ui.scenes[0].valid = 1u;
+    ui.scenes[0].ch[0].level = 90u;
+    ui.scenes[0].master_trim = 200u;
+    ui.scenes[1].valid = 1u;
+    ui.scenes[1].ch[0].level = 210u;
+    ui.scenes[1].master_trim = 180u;
+
+    /* 1. Ch 16 Mixer Remote CCs + Program Change Scenes (never bridged out) */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 20u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 100u, &out);
+    assert(mix.ch[0].level == 255u && out.bridge_port_mask == 0u && out.bridge_trs == 0u);
+    assert((out.bbs_dirty_mask & 1u) != 0u);
+
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 25u, 0u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 110u, &out);
+    assert(mix.ch[1].pan == -64 && (out.bbs_dirty_mask & 2u) != 0u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 25u, 64u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 120u, &out);
+    assert(mix.ch[1].pan == 0);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 29u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 130u, &out);
+    assert(mix.ch[1].mute == 1u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 104u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 140u, &out);
+    assert(mix.ch[2].solo == 1u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 109u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 150u, &out);
+    assert(mix.ch[3].fx_bypass == 1u);
+
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 7u, 64u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 160u, &out);
+    assert(mix.master_vol == 129u && (out.bbs_dirty_mask & 16u) != 0u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 14u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 170u, &out);
+    assert(mix.master_mute == 1u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 15u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 180u, &out);
+    assert(mix.master_fade_out == 1u);
+
+    /* Tap Tempo on CC 9 rising edge (600 ms -> 100 BPM) */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 9u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 1000u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 9u, 0u),   &mix, &ui, 0x03u, S1_MCLK_MASTER, 1100u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 9u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 1600u, &out);
+    assert(mix.bpm == 100u);
+
+    /* Scene 1 & 2 recall via Ch 16 Program Change */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_pgm(0u, 15u, 0u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 1700u, &out);
+    assert(mix.ch[0].level == 90u && ui.active_scene == 0 && (out.bbs_dirty_mask & 0x1Fu) == 0x1Fu);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_pgm(0u, 15u, 1u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 1710u, &out);
+    assert(mix.ch[0].level == 210u && ui.active_scene == 1);
+
+    /* 2. Ch 1..15 Hub Synth Match vs Vocoder Fallback */
+    ui.midi.port[0].cfg.ch = 0u; /* P1 on Ch 1 */
+    ui.midi.port[1].cfg.ch = 1u; /* P2 on Ch 2 */
+    ui.midi.target_mask    = 0x01u;
+    mix.voc_ch             = 0;
+
+    /* Ch 2 Note On matches P2 -> bridged to P2 + TRS, NOT Vocoder */
+    uint32_t ch2_note = s1_midi_ump_note_on(2u, 1u, 60u, 100u);
+    s1_midi_in_process_ump(&mi, ch2_note, &mix, &ui, 0x03u, S1_MCLK_MASTER, 1800u, &out);
+    assert(out.bridge_port_mask == 0x02u && out.bridge_trs == 1u);
+    assert(out.bridge_ump == (ch2_note & ~0xF0u));
+    assert(mix.voc_notes[0] == 0u);
+
+    /* Ch 3 Note On has no matching hub synth & Vocoder is active -> plays Vocoder */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_note_on(0u, 2u, 60u, 100u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 1810u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_note_on(0u, 2u, 64u, 100u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 1812u, &out);
+    assert(out.bridge_port_mask == 0u && out.bridge_trs == 0u);
+    assert(mix.voc_notes[0] == 60u && mix.voc_notes[1] == 64u);
+
+    /* Normal UI tick must preserve external MIDI Vocoder notes */
+    s1_input_t in;
+    s1_ui_actions_t act;
+    memset(&in, 0, sizeof(in));
+    ui.k_mode = S1_KMODE_VOC;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1820u, &act);
+    assert(mix.voc_notes[0] == 60u && mix.voc_notes[1] == 64u);
+
+    /* Sustain CC 64 latches Vocoder notes after Note Off, then releases on CC 64=0 */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 64u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 1830u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_note_off(0u, 2u, 60u),  &mix, &ui, 0x03u, S1_MCLK_MASTER, 1840u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_note_off(0u, 2u, 64u),  &mix, &ui, 0x03u, S1_MCLK_MASTER, 1850u, &out);
+    assert(mix.voc_notes[0] == 60u && mix.voc_notes[1] == 64u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 64u, 0u),   &mix, &ui, 0x03u, S1_MCLK_MASTER, 1860u, &out);
+    assert(mix.voc_notes[0] == 0u);
+
+    /* 3. External Clock Sync (S1_MCLK_EXT only; ignored in MASTER/OFF) */
+    uint32_t rt_clk   = s1_midi_ump3(0u, 0x0Fu, 0xF8u, 0u, 0u);
+    uint32_t rt_start = s1_midi_ump3(0u, 0x0Fu, 0xFAu, 0u, 0u);
+    uint32_t rt_stop  = s1_midi_ump3(0u, 0x0Fu, 0xFCu, 0u, 0u);
+    mix.bpm = 100u;
+    mix.bpm_running = 0u;
+    s1_midi_in_process_ump(&mi, rt_start, &mix, &ui, 0x03u, S1_MCLK_MASTER, 2000u, &out);
+    assert(mix.bpm_running == 0u && out.fwd_rt == 0u);
+
+    s1_midi_in_process_ump(&mi, rt_start, &mix, &ui, 0x03u, S1_MCLK_EXT, 2000u, &out);
+    assert(mix.bpm_running == 1u && mix.beat_phase == 0u && out.fwd_rt == 0xFAu);
+
+    /* Feed 30 ticks at 120 BPM (500 ms/beat) with simulated BLE jitter (alternating +10/-10 ms pairs) */
+    for (uint32_t k = 0u; k < 30u; k++) {
+        uint32_t ideal_ms = 2000u + (k * 500u) / 24u;
+        uint32_t jittered = (k & 1u) ? (ideal_ms + 9u) : ideal_ms;
+        s1_midi_in_process_ump(&mi, rt_clk, &mix, &ui, 0x03u, S1_MCLK_EXT, jittered, &out);
+        assert(out.fwd_rt == 0xF8u);
+    }
+    assert(mix.bpm >= 119u && mix.bpm <= 121u);
+
+    s1_midi_in_process_ump(&mi, rt_stop, &mix, &ui, 0x03u, S1_MCLK_EXT, 2700u, &out);
+    assert(mix.bpm_running == 0u && out.fwd_rt == 0xFCu);
+}
+
 int main(void) {
     test_fm1_descriptor();
     test_scheduler_round_robin();
@@ -5112,6 +5260,7 @@ int main(void) {
     test_mini_tcp();
     test_usb_ncm_net();
     test_smk37_flash_ota_and_tier2();
+    test_midi_in();
     printf("PASS: SUM-1 host tests (UAC1, scheduler, peaks, budget, stats, text, Wi-Fi cfg/mDNS, diag/capture, RPC/OTA, SMK-37 split-OTA/Tier2, 4-ch mixer/FX, UI/GLO/LEDs, flash persistence, vocoder, autotune, choir, boot splash, s1_proto, mini_tcp, usb_ncm)\n");
     return 0;
 }

@@ -283,7 +283,7 @@ size_t s1_proto_pack_master_snapshot(uint8_t out[S1_PKT_MST_SNAP_LEN],
                               ((mix->dac_enabled ? 1u : 0u) << 1) |
                               ((mix->master_mono ? 1u : 0u) << 2) |
                               ((mix->bpm_running ? 1u : 0u) << 3) |
-                              (((sys && sys->midi_clk_on) ? 1u : 0u) << 4) |
+                              (((sys && sys->midi_clk_on != 0u) ? 1u : 0u) << 4) |
                               ((save_dirty ? 1u : 0u) << 5) |
                               ((mix->master_fx_bypass ? 1u : 0u) << 6) |
                               ((mix->master_fade_out ? 1u : 0u) << 7));
@@ -298,7 +298,8 @@ size_t s1_proto_pack_master_snapshot(uint8_t out[S1_PKT_MST_SNAP_LEN],
     out[14] = sys ? (uint8_t)sys->usb_role : 0u;
     out[15] = sched ? (uint8_t)sched->mode : 0u;
     out[16] = sys ? (uint8_t)sys->wifi_mode : 0u;
-    out[17] = ble_enabled ? 1u : 0u;
+    out[17] = (uint8_t)((ble_enabled ? 1u : 0u) |
+                        (((sys ? sys->midi_clk_on : 0u) & 0x03u) << 1));
     out[18] = (uint8_t)mix->master_eq.low_db;
     out[19] = (uint8_t)mix->master_eq.mid_db;
     out[20] = mix->master_eq.mid_frq;
@@ -629,7 +630,7 @@ bool s1_proto_apply_param(s1_mixer_t *mix,
             return true;
         case S1_P_GLO_MIDI_CLK:
             act->set_midi_clk = 1u;
-            act->new_midi_clk = v ? 1u : 0u;
+            act->new_midi_clk = (uint8_t)clamp_i(v, 0, 2);
             return true;
         case S1_P_GLO_BLE_EN:
             act->set_ble_enable = 1u;

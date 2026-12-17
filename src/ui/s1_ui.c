@@ -216,7 +216,34 @@ static void voc_sync_notes(const s1_ui_t *ui, s1_mixer_t *mix, uint32_t keys_dow
         uint16_t act_w  = ui->voc_hold ? (ui->voc_latch_wmask | held_w) : held_w;
         s1_voc_build_notes(&eff, act_w, ui->voc_last_wkey, notes);
     }
+    for (uint8_t v = 0u; v < S1_VOC_VOICES; v++) {
+        uint8_t en = ui->voc_ext_notes[v];
+        if (en == 0u) continue;
+        bool dup = false;
+        for (uint8_t j = 0u; j < S1_VOC_VOICES; j++) {
+            if (notes[j] == en) { dup = true; break; }
+        }
+        if (dup) continue;
+        for (uint8_t j = 0u; j < S1_VOC_VOICES; j++) {
+            if (notes[j] == 0u) { notes[j] = en; break; }
+        }
+    }
     for (uint8_t v = 0u; v < S1_VOC_VOICES; v++) mix->voc_notes[v] = notes[v];
+}
+
+void s1_ui_voc_sync_ext(const s1_ui_t *ui, s1_mixer_t *mix) {
+    if (!ui || !mix || mix->voc_ch < 0 || mix->voc_ch >= (int8_t)S1_MAX_CH) return;
+    voc_sync_notes(ui, mix, ui->prev_keys, ui->ext_prev_keys != 0ULL, ui->ext_prev_keys);
+}
+
+bool s1_ui_recall_scene(s1_ui_t *ui, s1_mixer_t *mix, uint8_t idx, uint32_t now_ms) {
+    if (!ui || !mix || idx >= S1_SCENE_COUNT || !ui->scenes[idx].valid) return false;
+    s1_scene_recall(&ui->scenes[idx], mix);
+    ui->active_scene = (int8_t)idx;
+    char msg[40];
+    snprintf(msg, sizeof(msg), "SCENE %u RECALLED", (unsigned)(idx + 1u));
+    s1_ui_hud(ui, msg, now_ms);
+    return true;
 }
 
 static uint32_t smk_pads_to_mix_keys(uint16_t pads, uint8_t fx_page, bool scene_layer) {
@@ -426,7 +453,10 @@ static void voc_exit(s1_ui_t *ui, s1_mixer_t *mix, s1_kmode_t next_mode) {
     ui->voc_latch_wmask     = 0u;
     ui->voc_latch_ext_wmask = 0u;
     mix->voc_ch             = -1;
-    for (uint8_t v = 0u; v < S1_VOC_VOICES; v++) mix->voc_notes[v] = 0u;
+    for (uint8_t v = 0u; v < S1_VOC_VOICES; v++) {
+        mix->voc_notes[v]     = 0u;
+        ui->voc_ext_notes[v]  = 0u;
+    }
 }
 
 static int s1_fader_delta(int8_t d) {
@@ -576,10 +606,17 @@ static void glo_activate_item(s1_ui_t *ui, s1_mixer_t *mix, const s1_sched_t *sc
         mix->dac_enabled = mix->dac_enabled ? 0u : 1u;
         s1_ui_hud(ui, mix->dac_enabled ? "DAC: ON 3.5MM" : "DAC: MUTED", now_ms);
         break;
-    case S1_GLO_MIDI_CLK:
-        act->toggle_midi_clk = 1u;
-        s1_ui_hud(ui, sys->midi_clk_on ? "MIDI CLK: OFF" : "MIDI CLK: ON", now_ms);
+    case S1_GLO_MIDI_CLK: {
+        int cur = (sys->midi_clk_on <= 2u) ? (int)sys->midi_clk_on : (int)S1_MCLK_MASTER;
+        int nxt = (cur + (dir >= 0 ? 1 : 2)) % 3;
+        act->set_midi_clk = 1u;
+        act->new_midi_clk = (uint8_t)nxt;
+        const char *cn = (nxt == (int)S1_MCLK_MASTER) ? "MIDI CLK: MASTER" :
+                         (nxt == (int)S1_MCLK_EXT)    ? "MIDI CLK: EXT SYNC" :
+                                                        "MIDI CLK: OFF";
+        s1_ui_hud(ui, cn, now_ms);
         break;
+    }
     default:
         break;
     }
@@ -3065,7 +3102,8 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
     const char *ble_val  = !sys->ble_enabled ? "OFF" :
                            sys->ble_connected ? "CONNECTED" : "ADV";
     const char *dac_val  = mix->dac_enabled ? "ON (3.5MM)" : "MUTED";
-    const char *mclk_val = sys->midi_clk_on ? "ON (24PPQN)" : "OFF";
+    const char *mclk_val = (sys->midi_clk_on == S1_MCLK_MASTER) ? "MASTER (TX)" :
+                           (sys->midi_clk_on == S1_MCLK_EXT)    ? "EXT SYNC" : "OFF";
 
     const char *labels[S1_GLO_COUNT] = {
         "USB ROLE", "USB POLL", "USB RESCAN", "WIFI", "BLE MIDI", "DAC OUT", "MIDI CLK"
@@ -3090,9 +3128,11 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
             vc = acc;
         } else if (!is_sel && i == S1_GLO_BLE) {
             vc = !sys->ble_enabled ? dim : (sys->ble_connected ? cyan : acc);
+        } else if (!is_sel && i == S1_GLO_MIDI_CLK && sys->midi_clk_on == S1_MCLK_EXT) {
+            vc = cyan;
         } else if (!is_sel && ((i == S1_GLO_WIFI && sys->wifi_mode == S1_WIFI_OFF) ||
                                (i == S1_GLO_DAC_OUT && !mix->dac_enabled) ||
-                               (i == S1_GLO_MIDI_CLK && !sys->midi_clk_on))) {
+                               (i == S1_GLO_MIDI_CLK && sys->midi_clk_on == S1_MCLK_OFF))) {
             vc = dim;
         }
         s1_text(fb, 108, ry + 3, vals[i], vc, 1);

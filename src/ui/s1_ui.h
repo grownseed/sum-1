@@ -118,6 +118,12 @@ enum {
     S1_GLO_COUNT      = 7
 };
 
+typedef enum {
+    S1_MCLK_OFF    = 0,
+    S1_MCLK_MASTER = 1, /* default: SUM-1 generates 24 PPQN master clock */
+    S1_MCLK_EXT    = 2  /* sync SUM-1 BPM & downstream synths to external BLE/USB MIDI clock */
+} s1_midi_clk_mode_t;
+
 /* Snapshot of hardware/system status passed into UI render & LED calculation */
 typedef struct {
     s1_usb_role_t  usb_role;
@@ -129,7 +135,7 @@ typedef struct {
     uint8_t        hub_ports;
     uint8_t        probed;
     uint8_t        usb_run;
-    uint8_t             midi_clk_on;      /* 1 = USB-MIDI BPM clock enabled */
+    uint8_t             midi_clk_on;      /* s1_midi_clk_mode_t: 0=OFF, 1=MASTER (TX), 2=EXT SYNC */
     uint8_t             midi_out_cnt;     /* number of MIDI-clock-capable devices attached */
     s1_midi_port_info_t midi_ports[S1_MAX_CH];
     const char         *usb_err;
@@ -246,6 +252,7 @@ typedef struct {
     uint16_t    voc_latch_wmask;
     uint32_t    voc_latch_ext_wmask;
     uint8_t     voc_last_wkey;
+    uint8_t     voc_ext_notes[S1_VOC_VOICES];
     s1_kmode_t  voc_prev_mode;
 
     /* Tap-tempo state (ARP button / BBS tap) */
@@ -323,6 +330,8 @@ int8_t     s1_ui_active_scope(const s1_ui_t *ui);
 s1_kmode_t s1_ui_active_kmode(const s1_ui_t *ui);
 void       s1_ui_hud(s1_ui_t *ui, const char *msg, uint32_t now_ms);
 void       s1_ui_tap_tempo(s1_ui_t *ui, s1_mixer_t *mix, uint32_t now_ms);
+bool       s1_ui_recall_scene(s1_ui_t *ui, s1_mixer_t *mix, uint8_t idx, uint32_t now_ms);
+void       s1_ui_voc_sync_ext(const s1_ui_t *ui, s1_mixer_t *mix);
 
 void s1_ui_process_input(s1_ui_t *ui,
                          const s1_input_t *in,

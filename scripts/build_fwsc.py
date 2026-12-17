@@ -41,6 +41,7 @@ C_SRCS = [
     "src/mix/s1_choir.c",
     "src/mix/s1_mixer.c",
     "src/midi/s1_midi_ctrl.c",
+    "src/midi/s1_midi_in.c",
     "src/store/s1_store.c",
     "src/ui/s1_text.c",
     "src/ui/s1_splash.c",
@@ -56,6 +57,7 @@ C_SRCS = [
 COLD_OZ_SRCS = {
     "src/platform/wl82/s1_libc.c",
     "src/midi/s1_midi_ctrl.c",
+    "src/midi/s1_midi_in.c",
     "src/store/s1_store.c",
     "src/ui/s1_text.c",
     "src/ui/s1_splash.c",
