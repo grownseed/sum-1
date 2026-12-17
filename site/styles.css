@@ -1687,6 +1687,25 @@ kbd {
   color: var(--mint);
 }
 
+.flash-warn[hidden],
+[data-hw-view][hidden] {
+  display: none !important;
+}
+
+.qs-hw-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 8px;
+}
+
+.qs-hw-bar h3 {
+  margin: 0;
+  font-size: 1.12rem;
+}
+
 .cs-sec {
   margin-top: 28px;
 }

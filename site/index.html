@@ -71,6 +71,10 @@
             <span aria-hidden="true">&middot;</span>
             <a href="docs.html">User Documentation</a>
             <span aria-hidden="true">&middot;</span>
+            <a href="cheatsheet-fm1.html">FM-1 Cheatsheet</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="cheatsheet-smk37.html">SMK-37 Cheatsheet</a>
+            <span aria-hidden="true">&middot;</span>
             <a href="https://github.com/grownseed/sum-1" target="_blank" rel="noopener">Source (MPL-2.0)</a>
           </div>
         </div>
@@ -806,7 +810,13 @@
           </div>
         </div>
 
-        <h3 style="margin:0 0 6px;font-size:1.12rem;">2. Up and mixing in 4 steps</h3>
+        <div class="qs-hw-bar">
+          <h3>2. Up and mixing in 4 steps</h3>
+          <div class="cs-switcher" role="group" aria-label="Quick Start hardware target">
+            <button class="cs-tab active" type="button" data-hw-toggle="fm1" aria-pressed="true">M-VAVE FM-1</button>
+            <button class="cs-tab" type="button" data-hw-toggle="smk37" aria-pressed="false">M-VAVE SMK-37</button>
+          </div>
+        </div>
         <div class="steps-grid">
           <article class="step-card">
             <span class="step-num">1</span>
@@ -831,27 +841,39 @@
           <article class="step-card">
             <span class="step-num">3</span>
             <h3>Check it&rsquo;s alive</h3>
-            <p>
+            <p data-hw-view="fm1">
               After about 2 seconds the screen shows live inputs (e.g. <code>2/4</code>).
-              Each connected channel lights up its FM-1 black key (or SMK-37 Blue pad), and speaking or playing audio
+              Each connected channel lights up its <strong>black key</strong> faintly, and speaking or playing audio
               moves its level meter.
+            </p>
+            <p data-hw-view="smk37" hidden>
+              After about 2 seconds the screen shows live inputs (e.g. <code>2/4</code>).
+              Each connected channel glows dimly on its bottom-left <strong>Blue pad</strong> (9&ndash;12), and
+              speaking or playing audio moves its level meter.
             </p>
           </article>
 
           <article class="step-card">
             <span class="step-num">4</span>
             <h3>Try your first mix</h3>
-            <ul>
-              <li>Turn <kbd>K1</kbd>&ndash;<kbd>K4</kbd> (FM-1) or slide faders / <kbd>K5</kbd>&ndash;<kbd>K8</kbd> (SMK-37) for <code>CH1&ndash;CH4</code> levels.</li>
-              <li>Select an input (FM-1 black keys 1&ndash;4 / SMK-37 Blue pads 9&ndash;12), tap an FX key/pad, then turn knob 1.</li>
-              <li>Press <kbd>SEQ</kbd> for MIDI synths (or play SMK-37&rsquo;s 37 keys live in Mixer mode) and press <kbd>SAVE</kbd> (<kbd>BT</kbd>) to store.</li>
+            <ul data-hw-view="fm1">
+              <li>Turn <kbd>K1</kbd>&ndash;<kbd>K4</kbd> for <code>CH1&ndash;CH4</code> levels; turn <kbd>MASTER</kbd> for headphone volume.</li>
+              <li>Hold/tap black keys 1&ndash;4 to focus an input, tap any white key (<kbd>F3</kbd>&ndash;<kbd>G5</kbd>) for an effect, then turn <kbd>K1</kbd>.</li>
+              <li>Press <kbd>SEQ</kbd> for the 4-port USB-MIDI Controller, or press <kbd>SAVE</kbd> to store everything to flash.</li>
+            </ul>
+            <ul data-hw-view="smk37" hidden>
+              <li>Move <strong>faders 1&ndash;4</strong> (tap <kbd>FADER BANK</kbd> for <code>LVL/PAN/ECH/RVB</code>) or turn <kbd>K5</kbd>&ndash;<kbd>K8</kbd> for levels.</li>
+              <li>Tap a bottom-left Blue pad (9&ndash;12) for <code>CH1&ndash;4</code>, a top Green/Teal pad (1&ndash;8 via <kbd>&lt;</kbd>/<kbd>&gt;</kbd>) for FX, and sweep with <kbd>K5</kbd>&ndash;<kbd>K8</kbd> or Pitch/Mod wheels.</li>
+              <li>Play live MIDI on the 37 velocity keys (or press <kbd>SEQ</kbd>), and press <kbd>BT</kbd> (<kbd>SAVE</kbd>) to store.</li>
             </ul>
           </article>
         </div>
 
         <div class="cs-switcher" style="margin-top:18px;">
           <a class="cs-tab" href="cheatsheet-fm1.html">FM-1 Cheatsheet &rarr;</a>
+          <a class="cs-tab" href="assets/sum1-fm1-cheatsheet.pdf" download="sum1-fm1-cheatsheet.pdf">FM-1 PDF &darr;</a>
           <a class="cs-tab" href="cheatsheet-smk37.html">SMK-37 Cheatsheet &rarr;</a>
+          <a class="cs-tab" href="assets/sum1-smk37-cheatsheet.pdf" download="sum1-smk37-cheatsheet.pdf">SMK-37 PDF &darr;</a>
           <a class="cs-tab" href="docs.html">Full Documentation &rarr;</a>
         </div>
 
@@ -864,11 +886,13 @@
           </div>
           <div class="fix-card">
             <strong>No sound out</strong>
-            <span>Turn up <kbd>MASTER</kbd> (<kbd>K1</kbd> on SMK-37) and check mutes (<kbd>PLAY</kbd> or Orange pads 13&ndash;16 on SMK-37).</span>
+            <span data-hw-view="fm1">Turn up <kbd>MASTER</kbd> and check mutes (<kbd>PLAY</kbd> or black keys 5&ndash;8).</span>
+            <span data-hw-view="smk37" hidden>Turn up <kbd>K1</kbd> (Master) and check mutes (<kbd>PLAY</kbd> or Orange pads 13&ndash;16).</span>
           </div>
           <div class="fix-card">
             <strong>Mic squealing</strong>
-            <span>Move the mic away from speakers, select its channel, turn up Anti-FB (<kbd>G5</kbd> on FM-1 / <kbd>&gt;</kbd>+pad 8 on SMK-37).</span>
+            <span data-hw-view="fm1">Move the mic away from speakers, select its channel, turn up Anti-FB (<kbd>G5</kbd>).</span>
+            <span data-hw-view="smk37" hidden>Move the mic away from speakers, select its channel, tap <kbd>&gt;</kbd> + pad 8 (Anti-FB) and turn up <kbd>K5</kbd>.</span>
           </div>
           <div class="fix-card">
             <strong>Need to update or revert</strong>
@@ -955,8 +979,7 @@
             </div>
             <p>
               Connect your FM-1 or SMK-37 directly to your computer with a USB-C data cable (not through the USB hub),
-              pick your hardware target, detect the device, and click flash. First-time SMK-37 users should back up
-              full 1 MiB flash via mask-ROM UBOOT beforehand to preserve factory <code>BTIF</code>/<code>USRTRIM</code>.
+              pick your hardware target, detect the device, and click flash.
             </p>
 
             <div id="flash-unsupported" class="flash-warn" hidden>
@@ -974,6 +997,12 @@
                   <option value="smk37-mke">M-VAVE MKE-P37</option>
                 </select>
               </div>
+            </div>
+
+            <div id="flash-smk-note" class="flash-warn" hidden>
+              <strong>First-time SMK-37 install?</strong> Back up your full 1 MiB flash via mask-ROM UBOOT beforehand so
+              factory <code>BTIF</code>/<code>USRTRIM</code> calibration can always be restored &mdash;
+              <a href="docs.html#setup-flashing">view backup steps</a>.
             </div>
 
             <div class="flash-pkg-row">
@@ -1031,7 +1060,7 @@
           <div class="card flash-card">
             <div class="flash-card-head">
               <h3>Download &amp; other options</h3>
-              <span id="dl-fname" class="flash-badge">sum1-v0.9.0.fwsc</span>
+              <span id="dl-fname" class="flash-badge">sum1-v0.10.0.fwsc</span>
             </div>
             <p>
               Prefer to flash offline or keep a backup copy? Grab the ready-to-flash package directly.

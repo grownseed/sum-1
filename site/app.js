@@ -339,13 +339,33 @@
     if (btnCopySha) {
       btnCopySha.setAttribute('data-sha', pkg.sha256 || '');
     }
+    const smkNote = document.getElementById('flash-smk-note');
+    if (smkNote) smkNote.hidden = !String(pkg.key || '').startsWith('smk37');
     refreshPackageUi();
   }
+
+  function setQuickStartHw(hw) {
+    const isSmk = String(hw || '').startsWith('smk37');
+    const target = isSmk ? 'smk37' : 'fm1';
+    document.querySelectorAll('[data-hw-toggle]').forEach((btn) => {
+      const on = btn.getAttribute('data-hw-toggle') === target;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-hw-view]').forEach((el) => {
+      el.hidden = el.getAttribute('data-hw-view') !== target;
+    });
+  }
+
+  document.querySelectorAll('[data-hw-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => setQuickStartHw(btn.getAttribute('data-hw-toggle')));
+  });
 
   if (boardSel) {
     boardSel.addEventListener('change', () => {
       customPkg = null;
       applyManifestUi();
+      setQuickStartHw(boardSel.value);
     });
   }
 
@@ -438,6 +458,7 @@
           else if (m.includes('mke')) boardSel.value = 'smk37-mke';
           else if (m.includes('fm-1')) boardSel.value = 'fm1';
           if (!customPkg) applyManifestUi();
+          setQuickStartHw(boardSel.value);
         }
         const mode = res.device.id.loader ? 'update loader (ready to finish)' : 'ready';
         setStatus(`Connected: ${res.device.id.text} on "${res.device.name}" (${mode}).`, 'ok');
