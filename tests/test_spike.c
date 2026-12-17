@@ -4352,6 +4352,60 @@ static void test_midi_ctrl_and_ui(void) {
     assert(leds.btn[S1_BTN_ARP] >= 1u);
     in.buttons = 0u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1450u, &act);
+
+    /* Sparse MIDI port stepping (< / > and pad taps): P1 + P3 connected, P2 + P4 empty */
+    assert(ui.midi.active_port == 0u);
+    in.ext_btns = (1u << S1_EXT_BTN_NEXT);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1460u, &act);
+    assert(ui.midi.active_port == 2u); /* skipped empty P2 */
+    in.ext_btns = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1470u, &act);
+    assert(ui.midi.active_port == 2u); /* did not snap back */
+
+    in.ext_btns = (1u << S1_EXT_BTN_NEXT);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1480u, &act);
+    assert(ui.midi.active_port == 0u); /* wrapped past empty P4 to P1 */
+    in.ext_btns = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1490u, &act);
+
+    in.ext_btns = (1u << S1_EXT_BTN_PREV);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1500u, &act);
+    assert(ui.midi.active_port == 2u); /* < skipped empty P4 backwards to P3 */
+    in.ext_btns = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1510u, &act);
+    assert(ui.midi.active_port == 2u);
+
+    /* Tapping an empty port pad while other MIDI devices are connected keeps current target */
+    in.pads = (1u << 1);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1520u, &act);
+    assert(ui.midi.active_port == 2u && strcmp(ui.hud_msg, "P2: NO MIDI") == 0);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1530u, &act);
+
+    /* Single connected MIDI port: < / > keeps active_port untouched and does not cut live note */
+    memset(&sys.midi_ports[0], 0, sizeof(sys.midi_ports[0]));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1540u, &act);
+    in.keys = (1u << 7); /* C4 down on P3 */
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1550u, &act);
+    assert(act.midi_out.cnt == 1u);
+    in.ext_btns = (1u << S1_EXT_BTN_NEXT);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1560u, &act);
+    assert(ui.midi.active_port == 2u && act.midi_out.cnt == 0u);
+    in.ext_btns = 0u;
+    in.keys = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1570u, &act);
+
+    /* Zero connected USB-MIDI ports: < / > freely cycles P1..P4 (offline setup / TRS out) */
+    memset(&sys.midi_ports[2], 0, sizeof(sys.midi_ports[2]));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1580u, &act);
+    in.ext_btns = (1u << S1_EXT_BTN_NEXT);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1590u, &act);
+    assert(ui.midi.active_port == 3u);
+    in.ext_btns = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1600u, &act);
+    in.ext_btns = (1u << S1_EXT_BTN_PREV);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1610u, &act);
+    assert(ui.midi.active_port == 2u);
 }
 
 static void test_midi_store_fl_auto(void) {

@@ -466,15 +466,30 @@ void s1_midi_ctrl_select_port(s1_midi_ctrl_t *mc, uint8_t port, s1_midi_out_buf_
     mc->target_mask = (uint8_t)(1u << port);
 }
 
-void s1_midi_ctrl_cycle_port(s1_midi_ctrl_t *mc, uint8_t conn_mask, s1_midi_out_buf_t *out) {
-    if (!mc || conn_mask == 0u) return;
+void s1_midi_ctrl_step_port(s1_midi_ctrl_t *mc, uint8_t conn_mask, int8_t dir, s1_midi_out_buf_t *out) {
+    if (!mc) return;
+    uint8_t step = (dir < 0) ? (uint8_t)(S1_MIDI_PORTS - 1u) : 1u;
+    if (conn_mask == 0u) {
+        uint8_t cand = (uint8_t)((mc->active_port + step) & 3u);
+        s1_midi_ctrl_select_port(mc, cand, out);
+        return;
+    }
     for (uint8_t off = 1u; off <= S1_MIDI_PORTS; off++) {
-        uint8_t cand = (uint8_t)((mc->active_port + off) & 3u);
+        uint8_t cand = (uint8_t)((mc->active_port + (uint8_t)(off * step)) & 3u);
         if (conn_mask & (1u << cand)) {
+            if (cand == mc->active_port && !mc->layer_all &&
+                mc->target_mask == (uint8_t)(1u << cand)) {
+                return;
+            }
             s1_midi_ctrl_select_port(mc, cand, out);
             return;
         }
     }
+}
+
+void s1_midi_ctrl_cycle_port(s1_midi_ctrl_t *mc, uint8_t conn_mask, s1_midi_out_buf_t *out) {
+    if (!mc || conn_mask == 0u) return;
+    s1_midi_ctrl_step_port(mc, conn_mask, 1, out);
 }
 
 void s1_midi_ctrl_toggle_layer_all(s1_midi_ctrl_t *mc, uint8_t conn_mask) {

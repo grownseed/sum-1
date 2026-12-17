@@ -165,8 +165,9 @@ void s1_midi_ctrl_toggle_hold(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out);
 /* MIDI Panic across all 4 ports (All Notes Off + All Sound Off + clear Hold/live) */
 void s1_midi_ctrl_panic(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out);
 
-/* Switch active port (cycle or direct), toggle Layer All, or toggle a port bit */
+/* Switch active port (cycle, directional step, or direct), toggle Layer All, or toggle a port bit */
 void s1_midi_ctrl_select_port(s1_midi_ctrl_t *mc, uint8_t port, s1_midi_out_buf_t *out);
+void s1_midi_ctrl_step_port(s1_midi_ctrl_t *mc, uint8_t conn_mask, int8_t dir, s1_midi_out_buf_t *out);
 void s1_midi_ctrl_cycle_port(s1_midi_ctrl_t *mc, uint8_t conn_mask, s1_midi_out_buf_t *out);
 void s1_midi_ctrl_toggle_layer_all(s1_midi_ctrl_t *mc, uint8_t conn_mask);
 void s1_midi_ctrl_toggle_port_layer(s1_midi_ctrl_t *mc, uint8_t port, s1_midi_out_buf_t *out);

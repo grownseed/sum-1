@@ -877,12 +877,12 @@ void s1_ui_process_input(s1_ui_t *ui,
         }
 
         if (ext_pressed & ((1u << S1_EXT_BTN_PREV) | (1u << S1_EXT_BTN_NEXT))) {
-            int step = (ext_pressed & (1u << S1_EXT_BTN_NEXT)) ? 1 : 3;
-            uint8_t nxt = (uint8_t)((ui->midi.active_port + (uint8_t)step) & 3u);
-            s1_midi_ctrl_select_port(&ui->midi, nxt, &act->midi_out);
-            const char *nm = sys->midi_ports[nxt].name[0] ? sys->midi_ports[nxt].name : "EMPTY";
+            int8_t dir = (ext_pressed & (1u << S1_EXT_BTN_NEXT)) ? 1 : -1;
+            s1_midi_ctrl_step_port(&ui->midi, ui->midi_conn_mask, dir, &act->midi_out);
+            uint8_t ap = ui->midi.active_port & 3u;
+            const char *nm = sys->midi_ports[ap].name[0] ? sys->midi_ports[ap].name : "EMPTY";
             char msg[40];
-            snprintf(msg, sizeof(msg), "TARGET P%u: %s", (unsigned)(nxt + 1u), nm);
+            snprintf(msg, sizeof(msg), "TARGET P%u: %s", (unsigned)(ap + 1u), nm);
             s1_ui_hud(ui, msg, now_ms);
         }
 
@@ -958,7 +958,11 @@ void s1_ui_process_input(s1_ui_t *ui,
             if (held_bk_cnt == 0u) ui->midi_bk_used = 0u;
             for (uint8_t p = 0u; p < S1_MAX_CH; p++) {
                 if (k_press & (1u << s1_ch_black_keys[p])) {
-                    if (held_bk_cnt > 1u) {
+                    if (ui->midi_conn_mask != 0u && !(ui->midi_conn_mask & (1u << p))) {
+                        char msg[40];
+                        snprintf(msg, sizeof(msg), "P%u: NO MIDI", (unsigned)(p + 1u));
+                        s1_ui_hud(ui, msg, now_ms);
+                    } else if (held_bk_cnt > 1u) {
                         s1_midi_ctrl_toggle_port_layer(&ui->midi, p, &act->midi_out);
                         ui->midi_bk_used = 1u;
                         char msg[40];
@@ -1002,7 +1006,11 @@ void s1_ui_process_input(s1_ui_t *ui,
             }
             for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
                 if (pad_press & (1u << p)) {
-                    if (held_pad_cnt > 1u) {
+                    if (ui->midi_conn_mask != 0u && !(ui->midi_conn_mask & (1u << p))) {
+                        char msg[40];
+                        snprintf(msg, sizeof(msg), "P%u: NO MIDI", (unsigned)(p + 1u));
+                        s1_ui_hud(ui, msg, now_ms);
+                    } else if (held_pad_cnt > 1u) {
                         s1_midi_ctrl_toggle_port_layer(&ui->midi, p, &act->midi_out);
                         char msg[40];
                         snprintf(msg, sizeof(msg), "P%u LAYER %s", (unsigned)(p + 1u),
