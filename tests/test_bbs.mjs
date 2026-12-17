@@ -569,6 +569,7 @@ assert.ok(!mIcon[0].includes('>S1<') && !mIcon[0].includes('%3ES1%3C'), 'Favicon
 assert.ok(mIcon[0].includes('%23ffb400') && mIcon[0].includes('%237800ff') && mIcon[0].includes('%237a02fc') && mIcon[0].includes('url(%23g)'), 'Favicon must preserve logo colors and gradient');
 assert.ok(rawHtml.includes('SUM-1 User Guide'), 'User Guide modal missing');
 assert.ok(rawHtml.includes('Anti-Feedback'), 'SUM-1 User Guide content missing');
+assert.ok(rawHtml.includes('https://sum-1.io/docs.html'), 'Compact flash guide must link to full docs');
 assert.ok(rawHtml.includes('Low-Pass Filter'), 'Expanded FX names missing');
 assert.ok(rawHtml.includes('Resonance [RES]'), 'Expanded FX param acronyms missing');
 assert.ok(rawHtml.includes('btn-clear-solos'), 'Topbar Clear Solos button missing');
@@ -594,6 +595,7 @@ for (const fname of ['index.html', 'manifest.webmanifest', 'sw.js', 'icon.svg', 
   assert.ok(fs.existsSync(path.join(siteBbsDir, fname)), `site/bbs/${fname} must exist`);
 }
 const hostedHtml = fs.readFileSync(path.join(siteBbsDir, 'index.html'), 'utf-8');
+assert.ok(hostedHtml.includes('Direct Mutes and Quick Mix Scenes'), 'Hosted BBS must embed full USER_GUIDE.md');
 assert.ok(hostedHtml.includes('manifest.webmanifest'), 'Hosted BBS must link manifest.webmanifest');
 assert.ok(hostedHtml.includes("serviceWorker.register('./sw.js')"), 'Hosted BBS must register ./sw.js');
 assert.ok(hostedHtml.includes('id="link-tip"'), 'Hosted BBS must include link-tip tooltip');
