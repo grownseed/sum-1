@@ -4,3 +4,4 @@ backups/
 *.elf
 __pycache__/
 *.pyc
+*.s1rec
