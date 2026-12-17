@@ -2966,9 +2966,14 @@ static void test_s1_proto(void) {
     assert(s1_proto_pack_master_snapshot(mst_snap, &mix, &sched, &sys, 1u, 0u) == S1_PKT_MST_SNAP_LEN);
     assert(s1_proto_verify_crc(mst_snap, S1_PKT_MST_SNAP_LEN));
 
+    sys.wifi_clients = 3u;
+    sys.fader_bank   = 2u; /* F:ECH */
+    sys.board_id     = 2u; /* SMK-37 Elite */
     uint8_t diag_pkt[S1_PKT_DIAG_LEN];
     assert(s1_proto_pack_sys_diag(diag_pkt, &mix, &sched, &sys) == S1_PKT_DIAG_LEN);
     assert(s1_proto_verify_crc(diag_pkt, S1_PKT_DIAG_LEN));
+    assert((diag_pkt[22] & 0x3Fu) == 3u && ((diag_pkt[22] >> 6) & 0x03u) == 2u);
+    assert((diag_pkt[23] & 0x0Fu) == sys.probed && ((diag_pkt[23] >> 4) & 0x0Fu) == 2u);
 
     s1_param_evt_t evt = { .scope = 0, .group = S1_PG_STRIP, .slot = 0u, .param = S1_P_STRIP_LEVEL, .val = 144 };
     uint8_t p_pkt[S1_PKT_PARAM_LEN];
@@ -4965,6 +4970,31 @@ static void test_smk37_flash_ota_and_tier2(void) {
         if (leds.pad_rgb[p][0] || leds.pad_rgb[p][1] || leds.pad_rgb[p][2]) seq_lit++;
     }
     assert(seq_lit >= 13u && leds.pad_rgb[6][1] > 0u && leds.pad_rgb[7][0] > leds.pad_rgb[7][1]);
+    /* SEQ CC Bank pads 9..12 (indices 8..11) are Blue, not amber; KNOB BANK bright when bank != 0; </> bright when 0 or >=2 MIDI ports */
+    assert(leds.pad_rgb[10][2] > leds.pad_rgb[10][0] && leds.pad_rgb[10][2] == 112u);
+    assert(leds.ext_btn[S1_EXT_BTN_KNOB_BANK] == 2u);
+    assert(leds.ext_btn[S1_EXT_BTN_PREV] == 2u && leds.ext_btn[S1_EXT_BTN_NEXT] == 2u);
+
+    /* Pan center detent: crossing 0 from negative/positive snaps cleanly to 0 before continuing */
+    in.buttons = (1u << S1_BTN_HOME);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 796u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 797u, &act);
+    assert(ui.screen == S1_SCR_MIXER && ui.selected_ch == 1);
+    mix.ch[1].pan = -4;
+    in.enc[S1_ENC_ALGO] = 2; /* s1_pan_delta(+2) = +12 -> would cross 0 to +8, must snap to 0 */
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 798u, &act);
+    assert(mix.ch[1].pan == 0);
+    in.enc[S1_ENC_ALGO] = 1; /* stepping off 0 moves normally (+4) */
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 799u, &act);
+    assert(mix.ch[1].pan == 4);
+    in.enc[S1_ENC_ALGO] = 0;
+    mix.ch[1].pan = 0;
+    in.buttons = (1u << S1_BTN_SEQ);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 799u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 799u, &act);
+    assert(ui.screen == S1_SCR_MIDI);
 
     /* Sustain pedal jack: global MIDI CC #64 (127/0) on SEQ/MIXER and momentary Hold in Vocoder */
     in.pedal_valid = 1u;
@@ -4989,6 +5019,25 @@ static void test_smk37_flash_ota_and_tier2(void) {
     in.pedal_down = 0u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 830u, &act);
     assert(ui.voc_hold == 0u);
+
+    /* SMK-37 Vocoder pads: pad 4 toggles VOC HOLD, bottom-right Orange pads (12..15) mute CH1..4 */
+    in.pads = (1u << 4);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 831u, &act);
+    assert(ui.voc_hold == 1u);
+    in.pads = (1u << 12);
+    uint8_t voc_m0 = mix.ch[0].mute;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 832u, &act);
+    assert(mix.ch[0].mute != voc_m0);
+    s1_ui_compute_leds(&ui, &mix, 832u, &leds);
+    assert(leds.pad_rgb[4][1] == 112u);                 /* Vocoder HOLD = bright green/teal */
+    assert(leds.pad_rgb[8][2] > leds.pad_rgb[8][0]);     /* CH select = blue */
+    assert(leds.pad_rgb[12][0] > leds.pad_rgb[12][2]);   /* CH mute = orange */
+    in.pads = (1u << 4);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 833u, &act); /* HOLD back off */
+    in.pads = (1u << 12);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 834u, &act); /* restore CH1 mute */
+    in.pads = 0u;
+
     in.buttons = (1u << S1_BTN_LFO);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 835u, &act);
     in.buttons = 0u;

@@ -57,6 +57,12 @@ enum {
 #ifndef S1_KNOB_LABEL_BASE
 #define S1_KNOB_LABEL_BASE  1u     /* 1 on FM-1 (K1..K4), 5 on SMK-37 (K5..K8) */
 #endif
+#ifndef S1_CAP_TRS_MIDI_OUT
+#define S1_CAP_TRS_MIDI_OUT 0u
+#endif
+#ifndef S1_BOARD_ID
+#define S1_BOARD_ID         0u
+#endif
 
 enum {
     S1_EXT_BTN_KNOB_BANK  = 0,
@@ -143,6 +149,8 @@ typedef struct {
     uint32_t       isr_max_us;
     uint32_t       isr_overruns;
     uint32_t       alnk_max_us;
+    uint8_t        board_id;         /* 0=FM-1, 1=SMK-37 Pro, 2=SMK-37 Elite, 3=MKE-P37 */
+    uint8_t        fader_bank;       /* 0=LVL, 1=PAN, 2=ECH, 3=RVB */
     const char    *version;
 } s1_sys_status_t;
 

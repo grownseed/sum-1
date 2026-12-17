@@ -17,16 +17,19 @@
 #endif
 
 #if defined(S1_SMK_MODEL_PRO) && S1_SMK_MODEL_PRO
+#define S1_BOARD_ID             1u
 #define S1_BOARD_NAME           "SMK-37 Pro"
 #define FELUCCA_USB_PRODUCT     "SUM-1 SMK-37 Pro"
 #define S1_DEF_FELUCCA_ID       "SMK-37 Pro_8915"
 #define OTA_REC_NAME            "ota-SMK-37 Pro_016"
 #elif defined(S1_SMK_MODEL_MKE) && S1_SMK_MODEL_MKE
+#define S1_BOARD_ID             3u
 #define S1_BOARD_NAME           "MKE-P37"
 #define FELUCCA_USB_PRODUCT     "SUM-1 MKE-P37"
 #define S1_DEF_FELUCCA_ID       "MKE-P37_8915"
 #define OTA_REC_NAME            "ota-MKE-P37_016"
 #else
+#define S1_BOARD_ID             2u
 #define S1_BOARD_NAME           "SMK-37 Elite"
 #define FELUCCA_USB_PRODUCT     "SUM-1 SMK-37 Elite"
 #define S1_DEF_FELUCCA_ID       "SMK-37 Elite_8915"

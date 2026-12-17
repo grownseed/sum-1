@@ -1274,6 +1274,8 @@ static void s1_fill_sys_status(s1_sys_status_t *sys) {
     sys->isr_max_us   = g_s1_diag.isr_max_us;
     sys->isr_overruns = g_s1_diag.isr_overruns;
     sys->alnk_max_us  = g_s1_diag.alnk_max_us;
+    sys->board_id     = (uint8_t)S1_BOARD_ID;
+    sys->fader_bank   = g_s1_ui.fader_bank;
     sys->version      = S1_VERSION;
 }
 
@@ -1601,7 +1603,9 @@ static void s1_main(void) {
             if (!splash_active && !splash_consumed_press) {
                 s1_ui_actions_t act;
                 uint8_t was_pot_init = g_s1_ui.master_pot_init;
+                uint8_t was_fbank    = g_s1_ui.fader_bank;
                 s1_ui_process_input(&g_s1_ui, &in, &g_s1_mixer, &s1h_sched, &sys, now, &act);
+                if (g_s1_ui.fader_bank != was_fbank) g_diag_dirty = 1u;
                 if (!was_pot_init && g_s1_ui.master_pot_init) {
                     /* Initial sync to physical MASTER pot hardware position is not an edit */
                     s1_store_sync_clean(&g_s1_store, &g_s1_mixer, &s1h_sched);

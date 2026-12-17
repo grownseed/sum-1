@@ -441,6 +441,12 @@ static int s1_pan_delta(int8_t d) {
     return (int)d * mult;
 }
 
+static int8_t pan_step_detent(int8_t cur, int8_t enc_d) {
+    int nxt = clamp_i((int)cur + s1_pan_delta(enc_d), -64, 64);
+    if ((cur < 0 && nxt > 0) || (cur > 0 && nxt < 0)) nxt = 0;
+    return (int8_t)nxt;
+}
+
 static void fmt_pan(int8_t pan, char *out, size_t cap) {
     if (pan == 0) {
         snprintf(out, cap, "C");
@@ -1144,13 +1150,26 @@ void s1_ui_process_input(s1_ui_t *ui,
                 break;
             }
         }
-        /* Rightmost black key toggles HOLD latch */
-        if (k_press & (1u << S1_VOC_HOLD_KEY)) {
+        /* Rightmost black key (or SMK-37 top pad 5) toggles HOLD latch */
+        if ((k_press & (1u << S1_VOC_HOLD_KEY)) ||
+            (in->ext_keys_valid && (pad_press & (1u << 4)) != 0u)) {
             ui->voc_hold = ui->voc_hold ? 0u : 1u;
             ui->voc_latch_wmask     = ui->voc_hold ? extract_wkey_mask(k_down) : 0u;
             ui->voc_latch_ext_wmask = (ui->voc_hold && in->ext_keys_valid)
                                           ? extract_ext_wkey_mask(ext_k_down) : 0u;
             s1_ui_hud(ui, ui->voc_hold ? "VOC HOLD ON" : "VOC HOLD OFF", now_ms);
+        }
+        /* SMK-37 bottom-right Orange pads (13..16) keep CH1..CH4 mute accessible in Vocoder */
+        if (in->ext_keys_valid && (pad_press & 0xF000u) != 0u) {
+            for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+                if (pad_press & (1u << (12u + ch))) {
+                    mix->ch[ch].mute = mix->ch[ch].mute ? 0u : 1u;
+                    char msg[40];
+                    snprintf(msg, sizeof(msg), "CH%u %s",
+                             (unsigned)(ch + 1u), mix->ch[ch].mute ? "MUTED" : "UNMUTED");
+                    s1_ui_hud(ui, msg, now_ms);
+                }
+            }
         }
         /* White keys play melody / chords (16 on FM-1, all 22 white keys across C3..C6 on SMK-37) */
         if (in->ext_keys_valid) {
@@ -1746,13 +1765,13 @@ void s1_ui_process_input(s1_ui_t *ui,
 
     if (in->enc[S1_ENC_ALGO] != 0) {
         if (scope >= 0) {
-            mix->ch[scope].pan = (int8_t)clamp_i((int)mix->ch[scope].pan + s1_pan_delta(in->enc[S1_ENC_ALGO]), -64, 64);
+            mix->ch[scope].pan = pan_step_detent(mix->ch[scope].pan, in->enc[S1_ENC_ALGO]);
             char pbuf[12], msg[40];
             fmt_pan(mix->ch[scope].pan, pbuf, sizeof(pbuf));
             snprintf(msg, sizeof(msg), "CH%d PAN %s", (int)scope + 1, pbuf);
             s1_ui_hud(ui, msg, now_ms);
         } else {
-            mix->master_pan = (int8_t)clamp_i((int)mix->master_pan + s1_pan_delta(in->enc[S1_ENC_ALGO]), -64, 64);
+            mix->master_pan = pan_step_detent(mix->master_pan, in->enc[S1_ENC_ALGO]);
             char pbuf[12], msg[40];
             fmt_pan(mix->master_pan, pbuf, sizeof(pbuf));
             snprintf(msg, sizeof(msg), "MST BAL %s", pbuf);
@@ -1932,10 +1951,21 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
 
     int8_t scope = s1_ui_active_scope(ui);
 
-    leds->ext_btn[S1_EXT_BTN_KNOB_BANK]  = (ui->screen == S1_SCR_MIXER && s1_ui_active_kmode(ui) == S1_KMODE_FX) ? 2u : 1u;
+    if (ui->screen == S1_SCR_MIDI) {
+        leds->ext_btn[S1_EXT_BTN_KNOB_BANK] = (ui->midi.bank != 0u) ? 2u : 1u;
+        uint8_t mcnt = 0u;
+        for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+            if (ui->midi_conn_mask & (1u << p)) mcnt++;
+        }
+        uint8_t dir_lvl = (ui->midi_conn_mask == 0u || mcnt >= 2u) ? 2u : 1u;
+        leds->ext_btn[S1_EXT_BTN_PREV] = dir_lvl;
+        leds->ext_btn[S1_EXT_BTN_NEXT] = dir_lvl;
+    } else {
+        leds->ext_btn[S1_EXT_BTN_KNOB_BANK] = (ui->screen == S1_SCR_MIXER && s1_ui_active_kmode(ui) == S1_KMODE_FX) ? 2u : 1u;
+        leds->ext_btn[S1_EXT_BTN_PREV]      = (ui->screen == S1_SCR_MIXER && ui->k_mode != S1_KMODE_EDIT && ui->pad_fx_page == 0u) ? 2u : 1u;
+        leds->ext_btn[S1_EXT_BTN_NEXT]      = (ui->screen == S1_SCR_MIXER && ui->k_mode != S1_KMODE_EDIT && ui->pad_fx_page != 0u) ? 2u : 1u;
+    }
     leds->ext_btn[S1_EXT_BTN_FADER_BANK] = (ui->fader_bank != 0u) ? 2u : 1u;
-    leds->ext_btn[S1_EXT_BTN_PREV]       = (ui->screen == S1_SCR_MIXER && ui->k_mode != S1_KMODE_EDIT && ui->pad_fx_page == 0u) ? 2u : 1u;
-    leds->ext_btn[S1_EXT_BTN_NEXT]       = (ui->screen == S1_SCR_MIXER && ui->k_mode != S1_KMODE_EDIT && ui->pad_fx_page != 0u) ? 2u : 1u;
 
     /* Screen indicator buttons */
     leds->btn[S1_BTN_HOME] = (ui->screen == S1_SCR_MIXER) ? 2u : 1u;
@@ -1947,12 +1977,12 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
         leds->btn[S1_BTN_GLO] = 1u;
     }
 
-    /* SEQ = MIDI Control screen toggle (0=no MIDI devs, 1=ready, 2=active);
+    /* SEQ = MIDI Control screen toggle (0=no MIDI devs on FM-1, 1=ready/TRS-out, 2=active);
      * ARP = Tap Tempo / Hold Clock Start-Stop (pulses on beat while running) */
     if (ui->screen == S1_SCR_MIDI) {
         leds->btn[S1_BTN_SEQ] = 2u;
     } else {
-        leds->btn[S1_BTN_SEQ] = ui->midi_conn_mask ? 1u : 0u;
+        leds->btn[S1_BTN_SEQ] = (ui->midi_conn_mask != 0u || S1_CAP_TRS_MIDI_OUT != 0u) ? 1u : 0u;
     }
     if (mix->bpm_running) {
         leds->btn[S1_BTN_ARP] = ((mix->beat_phase >> 22) == 0u) ? 2u : 1u;
@@ -2039,9 +2069,9 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
         }
         for (uint8_t b = 0u; b < S1_MIDI_BANK_COUNT; b++) {
             if (ui->midi.bank == b) {
-                leds->pad_rgb[8u + b][0] = 112u; leds->pad_rgb[8u + b][1] = 72u; leds->pad_rgb[8u + b][2] = 10u;
+                leds->pad_rgb[8u + b][0] = 16u; leds->pad_rgb[8u + b][1] = 56u; leds->pad_rgb[8u + b][2] = 112u;
             } else {
-                leds->pad_rgb[8u + b][0] = 12u; leds->pad_rgb[8u + b][1] = 8u; leds->pad_rgb[8u + b][2] = 2u;
+                leds->pad_rgb[8u + b][0] = 4u; leds->pad_rgb[8u + b][1] = 14u; leds->pad_rgb[8u + b][2] = 28u;
             }
         }
         set_ch_mute_pad_leds(mix, leds);
@@ -2114,7 +2144,8 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
 
     if (ui->k_mode == S1_KMODE_VOC) {
         /* Vocoder Keyboard: rightmost black key = HOLD (1 dim / 2 latched);
-         * 16 white keys = root hints (1 dim) + playing notes/chords (2 bright) */
+         * FM-1 16 white keys = root hints (1 dim) + playing notes/chords (2 bright).
+         * SMK-37 RGB pads keep Pad 5 = Vocoder HOLD, 9..12 = Blue CH select, 13..16 = Orange CH mute. */
         leds->key[S1_VOC_HOLD_KEY] = ui->voc_hold ? 2u : 1u;
         uint16_t held_w = extract_wkey_mask(ui->prev_keys);
         uint16_t act_w  = ui->voc_hold ? (ui->voc_latch_wmask | held_w) : held_w;
@@ -2125,15 +2156,25 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
             uint8_t k = s1_voc_white_keys[w];
             if (act_w & (uint16_t)(1u << w)) {
                 leds->key[k] = 2u;
-                leds->pad_rgb[w][0] = 96u; leds->pad_rgb[w][1] = 36u; leds->pad_rgb[w][2] = 112u;
             } else if (s1_voc_is_root_wkey(&eff_v, w)) {
                 leds->key[k] = 1u;
-                leds->pad_rgb[w][0] = 16u; leds->pad_rgb[w][1] = 48u; leds->pad_rgb[w][2] = 44u;
             } else {
                 leds->key[k] = 0u;
-                leds->pad_rgb[w][0] = 4u; leds->pad_rgb[w][1] = 4u; leds->pad_rgb[w][2] = 8u;
             }
         }
+        if (ui->voc_hold) {
+            leds->pad_rgb[4][0] = 16u; leds->pad_rgb[4][1] = 112u; leds->pad_rgb[4][2] = 40u;
+        } else {
+            leds->pad_rgb[4][0] = 3u; leds->pad_rgb[4][1] = 14u; leds->pad_rgb[4][2] = 6u;
+        }
+        for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+            if (vch == ch) {
+                leds->pad_rgb[8u + ch][0] = 16u; leds->pad_rgb[8u + ch][1] = 56u; leds->pad_rgb[8u + ch][2] = 112u;
+            } else if (mix->ch[ch].active) {
+                leds->pad_rgb[8u + ch][0] = 4u; leds->pad_rgb[8u + ch][1] = 14u; leds->pad_rgb[8u + ch][2] = 36u;
+            }
+        }
+        set_ch_mute_pad_leds(mix, leds);
     } else {
         /* All 16 White Keys = FX status & K1..K4 focus on active scope (selected/held CH or Master):
          * - enabled (p[0] > 0) & focused in FX mode: pulse 2 <-> 1 (400 ms bright, 200 ms dim)
@@ -3145,6 +3186,17 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
         bx -= 23;
         s1_fill(fb, bx, 42, 21, 9, mp->cfg.key_mode ? s1_rgb(56, 42, 16) : s1_rgb(20, 32, 38));
         s1_text(fb, bx + 2, 43, mp->cfg.key_mode ? "SCL" : "CHR", mp->cfg.key_mode ? amber : dim, 1);
+        if (ui->midi_conn_mask == 0u) {
+            if ((sys && sys->board_id != 0u) || S1_CAP_TRS_MIDI_OUT != 0u) {
+                bx -= 23;
+                s1_fill(fb, bx, 42, 21, 9, s1_rgb(16, 46, 56));
+                s1_text(fb, bx + 2, 43, "TRS", cyan, 1);
+            } else {
+                bx -= 35;
+                s1_fill(fb, bx, 42, 33, 9, s1_rgb(56, 36, 12));
+                s1_text(fb, bx + 2, 43, "NOUSB", amber, 1);
+            }
+        }
         if (mc->layer_all || ((mc->target_mask & (uint8_t)~(1u << ap)) != 0u)) {
             bx -= 23;
             s1_fill(fb, bx, 42, 21, 9, violet);

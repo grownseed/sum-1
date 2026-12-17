@@ -336,8 +336,8 @@ size_t s1_proto_pack_sys_diag(uint8_t out[S1_PKT_DIAG_LEN],
         uint8_t uh = sys->usb_in_host ? 1u : 0u;
         uint8_t ud = sys->usb_dev_conn ? 1u : 0u;
         out[21] = (uint8_t)(hf | (hp << 1) | (ur << 5) | (uh << 6) | (ud << 7));
-        out[22] = sys->wifi_clients;
-        out[23] = sys->probed;
+        out[22] = (uint8_t)((sys->wifi_clients & 0x3Fu) | ((sys->fader_bank & 0x03u) << 6));
+        out[23] = (uint8_t)((sys->probed & 0x0Fu) | ((sys->board_id & 0x0Fu) << 4));
         copy_str_pad(out + 40, 16u, sys->wifi_ip_str);
         copy_str_pad(out + 56, 6u, sys->version);
     }

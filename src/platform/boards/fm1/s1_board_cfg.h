@@ -5,6 +5,7 @@
 
 #define S1_BOARD_FM1            1
 #define S1_BOARD_SMK37          0
+#define S1_BOARD_ID             0u
 
 #define S1_BOARD_NAME           "FM-1"
 #define FELUCCA_USB_PRODUCT     "SUM-1 FM-1"
