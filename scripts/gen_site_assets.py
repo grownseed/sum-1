@@ -472,7 +472,7 @@ def stamp_site_version(manifest: dict, site_dir: str = SITE_DIR) -> None:
             with open(page_path, "w", encoding="utf-8") as f:
                 f.write(s)
 
-    gen_cheatsheets.generate_all(ver, site_dir=site_dir)
+    gen_cheatsheets.generate_all(ver, site_dir=site_dir, docs_dir=None)
 
     app_path = os.path.join(site_dir, "app.js")
     if os.path.isfile(app_path):

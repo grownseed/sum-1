@@ -11,6 +11,7 @@ FM1_SPEC = {
     "id": "fm1",
     "html_file": "cheatsheet-fm1.html",
     "pdf_file": "sum1-fm1-cheatsheet.pdf",
+    "md_file": "CHEATSHEET_FM1.md",
     "page_title": "M-VAVE FM-1 Cheatsheet — SUM-1",
     "meta_description": (
         "Printable control cheatsheet for SUM-1 on M-VAVE FM-1: screen navigation flow, "
@@ -87,9 +88,9 @@ FM1_SPEC = {
             ],
             [
                 "[K:ALGORITHM]",
-                "Scope pan / balance (`L ↔ R`)",
+                "Scope pan / balance (`L ↔ R`; `0` detent)",
                 "Same",
-                "Scope pan (`L ↔ R`)",
+                "Scope pan (`L ↔ R`; `0` detent)",
                 "Debounced **Program Change** (`0–127`)",
                 "—",
             ],
@@ -228,6 +229,29 @@ FM1_SPEC = {
         "Tapping `E5`, `F5`, or `G5` from `MST` jumps to the first active channel. "
         "On `GLO`, scroll rows with [K:PRESETS] / [K:K1] and edit values with [K:SELECT] / [K:K2] / [K:SEL] / [K:OCT−/+]."
     ),
+    "md_intro": "Quick reference for every button, key, knob, and screen on the **M-VAVE FM-1**.\nAlso see the [User Guide](USER_GUIDE.md), [SMK-37 Cheatsheet](CHEATSHEET_SMK37.md), and [1-Page Printable PDF](https://sum-1.io/assets/sum1-fm1-cheatsheet.pdf).",
+    "md_ascii_flow": (
+        "MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ (USB-MIDI)\n"
+        "  │   ▲                                      │         ▲\n"
+        "  │   └───────────┐            ┌──── GLO ────┘         │ SEQ\n"
+        "  ▼ GLO           │ GLO / HOME │                       │\n"
+        " GLO (Settings) ◄─┘            └──────────► USB TECH ──┘\n"
+        "       │                                       ▲\n"
+        "       └───────────────── GLO ─────────────────┘"
+    ),
+    "md_extra": (
+        "## 4. Multi-Page `EDIT`, `SEQ` & `GLO` Navigation\n\n"
+        "- **`MST EDIT` (`EDIT` while scope is `MST`):**\n"
+        "  - `1/3 KEY`: `K1` Global Root (`C–B`) · `K2` Scale (`CHR..BLU`) · `K3` Limiter (`0–100%`) · `K4` `ST`/`MNO`\n"
+        "  - `2/3 EQ`: `K1` Low (`±12 dB`) · `K2` Mid (`±12 dB`) · `K3` Mid Freq (`250–4k`) · `K4` High (`±12 dB`)\n"
+        "  - `3/3 DUCK`: `K1` Trigger (`OFF`/`CH1–4`) · `K2` Depth (`0..-24 dB`) · `K3` Thr · `K4` Rel (`50 ms–1.5 s`)\n"
+        "- **`CH EDIT` (`EDIT` while scope is `CH1–CH4`):**\n"
+        "  - `1/3 KEY`: `K1` `GLB`/`CH` · `K2` Root · `K3` Scale · `K4` Range (`BAS`/`ALT`/`SOP`)\n"
+        "  - `2/3 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut\n"
+        "  - `3/3 EQ`: `K1` Low · `K2` Mid · `K3` Mid Freq · `K4` High\n"
+        "- **`SEQ` (`MIDI EDIT`):** `1/2 ROUT` (`K1` CH, `K2` Vel, `K3` `CHR`/`SCL`, `K4` Clock `ON`/`OFF`) → `2/2 MAP` (`K1–K4` CC# `0..127` for current bank, or `MULTI` CC slot pick). Shows `NOUSB` badge when 0 USB-MIDI devices are plugged in.\n"
+        "- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`**, then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Press `GLO` a 2nd time for **`USB TECH`**, and 3rd time (or `HOME`) to exit."
+    ),
 }
 
 
@@ -235,6 +259,7 @@ SMK37_SPEC = {
     "id": "smk37",
     "html_file": "cheatsheet-smk37.html",
     "pdf_file": "sum1-smk37-cheatsheet.pdf",
+    "md_file": "CHEATSHEET_SMK37.md",
     "page_title": "M-VAVE SMK-37 Cheatsheet — SUM-1",
     "meta_description": (
         "Printable control cheatsheet for SUM-1 on M-VAVE SMK-37 (Pro / Elite / MKE-P37): "
@@ -307,9 +332,9 @@ SMK37_SPEC = {
             ],
             [
                 "[K:K3] (`ALGO`)",
-                "Scope pan (`L ↔ R`)",
+                "Scope pan (`L ↔ R`; `0` detent)",
                 "Same",
-                "Scope pan (`L ↔ R`)",
+                "Scope pan (`L ↔ R`; `0` detent)",
                 "Debounced **Program Change** (`0–127`)",
                 "—",
             ],
@@ -334,7 +359,7 @@ SMK37_SPEC = {
                 "Switch Top Pads **Green** (1–8) ↔ **Teal** (9–16)",
                 "Cycle `EDIT` pages `1/3 ↔ 2/3 ↔ 3/3`",
                 "Switch FX pad page tag",
-                "Step target port `P1–P4` (`−1` / `+1`)",
+                "Step connected `P1–P4` (or all if 0 USB)",
                 "Scroll row up / down",
             ],
             [
@@ -478,8 +503,8 @@ SMK37_SPEC = {
     ],
     "mixer_pads_note": (
         "**Top row:** Tap to focus FX, **re-tap focused pad** to unselect back to Mix Levels, hold ≥550 ms to reset to 0%. "
-        "**Bottom-left Blue:** hold = peek, tap = lock; ***hold** [K:PATCH] **+ pad 9 or 10** switches into the white/cyan Quick Mix Scenes 1–2 overlay "
-        "(hold to save, tap to recall, [K:REC]+tap clear)."
+        "**Bottom Blue:** hold = peek, tap = lock; ***hold** [K:PATCH] **+ pad 9/10** = magenta/violet Scenes 1–2 (hold save, tap recall, [K:REC]+tap clear). "
+        "**In Vocoder:** Pad **5** = `HOLD`, Blue **9–12** = `CH`, Orange **13–16** = Mute."
     ),
     "seq_pads": [
         ("1 · P1", "Target / Layer", "cyan"),
@@ -500,7 +525,23 @@ SMK37_SPEC = {
         ("16 · MUTE 4", "Mute CH4", "orange"),
     ],
     "seq_pads_note": (
-        "3.5 mm **TRS MIDI Out** continuously mirrors all USB-MIDI notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes, and 24 PPQN Clock."
+        "3.5 mm **TRS MIDI Out** mirrors all outgoing USB-MIDI notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes & Clock (`TRS` badge shows when 0 USB-MIDI devices are plugged in)."
+    ),
+    "md_intro": "Quick reference for every button, encoder, fader bank, RGB pad, wheel, pedal, and screen on the **SMK-37**.\nAlso see the [User Guide](USER_GUIDE.md), [FM-1 Cheatsheet](CHEATSHEET_FM1.md), and [1-Page Printable PDF](https://sum-1.io/assets/sum1-smk37-cheatsheet.pdf).",
+    "md_ascii_flow": (
+        "MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (USB-MIDI)\n"
+        "  │   ▲                                      │         ▲\n"
+        "  │   └───────────┐            ┌─── GLOBE ───┘         │ SEQ\n"
+        "  ▼ GLOBE         │GLOBE/PATCH │                       │\n"
+        " GLO (Settings) ◄─┘            └──────────► USB TECH ──┘\n"
+        "       │                                       ▲\n"
+        "       └──────────────── GLOBE ────────────────┘"
+    ),
+    "md_extra": (
+        "## 4. Encoders (`K1–K8`), Fader Banks & `TRS MIDI OUT`\n\n"
+        "- **Encoders:** `K1` = Master output · `K2` = `SELECT` (scope vol / Vocoder mix) · `K3` = `ALGORITHM` (scope pan with `0` detent / `SEQ` PGM) · `K4` = `PRESETS` (BPM / `GLO` scroll) · `K5–K8` = context `K1–K4` knobs (`KNOB BANK` toggles `MIX LEVELS ↔ FX EDIT`). All encoders work clockwise.\n"
+        "- **Fader Banks (`FADER BANK` cycles `F:LVL` → `F:PAN` → `F:ECH` → `F:RVB`):** Each physical fader targets `CH1–CH4`. Banner hints (`MOVE DOWN` / `MOVE UP`) guide soft takeover after boot or bank switches so values never jump.\n"
+        "- **3.5 mm TRS MIDI Out:** Continuously mirrors all outgoing USB-MIDI notes, CCs, Pitch/Mod wheels, Sustain Pedal CC#64, Program Changes, and 24 PPQN Clock (`Start`/`Stop`/`0xF8`). When zero USB-MIDI devices are plugged in, the `SEQ` strip shows a `TRS` badge and `</>` cycles `P1–P4` freely as four TRS channel/CC presets."
     ),
 }
 

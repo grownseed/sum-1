@@ -147,9 +147,9 @@
               </tr>
               <tr>
                 <td><kbd>K3</kbd> (<code>ALGO</code>)</td>
-                <td>Scope pan (<code>L &harr; R</code>)</td>
+                <td>Scope pan (<code>L &harr; R</code>; <code>0</code> detent)</td>
                 <td>Same</td>
-                <td>Scope pan (<code>L &harr; R</code>)</td>
+                <td>Scope pan (<code>L &harr; R</code>; <code>0</code> detent)</td>
                 <td>Debounced <strong>Program Change</strong> (<code>0&ndash;127</code>)</td>
                 <td>&mdash;</td>
               </tr>
@@ -174,7 +174,7 @@
                 <td>Switch Top Pads <strong>Green</strong> (1&ndash;8) &harr; <strong>Teal</strong> (9&ndash;16)</td>
                 <td>Cycle <code>EDIT</code> pages <code>1/3 &harr; 2/3 &harr; 3/3</code></td>
                 <td>Switch FX pad page tag</td>
-                <td>Step target port <code>P1&ndash;P4</code> (<code>&minus;1</code> / <code>+1</code>)</td>
+                <td>Step connected <code>P1&ndash;P4</code> (or all if 0 USB)</td>
                 <td>Scroll row up / down</td>
               </tr>
               <tr>
@@ -312,7 +312,7 @@
           <div class="cs-pad pad-orange"><strong>15 &middot; MUTE 3</strong><span>Mute CH3</span></div>
           <div class="cs-pad pad-orange"><strong>16 &middot; MUTE 4</strong><span>Mute CH4</span></div>
         </div>
-        <p class="cs-note"><strong>Top row:</strong> Tap to focus FX, <strong>re-tap focused pad</strong> to unselect back to Mix Levels, hold &ge;550 ms to reset to 0%. <strong>Bottom-left Blue:</strong> hold = peek, tap = lock; *<strong>hold</strong> <kbd>PATCH</kbd> <strong>+ pad 9 or 10</strong> switches into the white/cyan Quick Mix Scenes 1&ndash;2 overlay (hold to save, tap to recall, <kbd>REC</kbd>+tap clear).</p>
+        <p class="cs-note"><strong>Top row:</strong> Tap to focus FX, <strong>re-tap focused pad</strong> to unselect back to Mix Levels, hold &ge;550 ms to reset to 0%. <strong>Bottom Blue:</strong> hold = peek, tap = lock; *<strong>hold</strong> <kbd>PATCH</kbd> <strong>+ pad 9/10</strong> = magenta/violet Scenes 1&ndash;2 (hold save, tap recall, <kbd>REC</kbd>+tap clear). <strong>In Vocoder:</strong> Pad <strong>5</strong> = <code>HOLD</code>, Blue <strong>9&ndash;12</strong> = <code>CH</code>, Orange <strong>13&ndash;16</strong> = Mute.</p>
 
         <h3>On <code>SEQ</code> (USB-MIDI Controller)</h3>
         <div class="cs-pad-grid" aria-label="SEQ 16 RGB Pads">
@@ -333,7 +333,7 @@
           <div class="cs-pad pad-orange"><strong>15 &middot; MUTE 3</strong><span>Mute CH3</span></div>
           <div class="cs-pad pad-orange"><strong>16 &middot; MUTE 4</strong><span>Mute CH4</span></div>
         </div>
-        <p class="cs-note">3.5 mm <strong>TRS MIDI Out</strong> continuously mirrors all USB-MIDI notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes, and 24 PPQN Clock.</p>
+        <p class="cs-note">3.5 mm <strong>TRS MIDI Out</strong> mirrors all outgoing USB-MIDI notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes &amp; Clock (<code>TRS</code> badge shows when 0 USB-MIDI devices are plugged in).</p>
       </section>
     </div>
   </main>

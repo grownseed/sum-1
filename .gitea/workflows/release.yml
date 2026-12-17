@@ -104,6 +104,11 @@ jobs:
           if [ -f build/fm1/fm1_install.py ]; then
             cp build/fm1/fm1_install.py "build/release/fm1_install.py"
           fi
+          for pdf in sum1-fm1-cheatsheet.pdf sum1-smk37-cheatsheet.pdf; do
+            if [ -f "site/assets/${pdf}" ]; then
+              cp "site/assets/${pdf}" "build/release/${pdf}"
+            fi
+          done
           (cd build/release && sha256sum * > SHA256SUMS.txt)
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
           ls -lh build/release
@@ -130,6 +135,9 @@ jobs:
           ASSETS="build/release/sum1-${TAG}.fwsc build/release/sum1-${TAG}-app.bin build/release/fm1_install.py build/release/fm1_flash.py build/release/sum1-${TAG}.tar.gz build/release/SHA256SUMS.txt"
           for m in elite pro mke; do
             [ -f "build/release/sum1-smk37-${m}-${TAG}.fwsc" ] && ASSETS="${ASSETS} build/release/sum1-smk37-${m}-${TAG}.fwsc"
+          done
+          for pdf in sum1-fm1-cheatsheet.pdf sum1-smk37-cheatsheet.pdf; do
+            [ -f "build/release/${pdf}" ] && ASSETS="${ASSETS} build/release/${pdf}"
           done
           if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
             docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
@@ -189,6 +197,9 @@ jobs:
           GH_ASSETS="build/release/sum1-${TAG}.fwsc build/release/sum1-${TAG}-app.bin build/release/fm1_install.py build/release/fm1_flash.py build/release/SHA256SUMS.txt"
           for m in elite pro mke; do
             [ -f "build/release/sum1-smk37-${m}-${TAG}.fwsc" ] && GH_ASSETS="${GH_ASSETS} build/release/sum1-smk37-${m}-${TAG}.fwsc"
+          done
+          for pdf in sum1-fm1-cheatsheet.pdf sum1-smk37-cheatsheet.pdf; do
+            [ -f "build/release/${pdf}" ] && GH_ASSETS="${GH_ASSETS} build/release/${pdf}"
           done
           if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
             docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work \
