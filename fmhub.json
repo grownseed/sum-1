@@ -1,5 +1,5 @@
 {
-  "what": "4-channel USB audio mixer & 4-port USB-MIDI controller with 3-band EQ, 16 FX (Vocoder, Auto-Tune, Choir, Anti-Feedback, reverb, dub echo, ducker), Quick Mix scenes, tuner, CC banks/MULTI/Hold/Layer, clock sync, and a self-hosted web companion over Wi-Fi, USB, or BLE-MIDI.",
+  "what": "4-channel USB audio mixer & 4-port USB-MIDI controller with 3-band EQ, 16 FX (Vocoder, Auto-Tune, Choir, Anti-Feedback, reverb, dub echo, ducker), Quick Mix scenes, tuner, CC banks/MULTI/Hold/Layer, bidirectional BLE/USB-Device MIDI (Ch 16 remote, Vocoder, bridge, EXT SYNC clock), and a self-hosted + offline PWA (sum-1.io/bbs/) web companion.",
   "kinds": [
     "other"
   ],

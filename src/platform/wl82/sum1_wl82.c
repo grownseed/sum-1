@@ -872,6 +872,10 @@ static void s1_drain_usb_midi_bbs(uint32_t now_ms) {
         uint32_t pkt = g_midi_rx_ring[g_midi_rx_r & (S1_MIDI_RX_RING_N - 1u)];
         g_midi_rx_r++;
         s1_sx_rx_feed_pkt(&g_usb_sx_rx, pkt, S1_BBS_SRC_MIDI, now_ms);
+        if ((pkt & 0x0Fu) >= 0x08u) {
+            g_midi_bbs_active = 0u;
+            g_midi_sync_mask  = 0u;
+        }
         s1_handle_ext_midi_ump(pkt, now_ms);
     }
 }

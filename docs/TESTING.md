@@ -128,7 +128,7 @@ placed before the subcommand) overrides auto-discovery.
 | `LOW-SPEED DEV` | Keyboard/mouse on the root port | Use a hub; low-speed isn't supported |
 | A channel disappears and `P3 GET_DEV8 ERR -11` loops in `logs` | Hot-plug raced the audio scheduler (fixed in v0.4+) | Update the firmware; report with `logs` if it recurs |
 | Audio pause on *other* channels when a device is plugged in | Full-Speed hub `PORT_RESET` needs a quiet bus ([DESIGN §4.4](DESIGN.md#44-hot-plug-and-port-to-channel-mapping)) | Expected: ~70–200 ms, once |
-| Sloop BPM doesn't follow | Sloop is on `INT` sync | Set `GLO → SYSTEM → SYNC = USB`; check **MIDI CLK** is ON |
+| Sloop BPM doesn't follow | Sloop is on `INT` sync | Set `GLO → SYSTEM → SYNC = USB`; check **MIDI CLK** is `MASTER (TX)` |
 
 To get back to the computer at any time: GLO → **USB ROLE** = `DEVICE (PC)`, or plug into
 the computer (AUTO mode falls back by itself), then flash SUM-1 or stock firmware as usual.
