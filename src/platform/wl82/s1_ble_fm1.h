@@ -238,4 +238,24 @@ static bool s1_ble_midi_send(const uint8_t *midi_bytes, size_t len) {
     return false;
 }
 
+static bool s1_ble_midi_send_ump(uint32_t ump) {
+    if (!g_ble_enabled || !g_ble_ready) return false;
+    uint8_t cin = (uint8_t)(ump & 0x0Fu);
+    if (cin < 0x08u && cin != 0x02u && cin != 0x03u && cin != 0x05u) return false;
+    uint32_t w = g_ble_tx_w;
+    uint32_t r = g_ble_tx_r;
+    if ((uint32_t)(w - r) >= S1_BLE_TX_RING_N) return false;
+    uint32_t slot = w & (S1_BLE_TX_RING_N - 1u);
+    g_ble_tx_pkt[slot] = ump & ~0xF0u;
+    g_ble_tx_ms[slot]  = fm1_ms;
+    RING_PUBLISH();
+    g_ble_tx_w = w + 1u;
+    return true;
+}
+
+static bool s1_ble_midi_send_rt(uint8_t rt_byte) {
+    if (rt_byte < 0xF8u) return false;
+    return s1_ble_midi_send_ump(0x0Fu | ((uint32_t)rt_byte << 8));
+}
+
 #endif /* S1_BLE_FM1_H */

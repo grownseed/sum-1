@@ -987,7 +987,7 @@ static bool s1h_midi_isr_service(void) {
 #ifndef S1_CAP_TRS_MIDI_OUT
 #define S1_CAP_TRS_MIDI_OUT 0u
 #endif
-    if (s1h.midi_clk_on && (s1h.midi_out_n > 0u || S1_CAP_TRS_MIDI_OUT)) {
+    if (s1h.midi_clk_on == 1u) {
         uint16_t bpm = g_s1_mixer.bpm;
         if (bpm < S1_BPM_MIN) bpm = S1_BPM_MIN;
         if (bpm > S1_BPM_MAX) bpm = S1_BPM_MAX;
