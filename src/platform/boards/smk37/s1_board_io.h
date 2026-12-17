@@ -139,7 +139,8 @@ static void s1_board_poll_input(s1_input_t *in, uint32_t now_ms,
         key_vel[k] = smk37_in.key_vel[k];
     }
     for (uint8_t e = 0u; e < SMK37_NENC; e++) {
-        enc_steps[e] = smk37_enc_take(e);
+        enc_steps[e] = smk37_in.enc_steps[e];
+        smk37_in.enc_steps[e] = 0;
     }
     __asm__ volatile("sti" ::: "memory");
 

@@ -14,8 +14,8 @@
 #include "fm1_lcd_hw.h"
 
 #define SMK37_PAD_COUNT      16u
-#define SMK37_PAD_RST_BYTES  64u
-#define SMK37_PAD_TRAIL_BYTES 8u
+#define SMK37_PAD_RST_BYTES  256u
+#define SMK37_PAD_TRAIL_BYTES 64u
 #define SMK37_PAD_FRAME_LEN  (SMK37_PAD_RST_BYTES + SMK37_PAD_COUNT * 24u + SMK37_PAD_TRAIL_BYTES)
 
 /* Hardware pad index (0..7 top row L..R, 8..15 bottom row L..R) -> WS2812 chain slot */
@@ -76,21 +76,25 @@ static void smk37_padled_flush(void)
     if (!smk37_pad_dirty) return;
     smk37_pad_dirty = 0u;
 
-    /* Ensure LCD is deselected and SPI1 is idle before switching pin group */
+    /* Ensure LCD is deselected and SPI1 is disabled/idle before switching pin group */
     FM1_LCD_PC_OUT |= FM1_LCD_CS;
     FM1_LCD_PC_OUT &= ~(1u << 10);
     FM1_LCD_PC_DIR &= ~(1u << 10);
 
+    FM1_LCD_SPI_CON = 0x4020u;   /* EN=0 before IOMAP/BAUD change */
+    __asm__ volatile("csync" ::: "memory");
     FM1_LCD_IOMAP_CON1 |= 0x10u; /* SPI1 group B -> MOSI on PC10 */
-    FM1_LCD_SPI_CON = 0x4021u;
     FM1_LCD_SPI_BAUD = 8u;       /* ~6.67 MHz (1.2 us per WS2812 bit) */
+    FM1_LCD_SPI_CON = 0x4021u;
+    __asm__ volatile("csync" ::: "memory");
     FM1_LCD_SPI_ADR = (uint32_t)(uintptr_t)smk37_pad_dma;
     FM1_LCD_SPI_CNT = (uint32_t)sizeof(smk37_pad_dma);
     (void)fm1_lcd_wait();
-    FM1_LCD_SPI_CON |= 0x4000u;
 
+    FM1_LCD_SPI_CON = 0x4020u;   /* EN=0 before restoring group A */
     FM1_LCD_PC_OUT &= ~(1u << 10);
     FM1_LCD_IOMAP_CON1 &= ~0x10u; /* Restore SPI1 group A for ST7789V LCD */
-    FM1_LCD_SPI_CON = 0x4021u;
     FM1_LCD_SPI_BAUD = 4u;
+    FM1_LCD_SPI_CON = 0x4021u;
+    __asm__ volatile("csync" ::: "memory");
 }
