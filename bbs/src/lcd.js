@@ -146,6 +146,7 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     T(10, 226, `${isSmk ? 'K2' : 'SEL'}:${apC.active ? `CH${ap + 1} ${pct(apC.level, 200)}%` : 'MST TRIM'}  ${isSmk ? 'K3' : 'ALG'}:PGM  PLAY:HLD`, dim, 6.5);
   } else {
     top();
+    const eKm = st.vocCh >= 0 ? 3 : km;
     const mstMuted = m.mute || !m.dacEnabled;
     B(6, 24, 228, 42, cOn, mstMuted ? red : sc < 0 ? acc : bOn);
     T(12, 27, 'MASTER', sc < 0 ? acc : fg);
@@ -160,7 +161,7 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     if (m.clip) mB('CLIP', red, fg, 25);
     if (m.mono) mB('MNO', cyn, bg, 20);
     if (m.lim > 0) mB('LIM', acc, bg, 20);
-    if (m.eq && (m.eq.low || m.eq.mid || m.eq.hi)) mB('EQ', acc, bg, 16);
+    if ((m.eq && (m.eq.low || m.eq.mid || m.eq.hi)) || (eKm === 4 && sc < 0)) mB('EQ', (eKm === 4 && sc < 0) ? amb : acc, bg, 16);
     if (isSmk) mB(`F:${FADER_BANKS[sys.faderBank || 0]}`, sys.faderBank ? amb : brd, sys.faderBank ? bg : cyn, 30);
     T(230, 27, `${pct(m.vol)}%`, fg, 7.5, 'right');
     T(12, 36, 'L', acc, 6.5); T(12, 44, 'R', acc, 6.5);
@@ -187,22 +188,24 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       if (c.solo) cB('S', cyn, bg, 11);
       if (st.vocCh === i) cB('VOC', vio, drk, 22);
       if (c.fxBypass) cB('BYP', amb, bg, 21);
-      if (c.eq && (c.eq.low || c.eq.mid || c.eq.hi)) cB('EQ', acc, bg, 15);
+      if ((c.eq && (c.eq.low || c.eq.mid || c.eq.hi)) || (eKm === 4 && sel)) cB('EQ', (eKm === 4 && sel) ? amb : acc, bg, 15);
       if (c.preDb || c.inMode || c.phaseInv || c.lowCut) cB('IN', cyn, bg, 15);
       F(16, cy + 14, 2, 1, dim); F(16, cy + 18, 2, 1, dim);
       M(22, cy + 13, 206, 3, pk.chL[i], pk.chHoldL[i]); M(22, cy + 17, 206, 3, pk.chR[i], pk.chHoldR[i]);
       fxR(cy + 22, c.fx, true, sel, st.focusedFx, km !== 1, false, c.fxBypass);
     });
 
-    const py = 209, eKm = st.vocCh >= 0 ? 3 : km, vch = st.vocCh >= 0 ? st.vocCh : 0;
-    const dFx = (sc < 0 && st.focusedFx >= 13) ? 0 : (st.focusedFx || 0), ep = sys.editPage || 0;
-    B(6, py, 228, 29, cOn, eKm === 3 ? mag : eKm === 2 ? cyn : eKm === 0 ? acc : bOn);
-    const hdr = eKm === 3 ? [`CH${vch + 1} VOC`, mag] : eKm === 2 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} EDIT ${ep + 1}/3`, cyn] : eKm === 1 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} ${FX_META[dFx].name}`, amb] : ['MIX LEVELS', acc];
+    const py = 209, vch = st.vocCh >= 0 ? st.vocCh : 0;
+    const dFx = (sc < 0 && st.focusedFx >= 13) ? 0 : (st.focusedFx || 0), ep = (sys.editPage || 0) & 1;
+    B(6, py, 228, 29, cOn, eKm === 3 ? mag : eKm === 2 ? cyn : eKm === 4 ? amb : eKm === 0 ? acc : bOn);
+    const hdr = eKm === 3 ? [`CH${vch + 1} VOC`, mag] : eKm === 4 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} EQ`, amb] : eKm === 2 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} EDIT ${ep + 1}/2`, cyn] : eKm === 1 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} ${FX_META[dFx].name}`, amb] : ['MIX LEVELS', acc];
     T(10, py + 3, hdr[0], hdr[1], 7);
     if (eKm === 3) {
       const vc = st.ch[vch].voc, rt = vc.keyOvr ? vc.root : m.songRoot, scl = vc.keyOvr ? vc.scale : m.songScale;
       const nts = (st.vocNotes || []).filter((n) => n > 0).map(nn).join(' ');
       T(230, py + 3, nts || `${VOC_ROOTS[rt]} ${VOC_SCALES[scl]} ${st.vocHold ? 'HLD' : 'MIX'}:${pct(vc.mix)}%`, st.vocHold ? amb : dim, 7, 'right');
+    } else if (eKm === 4) {
+      T(230, py + 3, isSmk ? 'KBK:OUT HOLD:RST' : 'F#5:OUT HOLD:RST', dim, 6.5, 'right');
     } else if (eKm === 1 && sc >= 0 && dFx === 13) {
       const tn = st.tuner;
       if (tn && tn.voiced && tn.midi > 0) {
@@ -217,16 +220,18 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     if (eKm === 3) {
       const vc = st.ch[vch].voc;
       cells = [[`CAR:${VOC_CARRIERS[vc.carrier] || 'SAW'}`, mag], [`FMT:${sgn(vc.formant)}`, fg], [`REL:${pct(vc.release)}%`, fg], [`CH:${VOC_CHORDS[vc.chord] || 'OFF'}`, fg]];
+    } else if (eKm === 4) {
+      cells = eqC(sc < 0 ? m.eq : st.ch[sc].eq);
     } else if (eKm === 2) {
       if (sc < 0) {
         cells = ep === 0
           ? [[`RT:${VOC_ROOTS[m.songRoot]}`, cyn], [`SC:${VOC_SCALES[m.songScale]}`, cyn], [`LIM:${pct(m.lim)}%`, fg], [`OUT:${m.mono ? 'MNO' : 'ST'}`, fg]]
-          : ep === 1 ? eqC(m.eq) : [[m.duck.src ? `SRC:CH${m.duck.src}` : 'SRC:OFF', m.duck.src ? acc : fg], [`DEP:${m.duck.dep ? `-${Math.round((m.duck.dep * 24) / 255)}d` : '0dB'}`, fg], [`THR:${pct(m.duck.thr)}%`, fg], [`REL:${formatDuckRel(m.duck.rel)}`, fg]];
+          : [[m.duck.src ? `SRC:CH${m.duck.src}` : 'SRC:OFF', m.duck.src ? acc : fg], [`DEP:${m.duck.dep ? `-${Math.round((m.duck.dep * 24) / 255)}d` : '0dB'}`, fg], [`THR:${pct(m.duck.thr)}%`, fg], [`REL:${formatDuckRel(m.duck.rel)}`, fg]];
       } else {
         const ch = st.ch[sc], rt = ch.voc.keyOvr ? ch.voc.root : m.songRoot, scl = ch.voc.keyOvr ? ch.voc.scale : m.songScale;
         cells = ep === 0
           ? [[`LNK:${ch.voc.keyOvr ? 'CH' : 'GLB'}`, cyn], [`RT:${VOC_ROOTS[rt]}`, fg], [`SC:${VOC_SCALES[scl]}`, fg], [`RNG:${LCD_RG[cl((ch.voc.octave | 0) + 1, 0, 2)]}`, fg]]
-          : ep === 1 ? [[`PRE:${sgn(ch.preDb)}`, ch.preDb ? acc : fg], [`IN:${IN_MODES[ch.inMode] || 'ST'}`, fg], [`PHS:${ch.phaseInv ? 'INV' : 'NRM'}`, fg], [`LC:${LOW_CUTS[ch.lowCut] || 'OFF'}`, fg]] : eqC(ch.eq);
+          : [[`PRE:${sgn(ch.preDb)}`, ch.preDb ? acc : fg], [`IN:${IN_MODES[ch.inMode] || 'ST'}`, fg], [`PHS:${ch.phaseInv ? 'INV' : 'NRM'}`, fg], [`LC:${LOW_CUTS[ch.lowCut] || 'OFF'}`, fg]];
       }
     } else if (eKm === 0) {
       cells = st.ch.map((ch, p) => [`C${p + 1}:${pad(pct(ch.level, 200))}%`, ch.mute ? red : ch.active ? acc : gry]);

@@ -513,7 +513,8 @@ Full manual: `https://sum-1.io/docs.html` · Hosted BBS (BLE / USB WebMIDI): `ht
 | G5 | **FB** | ANTI-FB | `AMT GAT SHF HPF` | CH only; Anti-Feedback |
 
 ## EDIT, Vocoder (`LFO`) & USB-MIDI (`SEQ`)
-- **EDIT:** Master = `1/3 KEY` (`RT`/`SC`/`LIM`/`OUT`), `2/3 EQ`, `3/3 DUCK`; Channel = `1/3 KEY` (`LNK`/`RT`/`SC`/`RNG`), `2/3 IN` (`PRE`/`IN`/`PHS`/`LC`), `3/3 EQ`. Long-press resets page.
+- **EQ (`F♯5` / `KNOB BANK`):** Direct 3-band EQ (`LO`/`MD`/`FQ`/`HI`) for active scope (`MST`/`CH1–4`). Re-tap exits; hold resets flat.
+- **EDIT:** Master = `1/2 KEY` (`RT`/`SC`/`LIM`/`OUT`), `2/2 DUCK`; Channel = `1/2 KEY` (`LNK`/`RT`/`SC`/`RNG`), `2/2 IN` (`PRE`/`IN`/`PHS`/`LC`). Hold resets page.
 - **Vocoder (`LFO`):** 12-band polyphonic vocoder (`CAR`/`FMT`/`REL`/`CH`, `OCT-/+`, `SELECT` mix, Hold = rightmost black key or pedal).
 - **SEQ (USB-MIDI):** 4 hub targets (`P1–P4`), `SEL` cycle / hold Layer All, `PLAY` Hold, `FX` banks (`1–3` CC + `4/4 MULTI`), `REC` Panic, `EDIT` (`1/2 ROUT` CH/Vel/Map/Clk, `2/2 MAP` CC#).
 

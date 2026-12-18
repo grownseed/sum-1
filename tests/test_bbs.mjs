@@ -130,6 +130,21 @@ assert.equal(sysexDecode(new Uint8Array([0xf0, 0x7d, 0x46, 0x31, 0x00, 0x01, 0xf
   assert.equal(pm.wifiRssi, -42);
   assert.deepEqual(pm.vocNotes, [60, 64, 0, 0]);
 
+  // S1_KMODE_EQ encodes as rawKm=3 with vcode=0 -> kMode=4; rawKm=3 with vcode=1 -> kMode=3 (VOC)
+  m[18] = 0;
+  m[19] = 0x30;
+  dv.setUint16(30, crc16(m, 30), true);
+  const pmEq = parseMetersPacket(m);
+  assert.equal(pmEq.vocCh, -1);
+  assert.equal(pmEq.kMode, 4);
+
+  m[18] = (1 << 2);
+  m[19] = 0x30;
+  dv.setUint16(30, crc16(m, 30), true);
+  const pmVoc = parseMetersPacket(m);
+  assert.equal(pmVoc.vocCh, 0);
+  assert.equal(pmVoc.kMode, 3);
+
   const chSnap = new Uint8Array(96);
   const cdv = new DataView(chSnap.buffer);
   chSnap[0] = PKT_MAGIC_0; chSnap[1] = PKT_MAGIC_1; chSnap[2] = PKT_VERSION; chSnap[3] = PKT_TYPE.BUS_SNAPSHOT;
@@ -639,6 +654,23 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
       ops.length = 0;
       renderLcdCanvas(mockCanvas, st, pk, { mode: scr, connected: true }, 1200);
       assert.ok(ops.length > 20, `Expected draw ops on board=${boardId} screen=${scr}`);
+    }
+    // Verify EQ mode (kMode=4) and 2-page EDIT (kMode=2, editPage=0/1) on both Master & CH1
+    st.vocCh = -1;
+    for (const sc of [-1, 0]) {
+      st.selectedScope = sc;
+      st.kMode = 4;
+      ops.length = 0;
+      renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
+      assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === (sc < 0 ? 'MST EQ' : 'CH1 EQ')));
+      assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === (boardId > 0 ? 'KBK:OUT HOLD:RST' : 'F#5:OUT HOLD:RST')));
+      for (const ep of [0, 1]) {
+        st.kMode = 2;
+        st.sys.editPage = ep;
+        ops.length = 0;
+        renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
+        assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === `${sc < 0 ? 'MST' : 'CH1'} EDIT ${ep + 1}/2`));
+      }
     }
   }
 }

@@ -490,7 +490,9 @@ export function parseMetersPacket(buf) {
   const sfl = sub[24];
   const vcode = (bfl >> 2) & 0x07;
   const scode = (bfl >> 5) & 0x07;
-  return {
+    const vocCh = vcode > 0 && vcode <= 4 ? vcode - 1 : -1;
+    const rawKm = (ufl >> 4) & 0x03;
+    return {
     seq: dv.getUint16(4, true),
     chPeakL: [sub[6], sub[7], sub[8], sub[9]],
     chPeakR: [sub[10], sub[11], sub[12], sub[13]],
@@ -505,10 +507,10 @@ export function parseMetersPacket(buf) {
     chSolo: [Boolean(ms & 16), Boolean(ms & 32), Boolean(ms & 64), Boolean(ms & 128)],
     masterMute: Boolean(bfl & 1),
     masterMono: Boolean(bfl & 2),
-    vocCh: vcode > 0 && vcode <= 4 ? vcode - 1 : -1,
+    vocCh,
     selectedCh: scode > 0 && scode <= 4 ? scode - 1 : -1,
     focusedFx: ufl & 0x0f,
-    kMode: (ufl >> 4) & 0x03,
+    kMode: (rawKm === 3 && vocCh < 0) ? 4 : rawKm,
     vocHold: Boolean(ufl & 64),
     usbInHost: Boolean(ufl & 128),
     bpm: dv.getUint16(20, true),
