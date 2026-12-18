@@ -11,10 +11,10 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
   const ctx = canvas && canvas.getContext('2d');
   if (!ctx) return;
 
-  const bg = '#080c10', cOn = '#0e191e', cOff = '#0c0f12', bOn = '#24605e', bOff = '#1e262c',
-    fg = '#ebf8f4', dim = '#687a84', gry = '#404c54', acc = '#28dcaf', amb = '#ffb84d',
-    cyn = '#50d2ff', red = '#ff4c4c', mag = '#d278ff', vio = '#b978ff', grn = '#40f58c',
-    mBg = '#141e24', drk = '#0a0e10', crd = '#0d161c', brd = '#1c3840';
+  const bg = '#000000', cOn = '#0a0e12', cOff = '#040608', cMute = '#240a0c', bOn = '#489498', bOff = '#303a42',
+    fg = '#ffffff', dim = '#b0c6d2', gry = '#768692', acc = '#38ffc4', amb = '#ffd040',
+    cyn = '#60e8ff', red = '#ff5454', mag = '#e894ff', vio = '#d298ff', grn = '#50ff98',
+    mBg = '#161c22', drk = '#000000', crd = '#080c10', brd = '#48828c';
 
   const F = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
   const R = (x, y, w, h, c) => { ctx.strokeStyle = c; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1); };
@@ -38,8 +38,8 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
   const fxR = (y, fx, act, isSc, fFx, hF, isM, byp) => {
     for (let i = 0; i < (isM ? 13 : 16); i++) {
       const x = (isM ? 12 : 10) + i * (isM ? 16 : 14), on = fx[i] && fx[i][0] > 0, foc = !hF && isSc && i === fFx;
-      if (foc) R(x - 1, y - 1, 13, 9, amb);
-      T(x, y, FX_META[i].tag, !act ? bOff : byp ? dim : on ? (foc ? amb : acc) : foc ? fg : gry, 6.5);
+      if (foc) F(x, y + 8, 11, 1, on ? (byp ? '#9c7e44' : '#ffd440') : fg);
+      T(x, y, FX_META[i].tag, !act ? '#303a42' : on ? (byp ? '#9c7e44' : '#ffd440') : foc ? fg : '#6c7e8a', 6.5);
     }
   };
   const eqC = (q) => [[`LO:${sgn(q.low)}`, q.low ? acc : fg], [`MD:${sgn(q.mid)}`, q.mid ? acc : fg], [`FQ:${formatEqFrq(q.frq)}`, dim], [`HI:${sgn(q.hi)}`, q.hi ? acc : fg]];
@@ -54,8 +54,8 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     T(6, 7, 'SUM', fg); T(22, 7, '-1', amb);
     if (scr === 3) P(38, 4, 24, 13, cyn, drk, 'MID');
     else if (sc >= 0) P(38, 4, 24, 13, amb, drk, `CH${sc + 1}`);
-    else P(38, 4, 24, 13, bOn, acc, 'MST');
-    T(66, 7, `${pad(m.bpm)}B`, m.bpmRunning ? acc : gry);
+    else P(38, 4, 24, 13, acc, drk, 'MST');
+    T(66, 7, `${pad(m.bpm)}B`, m.bpmRunning ? grn : dim);
     if (m.bpmRunning && (m.beatPhase >> 6) === 0) F(92, 8, 4, 4, amb);
     T(112, 7, sys.usbInHost ? 'USB' : 'PC', sys.usbInHost ? (actN ? acc : amb) : cyn, 6.5);
     T(133, 7, 'WF', !sys.wifiMode ? gry : sys.wifiMode === 1 ? amb : sys.wifiLink === 2 ? acc : sys.wifiLink === 1 ? amb : red, 6.5);
@@ -86,9 +86,9 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     });
     T(8, 194, `ISR:${dg ? dg.isrMaxUs : 0}US AUD:${dg ? dg.alnkMaxUs : 0}US OVR:${dg ? dg.isrOverruns : 0}`, (dg && dg.isrOverruns > 0) ? red : dim, 7);
     T(8, 206, `WIFI:${dg && dg.wifiIp ? dg.wifiIp : '--'}  FW:${dg && dg.version ? dg.version : '--'}`, dim, 7);
-    F(6, 219, 228, 17, '#0e2220'); T(120, 224, 'USB TECH MONITOR', acc, 7, 'center');
+    F(6, 219, 228, 17, '#102e2c'); T(120, 224, 'USB TECH MONITOR', acc, 7, 'center');
   } else if (scr === 2) {
-    R(2, 2, 236, 236, acc); F(2, 2, 236, 20, bOn);
+    R(2, 2, 236, 236, acc); F(2, 2, 236, 20, '#14443e');
     T(10, 8, 'SUM', fg); T(26, 8, '-1', amb); T(44, 8, `v${dg && dg.version ? dg.version : '0.10'} SETTINGS`, cyn);
     T(230, 8, `BAT ${sys.batteryPct}%`, acc, 7.5, 'right');
     B(7, 25, 226, 48, crd, brd);
@@ -106,7 +106,7 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     ].forEach((r, i) => { T(16, 79 + i * 15, r[0], dim, 7); T(108, 79 + i * 15, r[1], r[2], 7); });
     T(10, 184, `HUB:${dg ? dg.hubPorts : 4}P CH:${actN} BPM:${m.bpm} ISR:${dg ? dg.isrMaxUs : 0}US`, fg, 7);
     T(10, 196, `RSSI:${sys.wifiRssi}dBm`, dim, 7);
-    F(3, 214, 234, 22, '#0e2220');
+    F(3, 214, 234, 22, '#102e2c');
     T(120, 221, isSmk ? 'K4/K5:NAV K2/OCT:SET GLB:USB' : 'PRE/K1:NAV SEL/OCT:SET GLO:USB', acc, 7, 'center');
   } else if (scr === 3) {
     top();
@@ -134,8 +134,8 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       F(cx + 6, cy + 38, Math.round((val * 100) / 127), 7, isM ? (tp.connected ? vio : gry) : k ? acc : cyn);
     }
     B(6, 163, 228, 43, crd, brd);
-    for (let w = 0; w < 16; w++) F(8 + w * 14, 165, 13, 22, (w === 4 || w === 11) ? bOn : '#a8babe');
-    for (const bp of [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14]) B(18 + bp * 14, 165, 8, 13, mp.keyMode ? mBg : drk, brd);
+    for (let w = 0; w < 16; w++) F(8 + w * 14, 165, 13, 22, (w === 4 || w === 11) ? '#4898a4' : '#e0eaee');
+    for (const bp of [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14]) B(18 + bp * 14, 165, 8, 13, mp.keyMode ? '#283038' : '#080c10', '#485c68');
     T(10, 193, mp.holdOn ? 'HOLD LATCHED' : (mp.connected ? (mp.name || 'USB MIDI') : 'READY'), mp.holdOn ? grn : dim, 7);
     T(118, 193, 'MST', dim, 7);
     M(140, 192, 90, 3, pk.mstL, pk.mstHoldL); M(140, 197, 90, 3, pk.mstR, pk.mstHoldR);
@@ -148,7 +148,9 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     top();
     const eKm = st.vocCh >= 0 ? 3 : km;
     const mstMuted = m.mute || !m.dacEnabled;
-    B(6, 24, 228, 42, cOn, mstMuted ? red : sc < 0 ? acc : bOn);
+    const mBrd = mstMuted ? red : sc < 0 ? acc : bOn;
+    B(6, 24, 228, 42, mstMuted ? cMute : cOn, mBrd);
+    if (sc < 0) R(7, 25, 226, 40, mBrd);
     T(12, 27, 'MASTER', sc < 0 ? acc : fg);
     let mbx = 54; const mB = (t, b, f, w) => { if (mbx + w <= 198) { P(mbx, 26, w, 9, b, f, t); mbx += w + 2; } };
     if (mstMuted) mB('MUTED', red, bg, 32);
@@ -158,11 +160,11 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       if (dc.active && !dc.mute && Math.max(dc.peakL || 0, dc.peakR || 0) > (m.duck.thr * 100) / 128 + 4) mB('DK', amb, bg, 15);
     }
     if (m.fadeOut) mB('FADE', cyn, bg, 25);
-    if (m.clip) mB('CLIP', red, fg, 25);
+    if (m.clip) mB('CLIP', red, bg, 25);
     if (m.mono) mB('MNO', cyn, bg, 20);
     if (m.lim > 0) mB('LIM', acc, bg, 20);
     if ((m.eq && (m.eq.low || m.eq.mid || m.eq.hi)) || (eKm === 4 && sc < 0)) mB('EQ', (eKm === 4 && sc < 0) ? amb : acc, bg, 16);
-    if (isSmk) mB(`F:${FADER_BANKS[sys.faderBank || 0]}`, sys.faderBank ? amb : brd, sys.faderBank ? bg : cyn, 30);
+    if (isSmk) mB(`F:${FADER_BANKS[sys.faderBank || 0]}`, sys.faderBank ? amb : '#1c4852', sys.faderBank ? bg : fg, 30);
     T(230, 27, `${pct(m.vol)}%`, fg, 7.5, 'right');
     T(12, 36, 'L', acc, 6.5); T(12, 44, 'R', acc, 6.5);
     M(22, 38, 206, 5, pk.mstL, pk.mstHoldL); M(22, 45, 206, 5, pk.mstR, pk.mstHoldR);
@@ -171,8 +173,9 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     const anySolo = st.ch.some((c) => c.active && c.solo);
     st.ch.forEach((c, i) => {
       const cy = 68 + i * 35, sel = sc === i, sDim = c.active && anySolo && !c.solo;
-      B(6, cy, 228, 33, c.active ? cOn : cOff, sel ? amb : (c.active && !sDim) ? bOn : bOff);
-      P(10, cy + 2, 12, 9, !c.active ? mBg : sel ? amb : c.mute ? red : c.solo ? cyn : sDim ? bOff : acc, !c.active ? gry : (sDim && !sel && !c.mute ? dim : drk), String(i + 1));
+      B(6, cy, 228, 33, !c.active ? cOff : c.mute ? cMute : cOn, sel ? amb : (c.active && !sDim) ? bOn : bOff);
+      if (sel) R(7, cy + 1, 226, 31, amb);
+      P(10, cy + 2, 12, 9, !c.active ? '#242c34' : sel ? amb : c.mute ? red : c.solo ? cyn : sDim ? '#40525c' : acc, !c.active ? '#9cacb8' : (sDim && !sel && !c.mute ? fg : drk), String(i + 1));
       if (!c.active) {
         const mp = st.midi.ports[i];
         if (mp && mp.connected) { T(26, cy + 3, `MIDI: ${(mp.name || 'DEV').slice(0, 10)}`, cyn, 7); T(168, cy + 3, 'SEQ:CTRL', dim, 7); }

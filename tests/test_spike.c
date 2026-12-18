@@ -986,10 +986,10 @@ static void test_ui_controls_leds_and_screens(void) {
     assert(mix.ch[0].level == 208u && mix.ch[2].level == 176u && mix.ch[3].level == 248u);
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 50u);
     assert(fb[220 * S1_FB_W + 20] != 0u);
-    assert(fb[24 * S1_FB_W + 6] == s1_rgb(40, 220, 175));
-    assert(fb[65 * S1_FB_W + 6] == s1_rgb(40, 220, 175));
-    assert(fb[66 * S1_FB_W + 6] == s1_rgb(8, 12, 16));
-    assert(fb[68 * S1_FB_W + 6] == s1_rgb(36, 96, 94));
+    assert(fb[24 * S1_FB_W + 6] == s1_rgb(56, 255, 196));
+    assert(fb[65 * S1_FB_W + 6] == s1_rgb(56, 255, 196));
+    assert(fb[66 * S1_FB_W + 6] == s1_rgb(0, 0, 0));
+    assert(fb[68 * S1_FB_W + 6] == s1_rgb(72, 148, 152));
 
     /* 2. Master FX workflow: press W9 (ECHO) -> auto-switches to FX mode, stays at 0% until K1 turns */
     memset(&in, 0, sizeof(in));
@@ -1092,8 +1092,8 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_compute_leds(&ui, &mix, 0u, &leds);
     assert(leds.key[s1_fx_white_keys[S1_FX_AFB]] == 2u);
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1340u); /* MIXER with CH1 AFB active */
-    assert(fb[24 * S1_FB_W + 6] == s1_rgb(36, 96, 94));
-    assert(fb[68 * S1_FB_W + 6] == s1_rgb(255, 184, 77));
+    assert(fb[24 * S1_FB_W + 6] == s1_rgb(72, 148, 152));
+    assert(fb[68 * S1_FB_W + 6] == s1_rgb(255, 208, 64));
 
     /* Long-press W16 resets CH1 Anti-FB, and Master guard blocks AFB on Master */
     memset(&in, 0, sizeof(in));
@@ -1453,7 +1453,7 @@ static void test_ui_controls_leds_and_screens(void) {
         bool found_amber_hud = false;
         for (int x = 90; x < 150 && !found_amber_hud; x++) {
             for (int y = 221; y <= 227; y++) {
-                if (fb[y * S1_FB_W + x] == s1_rgb(255, 184, 77)) { found_amber_hud = true; break; }
+                if (fb[y * S1_FB_W + x] == s1_rgb(255, 208, 64)) { found_amber_hud = true; break; }
             }
         }
         assert(found_amber_hud);
@@ -1467,8 +1467,8 @@ static void test_ui_controls_leds_and_screens(void) {
     sys.ble_connected = 0u;
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1750u); /* MIXER: BT off + dirty dot */
     assert(fb[10 * S1_FB_W + 10] != 0u);
-    assert(fb[6 * S1_FB_W + 35] == s1_rgb(255, 184, 77));
-    assert(fb[6 * S1_FB_W + 157] == s1_rgb(72, 86, 94));
+    assert(fb[6 * S1_FB_W + 35] == s1_rgb(255, 208, 64));
+    assert(fb[6 * S1_FB_W + 157] == s1_rgb(118, 134, 146));
 
     /* Verify solo dimming, bypassed FX tag dimming, and Master/Ch hidden-state badges */
     mix.ch[0].solo = 1u;
@@ -1482,9 +1482,9 @@ static void test_ui_controls_leds_and_screens(void) {
     mix.master_eq.hi_db = 2;
     ui.selected_ch = 0;
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1755u);
-    assert(fb[103 * S1_FB_W + 6] == s1_rgb(30, 38, 44)); /* CH2 dimmed border */
-    assert(fb[90 * S1_FB_W + 9] == s1_rgb(108, 86, 46)); /* CH1 bypassed LP tag dimmed */
-    assert(fb[26 * S1_FB_W + 90] != s1_rgb(8, 12, 16));   /* Master badges drawn */
+    assert(fb[103 * S1_FB_W + 6] == s1_rgb(48, 58, 66)); /* CH2 dimmed border */
+    assert(fb[90 * S1_FB_W + 9] == s1_rgb(156, 126, 68)); /* CH1 bypassed LP tag dimmed */
+    assert(fb[26 * S1_FB_W + 90] != s1_rgb(0, 0, 0));     /* Master badges drawn */
     mix.ch[0].solo = 0u;
     mix.ch[0].fx_bypass = 0u;
     mix.ch[0].fx[S1_FX_LPF].p[0] = 0u;
@@ -1498,10 +1498,10 @@ static void test_ui_controls_leds_and_screens(void) {
     sys.ble_enabled   = 1u;
     sys.ble_connected = 0u;
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1760u); /* MIXER: BT advertising */
-    assert(fb[6 * S1_FB_W + 157] == s1_rgb(82, 150, 255));
+    assert(fb[6 * S1_FB_W + 157] == s1_rgb(112, 180, 255));
     sys.ble_connected = 1u;
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1770u); /* MIXER: BT connected */
-    assert(fb[6 * S1_FB_W + 157] == s1_rgb(64, 225, 255));
+    assert(fb[6 * S1_FB_W + 157] == s1_rgb(96, 232, 255));
 
     /* OCT- = FX Bypass (dim when active, bright when bypassed), OCT+ = Master Fade (stays on Mixer) */
     s1_ui_compute_leds(&ui, &mix, 1775u, &leds);
@@ -4099,7 +4099,7 @@ static void test_store_scene_persistence_and_tuner(void) {
     {
         bool found_needle = false;
         for (int x = 64; x < 108; x++) {
-            if (fb[214 * S1_FB_W + x] == s1_rgb(40, 220, 175)) { found_needle = true; break; }
+            if (fb[214 * S1_FB_W + x] == s1_rgb(56, 255, 196)) { found_needle = true; break; }
         }
         assert(found_needle);
     }
