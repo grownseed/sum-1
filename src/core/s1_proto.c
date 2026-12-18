@@ -157,7 +157,9 @@ size_t s1_proto_pack_meters(uint8_t out[S1_PKT_METERS_LEN],
                         ((scode & 0x07u) << 5));
 
     uint8_t ffx = ui ? (uint8_t)(ui->focused_fx & 0x0Fu) : 0u;
-    uint8_t km  = ui ? (uint8_t)((uint8_t)s1_ui_active_kmode(ui) & 0x03u) : 0u;
+    s1_kmode_t akm = ui ? s1_ui_active_kmode(ui) : S1_KMODE_LEVELS;
+    /* Encode S1_KMODE_EQ as km=3 (S1_KMODE_VOC always has vcode 1..4 in out[18], EQ has vcode=0) */
+    uint8_t km  = (akm == S1_KMODE_EQ) ? 3u : (uint8_t)((uint8_t)akm & 0x03u);
     uint8_t vh  = (ui && ui->voc_hold) ? 1u : 0u;
     uint8_t uih = (sys && sys->usb_in_host) ? 1u : 0u;
     out[19] = (uint8_t)(ffx | (km << 4) | (vh << 6) | (uih << 7));
@@ -703,7 +705,7 @@ bool s1_proto_apply_param(s1_mixer_t *mix,
                 ui->focused_fx = (ui->selected_ch < 0 && evt->slot >= S1_FX_MASTER_COUNT)
                                      ? (uint8_t)S1_FX_LPF : evt->slot;
             }
-            if (v >= 0 && v <= (int)S1_KMODE_VOC) {
+            if (v >= 0 && v <= (int)S1_KMODE_EQ) {
                 ui->k_mode = (s1_kmode_t)v;
             }
             mix->tuner_ch = (ui->k_mode == S1_KMODE_FX &&

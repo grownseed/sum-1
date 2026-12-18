@@ -1203,7 +1203,7 @@ static void test_ui_controls_leds_and_screens(void) {
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2210u, &act); /* release ARP */
 
-    /* 6. Multi-page EDIT mode: Master 3 pages (KEY/EQ/DUCK), Ch 3 pages (KEY/IN/EQ) */
+    /* 6. 2-page EDIT mode: Master 2 pages (KEY/DUCK), Ch 2 pages (KEY/IN) */
     memset(&in, 0, sizeof(in));
     in.buttons = (1u << S1_BTN_EDIT);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1495u, &act);
@@ -1220,46 +1220,34 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_compute_leds(&ui, &mix, 0u, &leds);
     assert(leds.btn[S1_BTN_EDIT] == 2u);
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1496u);
-    /* Tap EDIT in Master -> Page 2/3 (EQ), then Page 3/3 (DUCK), then exit */
+    /* Tap EDIT in Master -> Page 2/2 (DUCK), then exit */
     memset(&in, 0, sizeof(in));
     in.buttons = (1u << S1_BTN_EDIT);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1496u, &act);
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1496u, &act);
     assert(s1_ui_active_kmode(&ui) == S1_KMODE_EDIT && ui.edit_page == 1u);
-    in.enc[S1_ENC_K1] = +4; /* MST EQ LO +4 */
-    in.enc[S1_ENC_K3] = +2; /* MST EQ FQ 128+32=160 */
+    in.enc[S1_ENC_K1] = +1; /* DUCK SRC CH1 */
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1496u, &act);
-    assert(mix.master_eq.low_db == 4 && mix.master_eq.mid_frq == 160u);
+    assert(mix.duck.src == 1u);
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1496u);
-    /* Long-press EDIT on Page 2/3 resets Master EQ WITHOUT advancing to Page 3/3 */
+    /* Long-press EDIT on Page 2/2 resets Ducker WITHOUT exiting EDIT */
     memset(&in, 0, sizeof(in));
     in.buttons = (1u << S1_BTN_EDIT);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1497u, &act);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1497u + S1_LONG_PRESS_MS, &act);
-    assert(mix.master_eq.low_db == 0 && ui.edit_page == 1u && s1_ui_active_kmode(&ui) == S1_KMODE_EDIT);
+    assert(mix.duck.src == 0u && ui.edit_page == 1u && s1_ui_active_kmode(&ui) == S1_KMODE_EDIT);
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2060u, &act);
     assert(ui.edit_page == 1u);
-    /* Tap EDIT -> Page 3/3 (DUCK) */
+    /* Tap EDIT again -> exits cleanly */
     in.buttons = (1u << S1_BTN_EDIT);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2061u, &act);
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2062u, &act);
-    assert(s1_ui_active_kmode(&ui) == S1_KMODE_EDIT && ui.edit_page == 2u);
-    in.enc[S1_ENC_K1] = +1; /* DUCK SRC CH1 */
-    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2063u, &act);
-    assert(mix.duck.src == 1u);
-    s1_ui_render(&ui, fb, &mix, &sched, &sys, 2063u);
-    memset(&in, 0, sizeof(in));
-    in.buttons = (1u << S1_BTN_EDIT);
-    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2064u, &act);
-    memset(&in, 0, sizeof(in));
-    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2065u, &act);
     assert(s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
-    s1_mixer_reset_eq(&mix.master_eq);
     s1_mixer_reset_duck(&mix.duck);
-    /* Select CH1, tap EDIT -> Page 1/3 (KEY), Page 2/3 (IN), Page 3/3 (EQ), then exit */
+    /* Select CH1, tap EDIT -> Page 1/2 (KEY), Page 2/2 (IN), then exit */
     ui.selected_ch = 0;
     memset(&in, 0, sizeof(in));
     in.buttons = (1u << S1_BTN_EDIT);
@@ -1286,18 +1274,6 @@ static void test_ui_controls_leds_and_screens(void) {
     assert(mix.ch[0].in_cfg.pre_db == 6 && mix.ch[0].in_cfg.in_mode == S1_IN_LEFT &&
            mix.ch[0].in_cfg.phase_inv == 1u && mix.ch[0].in_cfg.low_cut == 2u);
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 2070u);
-    memset(&in, 0, sizeof(in));
-    in.buttons = (1u << S1_BTN_EDIT);
-    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2071u, &act);
-    memset(&in, 0, sizeof(in));
-    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2072u, &act);
-    assert(s1_ui_active_kmode(&ui) == S1_KMODE_EDIT && ui.edit_page == 2u);
-    in.enc[S1_ENC_K1] = +3; /* CH1 EQ LO +3 */
-    in.enc[S1_ENC_K4] = -5; /* CH1 EQ HI -5 */
-    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2073u, &act);
-    assert(mix.ch[0].eq.low_db == 3 && mix.ch[0].eq.hi_db == -5);
-    s1_ui_render(&ui, fb, &mix, &sched, &sys, 2073u);
-    s1_mixer_reset_eq(&mix.ch[0].eq);
     /* Tap EDIT again -> exits cleanly; long-press EDIT resets current page */
     memset(&in, 0, sizeof(in));
     in.buttons = (1u << S1_BTN_EDIT);
@@ -1314,13 +1290,89 @@ static void test_ui_controls_leds_and_screens(void) {
            mix.master_lim == 0u && mix.master_mono == 0u);
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2650u, &act);
-    for (int step = 0; step < 3; step++) {
+    for (int step = 0; step < 2; step++) {
         in.buttons = (1u << S1_BTN_EDIT);
         s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2660u + (uint32_t)step * 4u, &act);
         in.buttons = 0u;
         s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2662u + (uint32_t)step * 4u, &act);
     }
     assert(s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
+
+    /* 6b. Direct 3-Band EQ mode on FM-1 (Black Key 11 / F#5): enter, edit, bus-hop, LEDs, hold-reset, re-tap exit */
+    memset(&in, 0, sizeof(in));
+    in.keys = (1u << S1_EQ_BLACK_KEY);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2700u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_EQ && s1_ui_active_scope(&ui) == -1);
+    in.keys = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2705u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_EQ);
+    /* LED while flat & focused: dim blink (1 at 0ms, 0 at 350ms) */
+    s1_ui_compute_leds(&ui, &mix, 0u, &leds);
+    assert(leds.key[S1_EQ_BLACK_KEY] == 1u);
+    s1_ui_compute_leds(&ui, &mix, 350u, &leds);
+    assert(leds.key[S1_EQ_BLACK_KEY] == 0u);
+    /* Edit Master EQ via K1..K4 */
+    in.enc[S1_ENC_K1] = +4; /* LO +4 */
+    in.enc[S1_ENC_K3] = +2; /* FQ 128+32=160 */
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2710u, &act);
+    assert(mix.master_eq.low_db == 4 && mix.master_eq.mid_frq == 160u);
+    /* LED while active & focused: bright pulse (2 at 0ms, 1 at 450ms) */
+    s1_ui_compute_leds(&ui, &mix, 0u, &leds);
+    assert(leds.key[S1_EQ_BLACK_KEY] == 2u);
+    s1_ui_compute_leds(&ui, &mix, 450u, &leds);
+    assert(leds.key[S1_EQ_BLACK_KEY] == 1u);
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 2710u);
+    /* Verify METERS wire encoding for S1_KMODE_EQ -> km=3 with vcode=0 */
+    {
+        uint8_t mpkt[S1_PKT_METERS_LEN];
+        assert(s1_proto_pack_meters(mpkt, 1u, &mix, &ui, &sys) == S1_PKT_METERS_LEN);
+        assert(((mpkt[18] >> 2) & 0x07u) == 0u && ((mpkt[19] >> 4) & 0x03u) == 3u);
+    }
+    /* Bus-hop to CH1 stays in S1_KMODE_EQ */
+    memset(&in, 0, sizeof(in));
+    in.keys = (1u << s1_ch_black_keys[0]);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2720u, &act);
+    in.keys = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2730u, &act);
+    assert(s1_ui_active_scope(&ui) == 0 && s1_ui_active_kmode(&ui) == S1_KMODE_EQ);
+    in.enc[S1_ENC_K1] = +3; /* CH1 EQ LO +3 */
+    in.enc[S1_ENC_K4] = -5; /* CH1 EQ HI -5 */
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2735u, &act);
+    assert(mix.ch[0].eq.low_db == 3 && mix.ch[0].eq.hi_db == -5);
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 2735u);
+    /* Long-press F#5 resets active CH1 EQ flat WITHOUT exiting S1_KMODE_EQ */
+    memset(&in, 0, sizeof(in));
+    in.keys = (1u << S1_EQ_BLACK_KEY);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2740u, &act);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2740u + S1_LONG_PRESS_MS, &act);
+    assert(mix.ch[0].eq.low_db == 0 && mix.ch[0].eq.hi_db == 0 && s1_ui_active_kmode(&ui) == S1_KMODE_EQ);
+    in.keys = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3300u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_EQ);
+    /* Return to Master scope stays in S1_KMODE_EQ; re-tap F#5 exits to MIX LEVELS */
+    in.keys = (1u << s1_ch_black_keys[0]);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3310u, &act);
+    in.keys = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3320u, &act);
+    assert(s1_ui_active_scope(&ui) == -1 && s1_ui_active_kmode(&ui) == S1_KMODE_EQ);
+    in.keys = (1u << S1_EQ_BLACK_KEY);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3330u, &act);
+    in.keys = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3340u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
+    /* Unfocused & active Master EQ LED is solid 2; reset flat -> 0 */
+    s1_ui_compute_leds(&ui, &mix, 450u, &leds);
+    assert(leds.key[S1_EQ_BLACK_KEY] == 2u);
+    s1_mixer_reset_eq(&mix.master_eq);
+    s1_ui_compute_leds(&ui, &mix, 0u, &leds);
+    assert(leds.key[S1_EQ_BLACK_KEY] == 0u);
+    /* S1_P_ACT_FOCUS accepts S1_KMODE_EQ */
+    {
+        s1_param_evt_t fevt = { .scope = -1, .group = S1_PG_ACTION, .slot = 0u, .param = S1_P_ACT_FOCUS, .val = (int16_t)S1_KMODE_EQ };
+        assert(s1_proto_apply_param(&mix, &ui, &fevt, 3350u, &act));
+        assert(ui.k_mode == S1_KMODE_EQ);
+        ui.k_mode = S1_KMODE_LEVELS;
+    }
 
     /* 7. Enter GLO screen, cycle BLE MIDI & MIDI CLK, return HOME */
     memset(&in, 0, sizeof(in));
@@ -4793,14 +4845,53 @@ static void test_smk37_flash_ota_and_tier2(void) {
     assert(ui.edit_page == 0u);
     in.ext_btns = 0u;
 
-    /* Exit EDIT via KNOB BANK (MIX LEVELS -> FX), verify split RGB pads: top green FX, bottom-left blue CH, bottom-right orange Mute */
+    /* KNOB BANK enters direct EQ mode (lit bright), edits EQ, long-press resets flat, re-tap exits to MIX LEVELS */
+    s1_leds_t leds;
     in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 515u, &act);
     in.ext_btns = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 517u, &act);
+    assert(ui.k_mode == S1_KMODE_EQ);
+    s1_ui_compute_leds(&ui, &mix, 518u, &leds);
+    assert(leds.ext_btn[S1_EXT_BTN_KNOB_BANK] == 2u);
+    in.enc[S1_ENC_K1] = +2;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 518u, &act);
+    in.enc[S1_ENC_K1] = 0;
+    assert(mix.master_eq.low_db == 2);
+    /* Hold KNOB BANK >= S1_LONG_PRESS_MS resets Master EQ flat without exiting EQ mode */
+    in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 519u, &act);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 519u + S1_LONG_PRESS_MS, &act);
+    in.ext_btns = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1080u, &act);
+    assert(mix.master_eq.low_db == 0 && ui.k_mode == S1_KMODE_EQ);
+    /* Re-tap KNOB BANK exits EQ mode -> MIX LEVELS */
+    in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1082u, &act);
+    in.ext_btns = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1084u, &act);
     assert(ui.k_mode == S1_KMODE_LEVELS);
+    /* Holding Blue Pad 9 (CH1) + pressing KNOB BANK triggers momentary peek */
+    in.ext_keys_valid = 1u;
+    in.pads = (1u << 8);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1090u, &act);
+    in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1092u, &act);
+    assert(ui.bk_used_while_held == 1u && s1_ui_active_scope(&ui) == 0 && ui.k_mode == S1_KMODE_EQ);
+    in.ext_btns = 0u;
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1094u, &act);
+    assert(s1_ui_active_scope(&ui) == -1 && ui.selected_ch == -1);
+    /* Re-tap KNOB BANK back to MIX LEVELS, verify split RGB pads */
+    in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1096u, &act);
+    in.ext_btns = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1098u, &act);
+    assert(ui.k_mode == S1_KMODE_LEVELS);
+    in.ext_keys_valid = 0u;
     ui.selected_ch = 0;
-    s1_leds_t leds;
-    s1_ui_compute_leds(&ui, &mix, 520u, &leds);
+    s1_ui_compute_leds(&ui, &mix, 1100u, &leds);
+    assert(leds.ext_btn[S1_EXT_BTN_KNOB_BANK] == 1u);
     uint8_t nonzero_pads = 0u;
     for (uint8_t p = 0u; p < 16u; p++) {
         if (leds.pad_rgb[p][0] || leds.pad_rgb[p][1] || leds.pad_rgb[p][2]) nonzero_pads++;
@@ -4909,18 +5000,24 @@ static void test_smk37_flash_ota_and_tier2(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 568u, &act);
     assert(mix.master_fx[S1_FX_LPF].p[0] == 20u && mix.master_fx[S1_FX_HPF].p[0] == 10u && ui.wheel_fx_pitch_active == 0u);
 
-    /* Outside FX mode on MIXER (MIX LEVELS): Pitch & Mod Wheels fall back to MIDI Pitch Bend + CC #1 */
+    /* Outside FX mode on MIXER (EQ and MIX LEVELS): Pitch & Mod Wheels fall back to MIDI Pitch Bend + CC #1 */
     in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
     in.mod_wheel = 0u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 570u, &act);
     in.ext_btns = 0u;
-    assert(s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 571u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_EQ);
     in.pitch_bend = 4096;
     in.mod_wheel = 40u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 575u, &act);
     assert(act.midi_out.cnt == 2u);
     assert(act.midi_out.evts[0].ump == s1_midi_ump_pitch_bend(0u, 0u, 4096));
     assert(act.midi_out.evts[1].ump == s1_midi_ump_cc(0u, 0u, 1u, 40u));
+    in.ext_btns = (1u << S1_EXT_BTN_KNOB_BANK);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 576u, &act);
+    in.ext_btns = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 577u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
     in.pitch_bend = 0;
     in.mod_wheel = 0u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 580u, &act);

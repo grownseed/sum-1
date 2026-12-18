@@ -15,8 +15,9 @@
 typedef enum {
     S1_KMODE_LEVELS = 0, /* ENV:  K1..K4 = CH1..CH4 volumes (default on boot) */
     S1_KMODE_FX     = 1, /* FX:   K1..K4 = focused FX params */
-    S1_KMODE_EDIT   = 2, /* EDIT: K1..K4 = multi-page Song/Ch Key & Input Strip */
-    S1_KMODE_VOC    = 3  /* LFO:  Polyphonic channel vocoder + white-key melody */
+    S1_KMODE_EDIT   = 2, /* EDIT: K1..K4 = 2-page Song/Ch Key & Input Strip / Ducker */
+    S1_KMODE_VOC    = 3, /* LFO:  Polyphonic channel vocoder + white-key melody */
+    S1_KMODE_EQ     = 4  /* EQ:   K1..K4 = 3-band EQ (LO, MD, FQ, HI) on active scope */
 } s1_kmode_t;
 
 enum {
@@ -50,6 +51,7 @@ enum {
 };
 
 #define S1_KEY_COUNT        27u
+#define S1_EQ_BLACK_KEY     S1_VOC_HOLD_KEY /* F#5 (25u): direct EQ toggle on FM-1 MIXER */
 #define S1_EXT_BTN_COUNT    4u
 #define S1_BK_HOLD_MS       350u   /* black key held >= 350 ms -> momentary peek */
 #define S1_LONG_PRESS_MS    550u   /* white key / EDIT / REC / SEL / scene held >= 550 ms */
@@ -242,12 +244,18 @@ typedef struct {
     uint32_t    wk_down_ms;
     uint8_t     wk_reset_fired;
     uint8_t     wk_was_focused;
-    uint8_t     edit_page;           /* 0 = Key/Scale, 1 = Channel Input Strip / Master EQ, 2 = EQ / Ducker */
+    uint8_t     edit_page;           /* 0 = Key/Scale, 1 = Channel Input Strip / Master Ducker */
     s1_kmode_t  edit_prev_mode;
     uint8_t     edit_held;
     uint8_t     edit_just_entered;
     uint32_t    edit_down_ms;
     uint8_t     edit_reset_fired;
+
+    /* Direct EQ toggle / long-press reset tracking (FM-1 F#5, SMK-37 KNOB BANK) */
+    uint8_t     eq_held;             /* 0=none, 1=FM-1 F#5 key, 2=SMK-37 KNOB BANK */
+    uint8_t     eq_was_focused;
+    uint32_t    eq_down_ms;
+    uint8_t     eq_reset_fired;
 
     /* Vocoder mode state (LFO button + HOLD right-most black key + white keys) */
     uint8_t     voc_hold;

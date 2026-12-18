@@ -172,6 +172,10 @@ static void ui_fmt_eq_cell(const s1_eq_cfg_t *eq, uint8_t p, char *cell, size_t 
     }
 }
 
+static inline bool eq_is_active(const s1_eq_cfg_t *eq) {
+    return eq && (eq->low_db != 0 || eq->mid_db != 0 || eq->hi_db != 0);
+}
+
 static inline bool fx_is_ch_only(uint8_t fx) {
     return fx >= S1_FX_MASTER_COUNT;
 }
@@ -706,6 +710,9 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->env_held       = 0u;
             ui->rec_held       = 0u;
             ui->edit_held      = 0u;
+            ui->eq_held        = 0u;
+            ui->eq_was_focused = 0u;
+            ui->eq_reset_fired = 0u;
             ui->home_held      = 0u;
             ui->home_used_for_scene = 0u;
             ui->screen         = S1_SCR_MIXER;
@@ -726,6 +733,9 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->edit_page         = 0u;
             ui->edit_held         = 0u;
             ui->edit_just_entered = 0u;
+            ui->eq_held           = 0u;
+            ui->eq_was_focused    = 0u;
+            ui->eq_reset_fired    = 0u;
             ui->env_held          = 0u;
             s1_ui_hud(ui, "SCOPE: MASTER", now_ms);
         }
@@ -743,6 +753,9 @@ void s1_ui_process_input(s1_ui_t *ui,
                 ui->edit_page         = 0u;
                 ui->edit_held         = 0u;
                 ui->edit_just_entered = 0u;
+                ui->eq_held           = 0u;
+                ui->eq_was_focused    = 0u;
+                ui->eq_reset_fired    = 0u;
                 ui->env_held          = 0u;
                 s1_ui_hud(ui, "SCOPE: MASTER", now_ms);
             }
@@ -768,6 +781,9 @@ void s1_ui_process_input(s1_ui_t *ui,
         ui->env_held          = 0u;
         ui->edit_held         = 0u;
         ui->edit_just_entered = 0u;
+        ui->eq_held           = 0u;
+        ui->eq_was_focused    = 0u;
+        ui->eq_reset_fired    = 0u;
         ui->rec_held          = 0u;
         ui->sel_held          = 0u;
         ui->octm_held         = 0u;
@@ -779,6 +795,9 @@ void s1_ui_process_input(s1_ui_t *ui,
         ui->env_held            = 0u;
         ui->edit_held         = 0u;
         ui->edit_just_entered = 0u;
+        ui->eq_held           = 0u;
+        ui->eq_was_focused    = 0u;
+        ui->eq_reset_fired    = 0u;
         ui->rec_held          = 0u;
         ui->sel_held          = 0u;
         ui->octm_held         = 0u;
@@ -1237,6 +1256,9 @@ void s1_ui_process_input(s1_ui_t *ui,
         ui->wk_was_focused = 0u;
         ui->sc_held        = -1;
         ui->sc_store_fired = 0u;
+        ui->eq_held        = 0u;
+        ui->eq_was_focused = 0u;
+        ui->eq_reset_fired = 0u;
     } else {
         if (in->ext_keys_valid) {
             /* On SMK-37 MIXER: 37 velocity keys play active MIDI synth(s) while pads drive Mixer FX/CH/Mute */
@@ -1286,14 +1308,14 @@ void s1_ui_process_input(s1_ui_t *ui,
 
     if (ui->k_mode != S1_KMODE_VOC) {
         /* Track whether user interacted while holding a Black Key (turns it into momentary peek) */
-        bool any_activity = (k_press != 0u) || (pressed != 0u);
+        bool any_activity = (k_press != 0u) || (pressed != 0u) || (ext_pressed != 0u);
         for (uint32_t e = 0; e < S1_ENC_COUNT; e++) {
             if (in->enc[e] != 0) any_activity = true;
         }
         if (ui->held_ch >= 0 && any_activity) {
             /* Don't count the Black Key's own initial press as activity */
             uint32_t bk_bit = 1u << s1_ch_black_keys[ui->held_ch];
-            if ((k_press & ~bk_bit) != 0u || pressed != 0u ||
+            if ((k_press & ~bk_bit) != 0u || pressed != 0u || ext_pressed != 0u ||
                 in->enc[S1_ENC_K1] || in->enc[S1_ENC_K2] || in->enc[S1_ENC_K3] || in->enc[S1_ENC_K4] ||
                 in->enc[S1_ENC_SELECT] || in->enc[S1_ENC_ALGO] || in->enc[S1_ENC_PRESETS]) {
                 ui->bk_used_while_held = 1u;
@@ -1426,39 +1448,100 @@ void s1_ui_process_input(s1_ui_t *ui,
                 ui->sc_store_fired = 0u;
             }
         }
+
+        /* ---- FM-1 Black Key 11 (F#5): Direct 3-Band EQ toggle (re-tap exits, hold resets flat) ---- */
+        if (!in->ext_keys_valid) {
+            uint32_t eq_bit = 1u << S1_EQ_BLACK_KEY;
+            if (k_press & eq_bit) {
+                bool was_focused = (ui->k_mode == S1_KMODE_EQ);
+                ui->eq_held        = 1u;
+                ui->eq_down_ms     = now_ms;
+                ui->eq_reset_fired = 0u;
+                ui->eq_was_focused = was_focused ? 1u : 0u;
+                if (!was_focused) {
+                    ui->k_mode   = S1_KMODE_EQ;
+                    ui->env_held = 0u;
+                    char msg[40];
+                    if (scope >= 0) snprintf(msg, sizeof(msg), "CH%d EQ", (int)scope + 1);
+                    else            snprintf(msg, sizeof(msg), "MST EQ");
+                    s1_ui_hud(ui, msg, now_ms);
+                }
+            } else if (ui->eq_held == 1u) {
+                if (k_down & eq_bit) {
+                    if (!ui->eq_reset_fired && (uint32_t)(now_ms - ui->eq_down_ms) >= S1_LONG_PRESS_MS) {
+                        ui->eq_reset_fired = 1u;
+                        s1_mixer_reset_eq((scope >= 0) ? &mix->ch[scope].eq : &mix->master_eq);
+                        char msg[40];
+                        if (scope >= 0) snprintf(msg, sizeof(msg), "CH%d EQ RESET", (int)scope + 1);
+                        else            snprintf(msg, sizeof(msg), "MST EQ RESET");
+                        s1_ui_hud(ui, msg, now_ms);
+                    }
+                } else {
+                    if (ui->eq_was_focused && !ui->eq_reset_fired && ui->k_mode == S1_KMODE_EQ) {
+                        ui->k_mode = S1_KMODE_LEVELS;
+                        char msg[40];
+                        snprintf(msg, sizeof(msg), "K%u-%u: MIX LEVELS",
+                                 (unsigned)S1_KNOB_LABEL_BASE, (unsigned)(S1_KNOB_LABEL_BASE + 3u));
+                        s1_ui_hud(ui, msg, now_ms);
+                    }
+                    ui->eq_held        = 0u;
+                    ui->eq_reset_fired = 0u;
+                    ui->eq_was_focused = 0u;
+                }
+            }
+        }
     }
 
-    /* ---- KNOB BANK: flip K5..K8 between MIX LEVELS and FX EDIT ---- */
+    /* ---- SMK-37 KNOB BANK: Direct 3-Band EQ toggle (re-tap exits, hold resets flat) ---- */
     if (ext_pressed & (1u << S1_EXT_BTN_KNOB_BANK)) {
-        if (ui->k_mode == S1_KMODE_VOC) voc_exit(ui, mix, S1_KMODE_LEVELS);
-        if (ui->k_mode == S1_KMODE_LEVELS) {
-            if (scope < 0 && fx_is_ch_only(ui->focused_fx)) ui->focused_fx = S1_FX_LPF;
-            ui->k_mode = S1_KMODE_FX;
+        bool was_focused = (ui->k_mode == S1_KMODE_EQ);
+        if (ui->k_mode == S1_KMODE_VOC) voc_exit(ui, mix, S1_KMODE_EQ);
+        ui->eq_held        = 2u;
+        ui->eq_down_ms     = now_ms;
+        ui->eq_reset_fired = 0u;
+        ui->eq_was_focused = was_focused ? 1u : 0u;
+        if (!was_focused) {
+            ui->k_mode   = S1_KMODE_EQ;
+            ui->env_held = 0u;
             char msg[40];
-            snprintf(msg, sizeof(msg), "K%u-%u: FX EDIT",
-                     (unsigned)S1_KNOB_LABEL_BASE, (unsigned)(S1_KNOB_LABEL_BASE + 3u));
+            if (scope >= 0) snprintf(msg, sizeof(msg), "CH%d EQ", (int)scope + 1);
+            else            snprintf(msg, sizeof(msg), "MST EQ");
             s1_ui_hud(ui, msg, now_ms);
+        }
+    } else if (ui->eq_held == 2u) {
+        if (in->ext_btns & (1u << S1_EXT_BTN_KNOB_BANK)) {
+            if (!ui->eq_reset_fired && (uint32_t)(now_ms - ui->eq_down_ms) >= S1_LONG_PRESS_MS) {
+                ui->eq_reset_fired = 1u;
+                s1_mixer_reset_eq((scope >= 0) ? &mix->ch[scope].eq : &mix->master_eq);
+                char msg[40];
+                if (scope >= 0) snprintf(msg, sizeof(msg), "CH%d EQ RESET", (int)scope + 1);
+                else            snprintf(msg, sizeof(msg), "MST EQ RESET");
+                s1_ui_hud(ui, msg, now_ms);
+            }
         } else {
-            ui->k_mode = S1_KMODE_LEVELS;
-            char msg[40];
-            snprintf(msg, sizeof(msg), "K%u-%u: MIX LEVELS",
-                     (unsigned)S1_KNOB_LABEL_BASE, (unsigned)(S1_KNOB_LABEL_BASE + 3u));
-            s1_ui_hud(ui, msg, now_ms);
+            if (ui->eq_was_focused && !ui->eq_reset_fired && ui->k_mode == S1_KMODE_EQ) {
+                ui->k_mode = S1_KMODE_LEVELS;
+                char msg[40];
+                snprintf(msg, sizeof(msg), "K%u-%u: MIX LEVELS",
+                         (unsigned)S1_KNOB_LABEL_BASE, (unsigned)(S1_KNOB_LABEL_BASE + 3u));
+                s1_ui_hud(ui, msg, now_ms);
+            }
+            ui->eq_held        = 0u;
+            ui->eq_reset_fired = 0u;
+            ui->eq_was_focused = 0u;
         }
     }
 
     if (ext_pressed & ((1u << S1_EXT_BTN_PREV) | (1u << S1_EXT_BTN_NEXT))) {
         if (ui->k_mode == S1_KMODE_EDIT) {
-            int dir = (ext_pressed & (1u << S1_EXT_BTN_NEXT)) ? +1 : -1;
-            int pg = ((int)ui->edit_page + dir + 3) % 3;
-            ui->edit_page = (uint8_t)pg;
+            ui->edit_page ^= 1u;
             char msg[40];
             if (scope >= 0) {
-                snprintf(msg, sizeof(msg), "CH%d EDIT %u/3 %s", (int)scope + 1,
-                         (unsigned)(pg + 1), (pg == 0) ? "KEY" : ((pg == 1) ? "IN" : "EQ"));
+                snprintf(msg, sizeof(msg), "CH%d EDIT %u/2 %s", (int)scope + 1,
+                         (unsigned)(ui->edit_page + 1u), (ui->edit_page == 0u) ? "KEY" : "IN");
             } else {
-                snprintf(msg, sizeof(msg), "MST EDIT %u/3 %s",
-                         (unsigned)(pg + 1), (pg == 0) ? "KEY" : ((pg == 1) ? "EQ" : "DUCK"));
+                snprintf(msg, sizeof(msg), "MST EDIT %u/2 %s",
+                         (unsigned)(ui->edit_page + 1u), (ui->edit_page == 0u) ? "KEY" : "DUCK");
             }
             s1_ui_hud(ui, msg, now_ms);
         } else {
@@ -1539,7 +1622,7 @@ void s1_ui_process_input(s1_ui_t *ui,
         }
     }
 
-    /* ---- Multi-Page EDIT Button (3 pages on Master & Channel; release advances, long-press resets current page) ---- */
+    /* ---- Multi-Page EDIT Button (2 pages on Master & Channel; release advances, long-press resets current page) ---- */
     if (pressed & (1u << S1_BTN_EDIT)) {
         ui->edit_held        = 1u;
         ui->edit_down_ms     = now_ms;
@@ -1557,10 +1640,10 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->edit_just_entered = 1u;
             if (scope >= 0) {
                 char msg[40];
-                snprintf(msg, sizeof(msg), "CH%d EDIT 1/3 KEY", (int)scope + 1);
+                snprintf(msg, sizeof(msg), "CH%d EDIT 1/2 KEY", (int)scope + 1);
                 s1_ui_hud(ui, msg, now_ms);
             } else {
-                s1_ui_hud(ui, "MST EDIT 1/3 KEY", now_ms);
+                s1_ui_hud(ui, "MST EDIT 1/2 KEY", now_ms);
             }
         } else {
             ui->edit_just_entered = 0u;
@@ -1575,9 +1658,6 @@ void s1_ui_process_input(s1_ui_t *ui,
                     mix->master_lim  = 0u;
                     mix->master_mono = 0u;
                     s1_ui_hud(ui, "MST KEY RESET", now_ms);
-                } else if (ui->edit_page == 1u) {
-                    s1_mixer_reset_eq(&mix->master_eq);
-                    s1_ui_hud(ui, "MST EQ RESET", now_ms);
                 } else {
                     s1_mixer_reset_duck(&mix->duck);
                     s1_ui_hud(ui, "DUCKER RESET", now_ms);
@@ -1590,32 +1670,23 @@ void s1_ui_process_input(s1_ui_t *ui,
                 char msg[40];
                 snprintf(msg, sizeof(msg), "CH%d KEY RESET", (int)scope + 1);
                 s1_ui_hud(ui, msg, now_ms);
-            } else if (ui->edit_page == 1u) {
+            } else {
                 s1_mixer_reset_ch_in(&mix->ch[scope].in_cfg);
                 char msg[40];
                 snprintf(msg, sizeof(msg), "CH%d IN RESET", (int)scope + 1);
-                s1_ui_hud(ui, msg, now_ms);
-            } else {
-                s1_mixer_reset_eq(&mix->ch[scope].eq);
-                char msg[40];
-                snprintf(msg, sizeof(msg), "CH%d EQ RESET", (int)scope + 1);
                 s1_ui_hud(ui, msg, now_ms);
             }
         }
     } else if (ui->edit_held && !(in->buttons & (1u << S1_BTN_EDIT))) {
         ui->edit_held = 0u;
         if (!ui->edit_reset_fired && !ui->edit_just_entered) {
-            if (ui->edit_page < 2u) {
-                ui->edit_page++;
+            if (ui->edit_page == 0u) {
+                ui->edit_page = 1u;
                 char msg[40];
                 if (scope >= 0) {
-                    snprintf(msg, sizeof(msg), "CH%d EDIT %u/3 %s",
-                             (int)scope + 1, (unsigned)(ui->edit_page + 1u),
-                             (ui->edit_page == 1u) ? "IN" : "EQ");
+                    snprintf(msg, sizeof(msg), "CH%d EDIT 2/2 IN", (int)scope + 1);
                 } else {
-                    snprintf(msg, sizeof(msg), "MST EDIT %u/3 %s",
-                             (unsigned)(ui->edit_page + 1u),
-                             (ui->edit_page == 1u) ? "EQ" : "DUCK");
+                    snprintf(msg, sizeof(msg), "MST EDIT 2/2 DUCK");
                 }
                 s1_ui_hud(ui, msg, now_ms);
             } else {
@@ -1841,6 +1912,11 @@ void s1_ui_process_input(s1_ui_t *ui,
             }
             voc_sync_notes(ui, mix, k_down, in->ext_keys_valid != 0u, ext_k_down);
             s1_ui_hud(ui, msg, now_ms);
+        } else if (km == S1_KMODE_EQ) {
+            char msg[40];
+            s1_eq_cfg_t *eq = (scope >= 0) ? &mix->ch[scope].eq : &mix->master_eq;
+            ui_edit_eq_knob(eq, p, d, scope, msg, sizeof(msg));
+            s1_ui_hud(ui, msg, now_ms);
         } else if (km == S1_KMODE_EDIT) {
             char msg[40];
             if (scope < 0) {
@@ -1859,8 +1935,6 @@ void s1_ui_process_input(s1_ui_t *ui,
                         mix->master_mono = mix->master_mono ? 0u : 1u;
                         snprintf(msg, sizeof(msg), "MST OUT: %s", mix->master_mono ? "MONO" : "ST");
                     }
-                } else if (ui->edit_page == 1u) {
-                    ui_edit_eq_knob(&mix->master_eq, p, d, scope, msg, sizeof(msg));
                 } else {
                     if (p == 0u) {
                         mix->duck.src = (uint8_t)wrap_i((int)mix->duck.src + (int)d, (int)S1_MAX_CH + 1);
@@ -1912,7 +1986,7 @@ void s1_ui_process_input(s1_ui_t *ui,
                     vc->octave = (int8_t)clamp_i((int)vc->octave + (int)d, -1, 1);
                     snprintf(msg, sizeof(msg), "CH%d RNG: %s", (int)scope + 1, s1_at_range_name(vc->octave));
                 }
-            } else if (ui->edit_page == 1u) {
+            } else {
                 s1_ch_in_t *ic = &mix->ch[scope].in_cfg;
                 if (p == 0u) {
                     ic->pre_db = (int8_t)clamp_i((int)ic->pre_db + (int)d, -12, 18);
@@ -1927,8 +2001,6 @@ void s1_ui_process_input(s1_ui_t *ui,
                     ic->low_cut = (uint8_t)wrap_i((int)ic->low_cut + (int)d, 4);
                     snprintf(msg, sizeof(msg), "CH%d LC: %s", (int)scope + 1, s1_low_cut_name(ic->low_cut));
                 }
-            } else {
-                ui_edit_eq_knob(&mix->ch[scope].eq, p, d, scope, msg, sizeof(msg));
             }
             s1_ui_hud(ui, msg, now_ms);
         } else if (km == S1_KMODE_LEVELS) {
@@ -1998,7 +2070,7 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
         leds->ext_btn[S1_EXT_BTN_PREV] = dir_lvl;
         leds->ext_btn[S1_EXT_BTN_NEXT] = dir_lvl;
     } else {
-        leds->ext_btn[S1_EXT_BTN_KNOB_BANK] = (ui->screen == S1_SCR_MIXER && s1_ui_active_kmode(ui) == S1_KMODE_FX) ? 2u : 1u;
+        leds->ext_btn[S1_EXT_BTN_KNOB_BANK] = (ui->screen == S1_SCR_MIXER && s1_ui_active_kmode(ui) == S1_KMODE_EQ) ? 2u : 1u;
         leds->ext_btn[S1_EXT_BTN_PREV]      = (ui->screen == S1_SCR_MIXER && ui->k_mode != S1_KMODE_EDIT && ui->pad_fx_page == 0u) ? 2u : 1u;
         leds->ext_btn[S1_EXT_BTN_NEXT]      = (ui->screen == S1_SCR_MIXER && ui->k_mode != S1_KMODE_EDIT && ui->pad_fx_page != 0u) ? 2u : 1u;
     }
@@ -2328,6 +2400,18 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
                 leds->key[k] = 1u;
             }
         }
+
+        /* Black key 11 (F#5) = Direct 3-Band EQ (mirrors FX white-key LED states) */
+        {
+            bool sc_eq_on = eq_is_active((scope >= 0) ? &mix->ch[scope].eq : &mix->master_eq);
+            if (km == S1_KMODE_EQ) {
+                leds->key[S1_EQ_BLACK_KEY] = sc_eq_on
+                    ? ((phase < 400u) ? 2u : 1u)
+                    : ((phase < 300u) ? 1u : 0u);
+            } else {
+                leds->key[S1_EQ_BLACK_KEY] = sc_eq_on ? 2u : 0u;
+            }
+        }
     }
 }
 
@@ -2578,9 +2662,9 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             s1_text(fb, mbx + 1, my + 3, "LIM", bg, 1);
             mbx += 22;
         }
-        if ((mix->master_eq.low_db != 0 || mix->master_eq.mid_db != 0 || mix->master_eq.hi_db != 0) &&
+        if ((eq_is_active(&mix->master_eq) || (km == S1_KMODE_EQ && mst_scope)) &&
             mbx + 15 <= 200) {
-            s1_fill(fb, mbx, my + 2, 15, 9, acc);
+            s1_fill(fb, mbx, my + 2, 15, 9, (km == S1_KMODE_EQ && mst_scope) ? amber : acc);
             s1_text(fb, mbx + 2, my + 3, "EQ", bg, 1);
             mbx += 17;
         }
@@ -2710,8 +2794,8 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             s1_text(fb, bx + 2, cy + 3, "BYP", bg, 1);
             bx += 24;
         }
-        if ((mc->eq.low_db != 0 || mc->eq.mid_db != 0 || mc->eq.hi_db != 0) && bx + 15 <= rx - 2) {
-            s1_fill(fb, bx, cy + 2, 15, 9, acc);
+        if ((eq_is_active(&mc->eq) || (km == S1_KMODE_EQ && sel)) && bx + 15 <= rx - 2) {
+            s1_fill(fb, bx, cy + 2, 15, 9, (km == S1_KMODE_EQ && sel) ? amber : acc);
             s1_text(fb, bx + 2, cy + 3, "EQ", bg, 1);
             bx += 17;
         }
@@ -2741,6 +2825,7 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         uint16_t mag = s1_rgb(210, 120, 255);
         uint16_t strip_brd = (km == S1_KMODE_VOC) ? mag :
                              (km == S1_KMODE_EDIT) ? cyan :
+                             (km == S1_KMODE_EQ) ? amber :
                              (km == S1_KMODE_LEVELS || hud_on) ? acc : brd_on;
         s1_fill(fb, 6, py, 228, 29, s1_rgb(13, 24, 28));
         s1_rect(fb, 6, py, 228, 29, strip_brd);
@@ -2757,12 +2842,16 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             snprintf(title, sizeof(title),
                      (ui->env_held && ui->k_mode != S1_KMODE_LEVELS) ? "LEVELS (HOLD)" : "MIX LEVELS");
             title_col = acc;
+        } else if (km == S1_KMODE_EQ) {
+            if (scope < 0) snprintf(title, sizeof(title), "MST EQ");
+            else           snprintf(title, sizeof(title), "CH%d EQ", (int)scope + 1);
+            title_col = amber;
         } else if (km == S1_KMODE_EDIT) {
             if (scope < 0) {
-                snprintf(title, sizeof(title), "MST EDIT %u/3", (unsigned)(ui->edit_page + 1u));
+                snprintf(title, sizeof(title), "MST EDIT %u/2", (unsigned)((ui->edit_page & 1u) + 1u));
             } else {
-                snprintf(title, sizeof(title), "CH%d EDIT %u/3",
-                         (int)scope + 1, (unsigned)(ui->edit_page + 1u));
+                snprintf(title, sizeof(title), "CH%d EDIT %u/2",
+                         (int)scope + 1, (unsigned)((ui->edit_page & 1u) + 1u));
             }
             title_col = cyan;
         } else if (scope >= 0) {
@@ -2840,6 +2929,9 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             snprintf(cinfo, sizeof(cinfo), "%s %s %s (%s)", rname, sname, vname,
                      (S1_KNOB_LABEL_BASE > 1u) ? "PAR" : "EDT");
             s1_text(fb, 118, py + 3, cinfo, (mc->fx[S1_FX_CHOIR].p[0] > 0u) ? acc : dim, 1);
+        } else if (km == S1_KMODE_EQ) {
+            s1_text(fb, 118, py + 3,
+                    (S1_KNOB_LABEL_BASE > 1u) ? "KBK:OUT HOLD:RST" : "F#5:OUT HOLD:RST", dim, 1);
         } else if (km == S1_KMODE_EDIT) {
             s1_text(fb, 118, py + 3,
                     (S1_KNOB_LABEL_BASE > 1u) ? "PARA:PG HOLD:RST" : "EDIT:PG HOLD:RST", dim, 1);
@@ -2864,6 +2956,13 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                 s1_text(fb, kx, py + 16, cell, (p == 0u) ? mag : fg, 1);
                 continue;
             }
+            if (km == S1_KMODE_EQ) {
+                uint16_t ecol = fg;
+                const s1_eq_cfg_t *eq = (scope >= 0) ? &mix->ch[scope].eq : &mix->master_eq;
+                ui_fmt_eq_cell(eq, p, cell, sizeof(cell), fg, acc, &ecol);
+                s1_text(fb, kx, py + 16, cell, ecol, 1);
+                continue;
+            }
             if (km == S1_KMODE_EDIT) {
                 if (scope < 0) {
                     if (ui->edit_page == 0u) {
@@ -2873,10 +2972,6 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                                                    (unsigned)(((int)mix->master_lim * 100 + 127) / 255));
                         else              snprintf(cell, sizeof(cell), "OUT:%s", mix->master_mono ? "MNO" : "ST");
                         s1_text(fb, kx, py + 16, cell, (p < 2u) ? cyan : fg, 1);
-                    } else if (ui->edit_page == 1u) {
-                        uint16_t ecol = fg;
-                        ui_fmt_eq_cell(&mix->master_eq, p, cell, sizeof(cell), fg, acc, &ecol);
-                        s1_text(fb, kx, py + 16, cell, ecol, 1);
                     } else {
                         uint16_t dcol = fg;
                         if (p == 0u) {
@@ -2903,17 +2998,13 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                     else if (p == 2u) snprintf(cell, sizeof(cell), "SC:%s",  s1_voc_scale_name(eff.scale));
                     else              snprintf(cell, sizeof(cell), "RNG:%s", s1_at_range_name(eff.octave));
                     s1_text(fb, kx, py + 16, cell, (p == 0u) ? cyan : fg, 1);
-                } else if (ui->edit_page == 1u) {
+                } else {
                     const s1_ch_in_t *ic = &mix->ch[scope].in_cfg;
                     if (p == 0u)      snprintf(cell, sizeof(cell), "PRE:%+d", (int)ic->pre_db);
                     else if (p == 1u) snprintf(cell, sizeof(cell), "IN:%s",   s1_in_mode_name(ic->in_mode));
                     else if (p == 2u) snprintf(cell, sizeof(cell), "PHS:%s",  ic->phase_inv ? "INV" : "NRM");
                     else              snprintf(cell, sizeof(cell), "LC:%s",   s1_low_cut_name(ic->low_cut));
                     s1_text(fb, kx, py + 16, cell, (p == 0u && ic->pre_db != 0) ? acc : fg, 1);
-                } else {
-                    uint16_t ecol = fg;
-                    ui_fmt_eq_cell(&mix->ch[scope].eq, p, cell, sizeof(cell), fg, acc, &ecol);
-                    s1_text(fb, kx, py + 16, cell, ecol, 1);
                 }
                 continue;
             }
