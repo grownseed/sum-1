@@ -2451,6 +2451,16 @@ static void draw_meter_hold(uint16_t *fb, int x, int y, int w, int h, uint16_t h
     s1_fill(fb, x + px - 2, y, 2, h, col);
 }
 
+static void draw_inline_meters(uint16_t *fb, int mx, int my, int mw,
+                               uint16_t pl, uint16_t hl, uint16_t pr, uint16_t hr,
+                               uint16_t m_bg) {
+    if (mw < 16) return;
+    s1_meter(fb, mx, my, mw, 4, pl, m_bg);
+    draw_meter_hold(fb, mx, my, mw, 4, hl);
+    s1_meter(fb, mx, my + 5, mw, 4, pr, m_bg);
+    draw_meter_hold(fb, mx, my + 5, mw, 4, hr);
+}
+
 /* Draw the subtle 16-FX status row (2-letter tags aligned across all channels & Master).
  * Enabled FX (p[0] > 0) highlight brightly; disabled FX stay faded (with pure white
  * text + underline on the active bus's focused K1-K4 FX slot). */
@@ -2721,14 +2731,9 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         snprintf(vbuf, sizeof(vbuf), "%3u%%", (unsigned)(((int)mix->master_vol * 100 + 127) / 255));
         s1_text(fb, 204, my + 3, vbuf, fg, 1);
 
-        int mx = mbx + 2;
-        int mw = 200 - mx;
-        if (mw >= 16) {
-            s1_meter(fb, mx, my + 2, mw, 4, mix->master_peak_l, m_bg);
-            draw_meter_hold(fb, mx, my + 2, mw, 4, mix->master_hold_l);
-            s1_meter(fb, mx, my + 7, mw, 4, mix->master_peak_r, m_bg);
-            draw_meter_hold(fb, mx, my + 7, mw, 4, mix->master_hold_r);
-        }
+        draw_inline_meters(fb, mbx + 2, my + 2, 200 - (mbx + 2),
+                           mix->master_peak_l, mix->master_hold_l,
+                           mix->master_peak_r, mix->master_hold_r, m_bg);
 
         /* 13-FX enabled row underneath inline Master header */
         uint8_t mst_foc = fx_is_ch_only(ui->focused_fx) ? (uint8_t)S1_FX_LPF : ui->focused_fx;
@@ -2840,14 +2845,9 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             bx += 17;
         }
 
-        int mx = bx + 2;
-        int mw = (rx - 4) - mx;
-        if (mw >= 16) {
-            s1_meter(fb, mx, cy + 2, mw, 4, mc->peak_l, m_bg);
-            draw_meter_hold(fb, mx, cy + 2, mw, 4, mc->peak_hold_l);
-            s1_meter(fb, mx, cy + 7, mw, 4, mc->peak_r, m_bg);
-            draw_meter_hold(fb, mx, cy + 7, mw, 4, mc->peak_hold_r);
-        }
+        draw_inline_meters(fb, bx + 2, cy + 2, (rx - 4) - (bx + 2),
+                           mc->peak_l, mc->peak_hold_l,
+                           mc->peak_r, mc->peak_hold_r, m_bg);
 
         /* 16-FX enabled row underneath inline header */
         render_fx_tag_row(fb, cy + 13, fxm, true, sel, ui->focused_fx, hide_fx_focus,
@@ -2981,110 +2981,130 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
 
         /* 4 large 2x2 parameter cards */
         for (uint8_t p = 0; p < S1_FX_PARAMS; p++) {
-            char vbuf[12], lbl[8];
+            char vbuf[12], lbuf[8];
+            const char *lbl = "";
+            const char *val = vbuf;
+            int bar_val = 0, bar_min = 0, bar_max = 255;
+            uint16_t lbl_col = cyan, val_col = fg, bar_col = cyan;
+            vbuf[0] = '\0';
+
             if (km == S1_KMODE_VOC) {
                 const s1_voc_cfg_t *vc = &mix->ch[vch].voc;
+                lbl_col = mag;
+                bar_col = mag;
                 if (p == 0u) {
-                    draw_k_card(fb, p, "CAR", s1_voc_carrier_name(vc->carrier),
-                                (int)vc->carrier, 0, (int)S1_VOC_CAR_COUNT - 1, mag, fg, mag);
+                    lbl = "CAR"; val = s1_voc_carrier_name(vc->carrier);
+                    bar_val = (int)vc->carrier; bar_max = (int)S1_VOC_CAR_COUNT - 1;
                 } else if (p == 1u) {
-                    snprintf(vbuf, sizeof(vbuf), "%+d", (int)vc->formant);
-                    draw_k_card(fb, p, "FMT", vbuf, (int)vc->formant, -3, 3,
-                                mag, (vc->formant != 0) ? amber : fg, mag);
+                    lbl = "FMT"; snprintf(vbuf, sizeof(vbuf), "%+d", (int)vc->formant);
+                    bar_val = (int)vc->formant; bar_min = -3; bar_max = 3;
+                    if (vc->formant != 0) val_col = amber;
                 } else if (p == 2u) {
-                    snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)vc->release * 100 + 127) / 255));
-                    draw_k_card(fb, p, "REL", vbuf, (int)vc->release, 0, 255, mag, fg, mag);
+                    lbl = "REL"; snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)vc->release * 100 + 127) / 255));
+                    bar_val = (int)vc->release;
                 } else {
-                    draw_k_card(fb, p, "CH", s1_voc_chord_name(vc->chord),
-                                (int)vc->chord, 0, (int)S1_VOC_CHD_COUNT - 1, mag, fg, mag);
+                    lbl = "CH"; val = s1_voc_chord_name(vc->chord);
+                    bar_val = (int)vc->chord; bar_max = (int)S1_VOC_CHD_COUNT - 1;
                 }
-                continue;
-            }
-            if (km == S1_KMODE_EQ) {
+            } else if (km == S1_KMODE_EQ) {
                 const s1_eq_cfg_t *eq = (scope >= 0) ? &mix->ch[scope].eq : &mix->master_eq;
-                if (p == 0u) {
-                    snprintf(vbuf, sizeof(vbuf), "%+d", (int)eq->low_db);
-                    draw_k_card(fb, p, "LO", vbuf, (int)eq->low_db, -12, 12,
-                                amber, eq->low_db ? acc : fg, amber);
-                } else if (p == 1u) {
-                    snprintf(vbuf, sizeof(vbuf), "%+d", (int)eq->mid_db);
-                    draw_k_card(fb, p, "MD", vbuf, (int)eq->mid_db, -12, 12,
-                                amber, eq->mid_db ? acc : fg, amber);
-                } else if (p == 2u) {
-                    s1_eq_format_frq(eq->mid_frq, vbuf, sizeof(vbuf));
-                    draw_k_card(fb, p, "FQ", vbuf, (int)eq->mid_frq, 0, 255, amber, fg, cyan);
+                lbl_col = amber;
+                bar_col = amber;
+                if (p == 2u) {
+                    lbl = "FQ"; s1_eq_format_frq(eq->mid_frq, vbuf, sizeof(vbuf));
+                    bar_val = (int)eq->mid_frq; bar_col = cyan;
                 } else {
-                    snprintf(vbuf, sizeof(vbuf), "%+d", (int)eq->hi_db);
-                    draw_k_card(fb, p, "HI", vbuf, (int)eq->hi_db, -12, 12,
-                                amber, eq->hi_db ? acc : fg, amber);
+                    int8_t db = (p == 0u) ? eq->low_db : ((p == 1u) ? eq->mid_db : eq->hi_db);
+                    lbl = (p == 0u) ? "LO" : ((p == 1u) ? "MD" : "HI");
+                    snprintf(vbuf, sizeof(vbuf), "%+d", (int)db);
+                    bar_val = (int)db; bar_min = -12; bar_max = 12;
+                    if (db != 0) val_col = acc;
                 }
-                continue;
-            }
-            if (km == S1_KMODE_EDIT) {
+            } else if (km == S1_KMODE_EDIT) {
                 if (scope < 0) {
                     if (ui->edit_page == 0u) {
-                        if (p == 0u)      draw_k_card(fb, p, "RT", s1_voc_root_name(mix->song_root), (int)mix->song_root, 0, 11, cyan, fg, cyan);
-                        else if (p == 1u) draw_k_card(fb, p, "SC", s1_voc_scale_name(mix->song_scale), (int)mix->song_scale, 0, (int)S1_VOC_SCL_COUNT - 1, cyan, fg, cyan);
-                        else if (p == 2u) {
-                            snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->master_lim * 100 + 127) / 255));
-                            draw_k_card(fb, p, "LIM", vbuf, (int)mix->master_lim, 0, 255, cyan, mix->master_lim ? acc : fg, acc);
-                        } else {
-                            draw_k_card(fb, p, "OUT", mix->master_mono ? "MNO" : "ST", mix->master_mono ? 1 : 0, 0, 1, cyan, fg, cyan);
-                        }
-                    } else {
                         if (p == 0u) {
-                            if (mix->duck.src == 0u) snprintf(vbuf, sizeof(vbuf), "OFF");
-                            else                     snprintf(vbuf, sizeof(vbuf), "CH%u", (unsigned)mix->duck.src);
-                            draw_k_card(fb, p, "SRC", vbuf, (int)mix->duck.src, 0, (int)S1_MAX_CH, cyan, mix->duck.src ? acc : fg, acc);
+                            lbl = "RT"; val = s1_voc_root_name(mix->song_root);
+                            bar_val = (int)mix->song_root; bar_max = 11;
                         } else if (p == 1u) {
-                            unsigned db = ((uint32_t)mix->duck.depth * 24u + 127u) / 255u;
-                            if (db == 0u) snprintf(vbuf, sizeof(vbuf), "0dB");
-                            else          snprintf(vbuf, sizeof(vbuf), "-%udB", db);
-                            draw_k_card(fb, p, "DEP", vbuf, (int)mix->duck.depth, 0, 255, cyan, fg, amber);
+                            lbl = "SC"; val = s1_voc_scale_name(mix->song_scale);
+                            bar_val = (int)mix->song_scale; bar_max = (int)S1_VOC_SCL_COUNT - 1;
                         } else if (p == 2u) {
-                            snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->duck.thresh * 100 + 127) / 255));
-                            draw_k_card(fb, p, "THR", vbuf, (int)mix->duck.thresh, 0, 255, cyan, fg, cyan);
+                            lbl = "LIM"; snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->master_lim * 100 + 127) / 255));
+                            bar_val = (int)mix->master_lim; bar_col = acc;
+                            if (mix->master_lim) val_col = acc;
                         } else {
-                            s1_duck_format_rel(mix->duck.rel, vbuf, sizeof(vbuf));
-                            draw_k_card(fb, p, "REL", vbuf, (int)mix->duck.rel, 0, 255, cyan, fg, cyan);
+                            lbl = "OUT"; val = mix->master_mono ? "MNO" : "ST";
+                            bar_val = mix->master_mono ? 1 : 0; bar_max = 1;
                         }
+                    } else if (p == 0u) {
+                        lbl = "SRC";
+                        if (mix->duck.src == 0u) val = "OFF";
+                        else { snprintf(vbuf, sizeof(vbuf), "CH%u", (unsigned)mix->duck.src); val_col = acc; }
+                        bar_val = (int)mix->duck.src; bar_max = (int)S1_MAX_CH; bar_col = acc;
+                    } else if (p == 1u) {
+                        unsigned db = ((uint32_t)mix->duck.depth * 24u + 127u) / 255u;
+                        lbl = "DEP";
+                        if (db == 0u) val = "0dB";
+                        else          snprintf(vbuf, sizeof(vbuf), "-%udB", db);
+                        bar_val = (int)mix->duck.depth; bar_col = amber;
+                    } else if (p == 2u) {
+                        lbl = "THR"; snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->duck.thresh * 100 + 127) / 255));
+                        bar_val = (int)mix->duck.thresh;
+                    } else {
+                        lbl = "REL"; s1_duck_format_rel(mix->duck.rel, vbuf, sizeof(vbuf));
+                        bar_val = (int)mix->duck.rel;
                     }
                 } else if (ui->edit_page == 0u) {
                     s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)scope);
-                    if (p == 0u)      draw_k_card(fb, p, "LNK", eff.key_ovr ? "CH" : "GLB", eff.key_ovr ? 1 : 0, 0, 1, cyan, fg, cyan);
-                    else if (p == 1u) draw_k_card(fb, p, "RT", s1_voc_root_name(eff.root), (int)eff.root, 0, 11, cyan, fg, cyan);
-                    else if (p == 2u) draw_k_card(fb, p, "SC", s1_voc_scale_name(eff.scale), (int)eff.scale, 0, (int)S1_VOC_SCL_COUNT - 1, cyan, fg, cyan);
-                    else              draw_k_card(fb, p, "RNG", s1_at_range_name(eff.octave), (int)eff.octave + 1, 0, 2, cyan, fg, cyan);
+                    if (p == 0u) {
+                        lbl = "LNK"; val = eff.key_ovr ? "CH" : "GLB";
+                        bar_val = eff.key_ovr ? 1 : 0; bar_max = 1;
+                    } else if (p == 1u) {
+                        lbl = "RT"; val = s1_voc_root_name(eff.root);
+                        bar_val = (int)eff.root; bar_max = 11;
+                    } else if (p == 2u) {
+                        lbl = "SC"; val = s1_voc_scale_name(eff.scale);
+                        bar_val = (int)eff.scale; bar_max = (int)S1_VOC_SCL_COUNT - 1;
+                    } else {
+                        lbl = "RNG"; val = s1_at_range_name(eff.octave);
+                        bar_val = (int)eff.octave + 1; bar_max = 2;
+                    }
                 } else {
                     const s1_ch_in_t *ic = &mix->ch[scope].in_cfg;
                     if (p == 0u) {
-                        snprintf(vbuf, sizeof(vbuf), "%+d", (int)ic->pre_db);
-                        draw_k_card(fb, p, "PRE", vbuf, (int)ic->pre_db, -12, 18, cyan, ic->pre_db ? acc : fg, acc);
+                        lbl = "PRE"; snprintf(vbuf, sizeof(vbuf), "%+d", (int)ic->pre_db);
+                        bar_val = (int)ic->pre_db; bar_min = -12; bar_max = 18; bar_col = acc;
+                        if (ic->pre_db) val_col = acc;
                     } else if (p == 1u) {
-                        draw_k_card(fb, p, "IN", s1_in_mode_name(ic->in_mode), (int)ic->in_mode, 0, (int)S1_IN_MODE_COUNT - 1, cyan, fg, cyan);
+                        lbl = "IN"; val = s1_in_mode_name(ic->in_mode);
+                        bar_val = (int)ic->in_mode; bar_max = (int)S1_IN_MODE_COUNT - 1;
                     } else if (p == 2u) {
-                        draw_k_card(fb, p, "PHS", ic->phase_inv ? "INV" : "NRM", ic->phase_inv ? 1 : 0, 0, 1, cyan, fg, amber);
+                        lbl = "PHS"; val = ic->phase_inv ? "INV" : "NRM";
+                        bar_val = ic->phase_inv ? 1 : 0; bar_max = 1; bar_col = amber;
                     } else {
-                        draw_k_card(fb, p, "LC", s1_low_cut_name(ic->low_cut), (int)ic->low_cut, 0, 3, cyan, fg, cyan);
+                        lbl = "LC"; val = s1_low_cut_name(ic->low_cut);
+                        bar_val = (int)ic->low_cut; bar_max = 3;
                     }
                 }
-                continue;
-            }
-            if (km == S1_KMODE_LEVELS) {
+            } else if (km == S1_KMODE_LEVELS) {
                 unsigned pct = (unsigned)(((int)mix->ch[p].level * 100 + 100) / 200);
-                snprintf(lbl, sizeof(lbl), "C%u", (unsigned)(p + 1u));
+                snprintf(lbuf, sizeof(lbuf), "C%u", (unsigned)(p + 1u));
                 snprintf(vbuf, sizeof(vbuf), "%u%%", pct);
-                uint16_t lc = mix->ch[p].mute ? red : (mix->ch[p].active ? acc : grey);
-                draw_k_card(fb, p, lbl, vbuf, (int)mix->ch[p].level, 0, 255, lc, lc, lc);
-                continue;
+                lbl = lbuf;
+                bar_val = (int)mix->ch[p].level;
+                lbl_col = val_col = bar_col = mix->ch[p].mute ? red : (mix->ch[p].active ? acc : grey);
+            } else {
+                const s1_fx_slot_t *arr = (scope >= 0) ? mix->ch[scope].fx : mix->master_fx;
+                uint8_t fval = arr[disp_fx].p[p];
+                lbl = s1_fx_param_name(disp_fx, p);
+                s1_fx_format_param(disp_fx, p, fval, vbuf, sizeof(vbuf));
+                bar_val = (int)fval;
+                lbl_col = (p == 0u) ? amber : dim;
+                val_col = (p == 0u) ? ((fval > 0u) ? acc : amber) : fg;
+                bar_col = (p == 0u) ? acc : cyan;
             }
-            const s1_fx_slot_t *arr = (scope >= 0) ? mix->ch[scope].fx : mix->master_fx;
-            uint8_t val = arr[disp_fx].p[p];
-            const char *pname = s1_fx_param_name(disp_fx, p);
-            s1_fx_format_param(disp_fx, p, val, vbuf, sizeof(vbuf));
-            uint16_t kc = (p == 0u) ? ((val > 0u) ? acc : amber) : fg;
-            draw_k_card(fb, p, pname, vbuf, (int)val, 0, 255,
-                        (p == 0u) ? amber : dim, kc, (p == 0u) ? acc : cyan);
+            draw_k_card(fb, p, lbl, val, bar_val, bar_min, bar_max, lbl_col, val_col, bar_col);
         }
     }
 }

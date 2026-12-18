@@ -494,6 +494,10 @@ def main() -> int:
     app_bin = out_dir / "sum1.bin"
     app_bin.write_bytes(img)
     print(f"      sum1.bin: {len(img)} bytes (slot max {slot_max:,} B)")
+    if args.board == "smk37":
+        ota_max = 65 * 4096 - 0x120
+        ota_sec = (len(img) + 0x120 + 4095) // 4096
+        print(f"      SMK-37 Wi-Fi OTA: {ota_sec}/65 sectors ({ota_max - len(img):+} B headroom)")
 
     print(f"[3/3] Packaging flashable {fwsc_name}...")
     fwsc = out_dir / fwsc_name
