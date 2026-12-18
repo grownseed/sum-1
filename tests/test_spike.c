@@ -987,9 +987,9 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 50u);
     assert(fb[220 * S1_FB_W + 20] != 0u);
     assert(fb[24 * S1_FB_W + 6] == s1_rgb(56, 255, 196));
-    assert(fb[65 * S1_FB_W + 6] == s1_rgb(56, 255, 196));
-    assert(fb[66 * S1_FB_W + 6] == s1_rgb(0, 0, 0));
-    assert(fb[68 * S1_FB_W + 6] == s1_rgb(72, 148, 152));
+    assert(fb[47 * S1_FB_W + 6] == s1_rgb(56, 255, 196));
+    assert(fb[48 * S1_FB_W + 6] == s1_rgb(0, 0, 0));
+    assert(fb[50 * S1_FB_W + 6] == s1_rgb(72, 148, 152));
 
     /* 2. Master FX workflow: press W9 (ECHO) -> auto-switches to FX mode, stays at 0% until K1 turns */
     memset(&in, 0, sizeof(in));
@@ -1093,7 +1093,7 @@ static void test_ui_controls_leds_and_screens(void) {
     assert(leds.key[s1_fx_white_keys[S1_FX_AFB]] == 2u);
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1340u); /* MIXER with CH1 AFB active */
     assert(fb[24 * S1_FB_W + 6] == s1_rgb(72, 148, 152));
-    assert(fb[68 * S1_FB_W + 6] == s1_rgb(255, 208, 64));
+    assert(fb[50 * S1_FB_W + 6] == s1_rgb(255, 208, 64));
 
     /* Long-press W16 resets CH1 Anti-FB, and Master guard blocks AFB on Master */
     memset(&in, 0, sizeof(in));
@@ -1482,9 +1482,9 @@ static void test_ui_controls_leds_and_screens(void) {
     mix.master_eq.hi_db = 2;
     ui.selected_ch = 0;
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1755u);
-    assert(fb[103 * S1_FB_W + 6] == s1_rgb(48, 58, 66)); /* CH2 dimmed border */
-    assert(fb[90 * S1_FB_W + 9] == s1_rgb(156, 126, 68)); /* CH1 bypassed LP tag dimmed */
-    assert(fb[26 * S1_FB_W + 90] != s1_rgb(0, 0, 0));     /* Master badges drawn */
+    assert(fb[76 * S1_FB_W + 6] == s1_rgb(48, 58, 66)); /* CH2 dimmed border */
+    assert(fb[63 * S1_FB_W + 9] == s1_rgb(156, 126, 68)); /* CH1 bypassed LP tag dimmed */
+    assert(fb[26 * S1_FB_W + 55] != s1_rgb(0, 0, 0));     /* Master badges drawn */
     mix.ch[0].solo = 0u;
     mix.ch[0].fx_bypass = 0u;
     mix.ch[0].fx[S1_FX_LPF].p[0] = 0u;
@@ -4099,7 +4099,7 @@ static void test_store_scene_persistence_and_tuner(void) {
     {
         bool found_needle = false;
         for (int x = 64; x < 108; x++) {
-            if (fb[214 * S1_FB_W + x] == s1_rgb(56, 255, 196)) { found_needle = true; break; }
+            if (fb[160 * S1_FB_W + x] == s1_rgb(56, 255, 196)) { found_needle = true; break; }
         }
         assert(found_needle);
     }

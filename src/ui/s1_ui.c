@@ -153,22 +153,46 @@ static void ui_edit_eq_knob(s1_eq_cfg_t *eq, uint8_t p, int8_t d,
     }
 }
 
-static void ui_fmt_eq_cell(const s1_eq_cfg_t *eq, uint8_t p, char *cell, size_t cap,
-                           uint16_t fg, uint16_t acc, uint16_t *col) {
-    *col = fg;
-    if (p == 0u) {
-        snprintf(cell, cap, "LO:%+d", (int)eq->low_db);
-        if (eq->low_db != 0) *col = acc;
-    } else if (p == 1u) {
-        snprintf(cell, cap, "MD:%+d", (int)eq->mid_db);
-        if (eq->mid_db != 0) *col = acc;
-    } else if (p == 2u) {
-        char fbuf[10];
-        s1_eq_format_frq(eq->mid_frq, fbuf, sizeof(fbuf));
-        snprintf(cell, cap, "FQ:%s", fbuf);
+static void draw_k_card(uint16_t *fb, uint8_t p, const char *lbl, const char *val,
+                        int bar_val, int bar_min, int bar_max,
+                        uint16_t lbl_col, uint16_t val_col, uint16_t bar_col) {
+    int cx = 10 + (int)(p & 1u) * 112;
+    int cy = 172 + (int)(p >> 1) * 32;
+    uint16_t bg_c = s1_rgb(14, 20, 26);
+    uint16_t brd  = s1_rgb(48, 58, 66);
+    uint16_t m_bg = s1_rgb(22, 28, 34);
+    uint16_t dim  = s1_rgb(176, 198, 210);
+
+    s1_fill(fb, cx, cy, 108, 30, bg_c);
+    s1_rect(fb, cx, cy, 108, 30, brd);
+
+    char ktag[4];
+    ktag[0] = 'K';
+    ktag[1] = (char)('0' + (int)S1_KNOB_LABEL_BASE + (int)p);
+    ktag[2] = '\0';
+    s1_text(fb, cx + 4, cy + 3, ktag, dim, 1);
+    s1_text(fb, cx + 4, cy + 12, lbl, lbl_col, 1);
+
+    int vx = cx + 104 - (int)strlen(val) * 12;
+    if (vx < cx + 28) vx = cx + 28;
+    s1_text(fb, vx, cy + 4, val, val_col, 2);
+
+    if (bar_max <= bar_min) {
+        s1_fill(fb, cx + 4, cy + 22, 100, 5, m_bg);
+        return;
+    }
+    int v = clamp_i(bar_val, bar_min, bar_max);
+    int span = bar_max - bar_min;
+    if (bar_min < 0 && bar_max > 0) {
+        int zx = cx + 4 + ((-bar_min) * 100) / span;
+        int vx_px = cx + 4 + ((v - bar_min) * 100) / span;
+        s1_fill(fb, cx + 4, cy + 22, 100, 5, m_bg);
+        if (vx_px > zx)      s1_fill(fb, zx, cy + 22, vx_px - zx, 5, bar_col);
+        else if (vx_px < zx) s1_fill(fb, vx_px, cy + 22, zx - vx_px, 5, bar_col);
+        s1_fill(fb, zx, cy + 21, 1, 7, dim);
     } else {
-        snprintf(cell, cap, "HI:%+d", (int)eq->hi_db);
-        if (eq->hi_db != 0) *col = acc;
+        uint16_t bv = (uint16_t)(((int32_t)(v - bar_min) * 32767) / span);
+        s1_bar(fb, cx + 4, cy + 22, 100, 5, bv, bar_col, m_bg);
     }
 }
 
@@ -2614,22 +2638,22 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
     s1_fill(fb, 0, 0, S1_FB_W, S1_FB_H, bg);
     render_top_status_bar(ui, fb, mix, sched, sys, now_ms);
 
-    /* ---- Master Output Strip (y = 24..65, h = 42) ---- */
+    /* ---- Master Output Strip (y = 24..47, h = 24) ---- */
     {
         int my = 24;
         bool mst_scope = (scope < 0);
         bool mst_muted = (mix->master_mute != 0u || !mix->dac_enabled);
         uint16_t mfx = s1_mixer_bus_fx_mask(mix, -1);
 
-        s1_fill(fb, 6, my, 228, 42, mst_muted ? card_mute : card_on);
+        s1_fill(fb, 6, my, 228, 24, mst_muted ? card_mute : card_on);
         uint16_t m_brd = mst_muted ? red : (mst_scope ? acc : brd_on);
-        s1_rect(fb, 6, my, 228, 42, m_brd);
+        s1_rect(fb, 6, my, 228, 24, m_brd);
         if (mst_scope) {
-            s1_rect(fb, 7, my + 1, 226, 40, m_brd);
+            s1_rect(fb, 7, my + 1, 226, 22, m_brd);
         }
 
-        s1_text(fb, 12, my + 3, "MASTER", mst_scope ? acc : fg, 1);
-        int mbx = 52;
+        s1_text(fb, 10, my + 3, "MASTER", mst_scope ? acc : fg, 1);
+        int mbx = 50;
         if (mst_muted) {
             s1_fill(fb, mbx, my + 2, 34, 9, red);
             s1_text(fb, mbx + 2, my + 3, "MUTED", bg, 1);
@@ -2639,51 +2663,51 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             mbx += 38;
         }
 
-        if (mix->master_fx_bypass && mbx + 20 <= 200) {
+        if (mix->master_fx_bypass && mbx + 20 <= 156) {
             s1_fill(fb, mbx, my + 2, 20, 9, amber);
             s1_text(fb, mbx + 1, my + 3, "BYP", bg, 1);
             mbx += 22;
         }
-        if (mix->duck.src > 0u && mix->duck_active && mbx + 15 <= 200) {
+        if (mix->duck.src > 0u && mix->duck_active && mbx + 15 <= 156) {
             s1_fill(fb, mbx, my + 2, 15, 9, amber);
             s1_text(fb, mbx + 2, my + 3, "DK", bg, 1);
             mbx += 17;
         }
-        if ((mix->master_fade_out || mix->master_fade_q20 < (1 << 20)) && mbx + 26 <= 200) {
+        if ((mix->master_fade_out || mix->master_fade_q20 < (1 << 20)) && mbx + 26 <= 156) {
             s1_fill(fb, mbx, my + 2, 26, 9, cyan);
             s1_text(fb, mbx + 1, my + 3, "FADE", bg, 1);
             mbx += 28;
         }
-        if (mix->master_clip && mbx + 26 <= 200) {
+        if (mix->master_clip && mbx + 26 <= 156) {
             s1_fill(fb, mbx, my + 2, 26, 9, red);
             s1_text(fb, mbx + 1, my + 3, "CLIP", bg, 1);
             mbx += 28;
         }
-        if (mix->master_mono && mbx + 20 <= 200) {
+        if (mix->master_mono && mbx + 20 <= 156) {
             s1_fill(fb, mbx, my + 2, 20, 9, cyan);
             s1_text(fb, mbx + 1, my + 3, "MNO", bg, 1);
             mbx += 22;
         }
-        if (mix->master_lim > 0u && mbx + 20 <= 200) {
+        if (mix->master_lim > 0u && mbx + 20 <= 156) {
             s1_fill(fb, mbx, my + 2, 20, 9, acc);
             s1_text(fb, mbx + 1, my + 3, "LIM", bg, 1);
             mbx += 22;
         }
         if ((eq_is_active(&mix->master_eq) || (km == S1_KMODE_EQ && mst_scope)) &&
-            mbx + 15 <= 200) {
+            mbx + 15 <= 156) {
             s1_fill(fb, mbx, my + 2, 15, 9, (km == S1_KMODE_EQ && mst_scope) ? amber : acc);
             s1_text(fb, mbx + 2, my + 3, "EQ", bg, 1);
             mbx += 17;
         }
         if (ui->active_scene >= 0 && ui->active_scene < (int8_t)S1_SCENE_COUNT &&
-            s1_scene_matches(&ui->scenes[ui->active_scene], mix) && mbx + 15 <= 200) {
+            s1_scene_matches(&ui->scenes[ui->active_scene], mix) && mbx + 15 <= 156) {
             char stag[4];
             snprintf(stag, sizeof(stag), "S%d", (int)ui->active_scene + 1);
             s1_fill(fb, mbx, my + 2, 15, 9, amber);
             s1_text(fb, mbx + 2, my + 3, stag, bg, 1);
             mbx += 17;
         }
-        if (ui->fader_init_mask != 0u && mbx + 32 <= 200) {
+        if (ui->fader_init_mask != 0u && mbx + 32 <= 156) {
             static const char *const k_ftag[4] = { "LVL", "PAN", "ECH", "RVB" };
             uint16_t fbg = (ui->fader_bank == 0u) ? s1_rgb(28, 72, 82) : amber;
             uint16_t ffg = (ui->fader_bank == 0u) ? fg : bg;
@@ -2697,37 +2721,39 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         snprintf(vbuf, sizeof(vbuf), "%3u%%", (unsigned)(((int)mix->master_vol * 100 + 127) / 255));
         s1_text(fb, 204, my + 3, vbuf, fg, 1);
 
-        s1_text(fb, 12, my + 13, "L", acc, 1);
-        s1_text(fb, 12, my + 21, "R", acc, 1);
-        s1_meter(fb, 22, my + 14, 206, 5, mix->master_peak_l, m_bg);
-        draw_meter_hold(fb, 22, my + 14, 206, 5, mix->master_hold_l);
-        s1_meter(fb, 22, my + 21, 206, 5, mix->master_peak_r, m_bg);
-        draw_meter_hold(fb, 22, my + 21, 206, 5, mix->master_hold_r);
+        int mx = mbx + 2;
+        int mw = 200 - mx;
+        if (mw >= 16) {
+            s1_meter(fb, mx, my + 2, mw, 4, mix->master_peak_l, m_bg);
+            draw_meter_hold(fb, mx, my + 2, mw, 4, mix->master_hold_l);
+            s1_meter(fb, mx, my + 7, mw, 4, mix->master_peak_r, m_bg);
+            draw_meter_hold(fb, mx, my + 7, mw, 4, mix->master_hold_r);
+        }
 
-        /* Subtle 13-FX enabled row underneath Master meters */
+        /* 13-FX enabled row underneath inline Master header */
         uint8_t mst_foc = fx_is_ch_only(ui->focused_fx) ? (uint8_t)S1_FX_LPF : ui->focused_fx;
-        render_fx_tag_row(fb, my + 30, mfx, true, mst_scope, mst_foc, hide_fx_focus,
+        render_fx_tag_row(fb, my + 13, mfx, true, mst_scope, mst_foc, hide_fx_focus,
                           true, mix->master_fx_bypass != 0u);
     }
 
-    /* ---- 4 Input Channel Strips (y = 68, 103, 138, 173; each 33 px tall) ---- */
+    /* ---- 4 Input Channel Strips (y = 50, 76, 102, 128; each 24 px tall) ---- */
     bool any_solo = false;
     for (uint8_t ch = 0; ch < S1_MAX_CH; ch++) {
         if (mix->ch[ch].active && mix->ch[ch].solo) any_solo = true;
     }
     for (uint8_t ch = 0; ch < S1_MAX_CH; ch++) {
-        int cy = 68 + (int)ch * 35;
+        int cy = 50 + (int)ch * 26;
         const s1_mix_ch_t *mc = &mix->ch[ch];
         bool active = (mc->active != 0u);
         bool sel    = (scope == (int8_t)ch);
         bool solo_dimmed = (active && any_solo && !mc->solo);
         uint16_t fxm = s1_mixer_bus_fx_mask(mix, (int8_t)ch);
 
-        s1_fill(fb, 6, cy, 228, 33, !active ? card_off : (mc->mute ? card_mute : card_on));
+        s1_fill(fb, 6, cy, 228, 24, !active ? card_off : (mc->mute ? card_mute : card_on));
         uint16_t brd = sel ? amber : (active ? (solo_dimmed ? brd_off : brd_on) : brd_off);
-        s1_rect(fb, 6, cy, 228, 33, brd);
+        s1_rect(fb, 6, cy, 228, 24, brd);
         if (sel) {
-            s1_rect(fb, 7, cy + 1, 226, 31, amber);
+            s1_rect(fb, 7, cy + 1, 226, 22, amber);
         }
 
         /* Channel badge 1..4 */
@@ -2751,91 +2777,95 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                 s1_text(fb, 168, cy + 3, "SEQ:CTRL", dim, 1);
             } else {
                 s1_text(fb, 26, cy + 3, "UNPLUGGED", grey, 1);
+                s1_fill(fb, 92, cy + 2, 100, 4, s1_rgb(18, 22, 26));
+                s1_fill(fb, 92, cy + 7, 100, 4, s1_rgb(18, 22, 26));
             }
-            s1_fill(fb, 22, cy + 13, 206, 3, s1_rgb(18, 22, 26));
-            s1_fill(fb, 22, cy + 17, 206, 3, s1_rgb(18, 22, 26));
-            render_fx_tag_row(fb, cy + 22, fxm, false, sel, ui->focused_fx, hide_fx_focus,
+            render_fx_tag_row(fb, cy + 13, fxm, false, sel, ui->focused_fx, hide_fx_focus,
                               false, false);
             continue;
         }
 
-        /* Active header: format + badges + right-aligned pan & level % */
+        /* Active header: format + badges + inline L/R meters + pan & level % */
         char hdr[16];
         uint32_t rate = mc->src_rate;
         uint8_t nch = sched->occupied[ch] ? sched->cfg[ch].channels : 2u;
         snprintf(hdr, sizeof(hdr), "%u.%uK %uC",
                  (unsigned)(rate / 1000u), (unsigned)((rate % 1000u) / 100u), (unsigned)nch);
-        s1_text(fb, 26, cy + 3, hdr, solo_dimmed ? dim : fg, 1);
+        s1_text(fb, 25, cy + 3, hdr, solo_dimmed ? dim : fg, 1);
 
         char pbuf[8], rbuf[16];
         fmt_pan(mc->pan, pbuf, sizeof(pbuf));
         unsigned pct = (unsigned)(((int)mc->level * 100 + 100) / 200);
         snprintf(rbuf, sizeof(rbuf), "%s %3u%%", pbuf, pct);
         int rx = 230 - (int)strlen(rbuf) * 6;
-        if (rx < 150) rx = 150;
+        if (rx < 172) rx = 172;
         s1_text(fb, rx, cy + 3, rbuf, sel ? amber : (solo_dimmed ? dim : fg), 1);
 
-        int bx = 78;
-        if (mc->mute && bx + 11 <= rx - 2) {
+        int bx = 76;
+        int bmax = rx - 36;
+        if (mc->mute && bx + 11 <= bmax) {
             s1_fill(fb, bx, cy + 2, 11, 9, red);
             s1_text(fb, bx + 3, cy + 3, "M", bg, 1);
             bx += 13;
         }
-        if (mc->solo && bx + 11 <= rx - 2) {
+        if (mc->solo && bx + 11 <= bmax) {
             s1_fill(fb, bx, cy + 2, 11, 9, cyan);
             s1_text(fb, bx + 3, cy + 3, "S", bg, 1);
             bx += 13;
         }
-        if (mix->voc_ch == (int8_t)ch && bx + 23 <= rx - 2) {
+        if (mix->voc_ch == (int8_t)ch && bx + 23 <= bmax) {
             s1_fill(fb, bx, cy + 2, 23, 9, s1_rgb(156, 68, 220));
             s1_text(fb, bx + 3, cy + 3, "VOC", fg, 1);
             bx += 25;
         }
-        if (mc->clip > 0u && bx + 11 <= rx - 2) {
+        if (mc->clip > 0u && bx + 11 <= bmax) {
             s1_fill(fb, bx, cy + 2, 11, 9, red);
             s1_text(fb, bx + 3, cy + 3, "C", bg, 1);
             bx += 13;
         }
-        if (mc->fx_bypass && bx + 22 <= rx - 2) {
+        if (mc->fx_bypass && bx + 22 <= bmax) {
             s1_fill(fb, bx, cy + 2, 22, 9, amber);
             s1_text(fb, bx + 2, cy + 3, "BYP", bg, 1);
             bx += 24;
         }
-        if ((eq_is_active(&mc->eq) || (km == S1_KMODE_EQ && sel)) && bx + 15 <= rx - 2) {
+        if ((eq_is_active(&mc->eq) || (km == S1_KMODE_EQ && sel)) && bx + 15 <= bmax) {
             s1_fill(fb, bx, cy + 2, 15, 9, (km == S1_KMODE_EQ && sel) ? amber : acc);
             s1_text(fb, bx + 2, cy + 3, "EQ", bg, 1);
             bx += 17;
         }
         if ((mc->in_cfg.pre_db != 0 || mc->in_cfg.in_mode != 0u ||
-             mc->in_cfg.phase_inv != 0u || mc->in_cfg.low_cut != 0u) && bx + 15 <= rx - 2) {
+             mc->in_cfg.phase_inv != 0u || mc->in_cfg.low_cut != 0u) && bx + 15 <= bmax) {
             s1_fill(fb, bx, cy + 2, 15, 9, cyan);
             s1_text(fb, bx + 2, cy + 3, "IN", bg, 1);
+            bx += 17;
         }
 
-        /* Dual L/R stereo meters (with compact channel bar ticks aligned with Master bars) */
-        s1_fill(fb, 16, cy + 14, 2, 1, dim);
-        s1_fill(fb, 16, cy + 18, 2, 1, dim);
-        s1_meter(fb, 22, cy + 13, 206, 3, mc->peak_l, m_bg);
-        draw_meter_hold(fb, 22, cy + 13, 206, 3, mc->peak_hold_l);
-        s1_meter(fb, 22, cy + 17, 206, 3, mc->peak_r, m_bg);
-        draw_meter_hold(fb, 22, cy + 17, 206, 3, mc->peak_hold_r);
+        int mx = bx + 2;
+        int mw = (rx - 4) - mx;
+        if (mw >= 16) {
+            s1_meter(fb, mx, cy + 2, mw, 4, mc->peak_l, m_bg);
+            draw_meter_hold(fb, mx, cy + 2, mw, 4, mc->peak_hold_l);
+            s1_meter(fb, mx, cy + 7, mw, 4, mc->peak_r, m_bg);
+            draw_meter_hold(fb, mx, cy + 7, mw, 4, mc->peak_hold_r);
+        }
 
-        /* Subtle 16-FX enabled row underneath */
-        render_fx_tag_row(fb, cy + 22, fxm, true, sel, ui->focused_fx, hide_fx_focus,
+        /* 16-FX enabled row underneath inline header */
+        render_fx_tag_row(fb, cy + 13, fxm, true, sel, ui->focused_fx, hide_fx_focus,
                           false, mc->fx_bypass != 0u);
     }
 
-    /* ---- Bottom Live K1-K4 Parameter Strip (y = 209..238, h = 30) ---- */
+    /* ---- Expanded Bottom 2x2 Parameter Panel (y = 154..238, h = 85) ---- */
     {
-        int py = 209;
+        int py = 154;
         bool hud_on = (ui->hud_msg[0] != '\0' && (int32_t)(ui->hud_until_ms - now_ms) > 0);
         uint16_t mag = s1_rgb(232, 148, 255);
         uint16_t strip_brd = (km == S1_KMODE_VOC) ? mag :
                              (km == S1_KMODE_EDIT) ? cyan :
                              (km == S1_KMODE_EQ) ? amber :
                              (km == S1_KMODE_LEVELS || hud_on) ? acc : brd_on;
-        s1_fill(fb, 6, py, 228, 29, card_on);
-        s1_rect(fb, 6, py, 228, 29, strip_brd);
+        s1_fill(fb, 6, py, 228, 85, card_on);
+        s1_rect(fb, 6, py, 228, 85, strip_brd);
+        s1_fill(fb, 7, py + 15, 226, 1, brd_off);
 
         int8_t vch = (mix->voc_ch >= 0 && mix->voc_ch < (int8_t)S1_MAX_CH) ? mix->voc_ch : 0;
         uint8_t disp_fx = (scope < 0 && fx_is_ch_only(ui->focused_fx))
@@ -2866,12 +2896,12 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         } else {
             snprintf(title, sizeof(title), "MST %s", s1_fx_name(disp_fx));
         }
-        s1_text(fb, 10, py + 3, title, title_col, 1);
+        s1_text(fb, 10, py + 4, title, title_col, 1);
 
         if (hud_on) {
             int hx = 230 - (int)strlen(ui->hud_msg) * 6;
             if (hx < 94) hx = 94;
-            s1_text(fb, hx, py + 3, ui->hud_msg, fg, 1);
+            s1_text(fb, hx, py + 4, ui->hud_msg, fg, 1);
         } else if (km == S1_KMODE_VOC) {
             s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)vch);
             char vinfo[28];
@@ -2885,7 +2915,7 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                          s1_voc_root_name(eff.root), s1_voc_scale_name(eff.scale),
                          ui->voc_hold ? "HLD" : "MIX", mpct);
             }
-            s1_text(fb, 114, py + 3, vinfo, ui->voc_hold ? amber : dim, 1);
+            s1_text(fb, 114, py + 4, vinfo, ui->voc_hold ? amber : dim, 1);
         } else if (km == S1_KMODE_FX && scope >= 0 && disp_fx == S1_FX_TUNE) {
             const s1_mix_ch_t *mc = &mix->ch[scope];
             s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)scope);
@@ -2897,11 +2927,11 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             int tx = 118;
             if (voiced) {
                 int cents = clamp_i((int)mc->at_st.last_cents, -50, 50);
-                s1_fill(fb, 64, py + 4, 44, 5, m_bg);
-                s1_fill(fb, 86, py + 3, 1, 7, dim);
+                s1_fill(fb, 64, py + 5, 44, 5, m_bg);
+                s1_fill(fb, 86, py + 4, 1, 7, dim);
                 int nx = 64 + ((cents + 50) * 41) / 100;
                 uint16_t ncol = (cents >= -5 && cents <= 5) ? acc : amber;
-                s1_fill(fb, nx, py + 4, 3, 5, ncol);
+                s1_fill(fb, nx, py + 5, 3, 5, ncol);
                 tx = 114;
             }
             if (mc->fx[S1_FX_TUNE].p[0] > 0u) {
@@ -2925,7 +2955,7 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             } else {
                 snprintf(tinfo, sizeof(tinfo), "TUNER READY (%s)", s1_at_range_name(eff.octave));
             }
-            s1_text(fb, tx, py + 3, tinfo, tcol, 1);
+            s1_text(fb, tx, py + 4, tinfo, tcol, 1);
         } else if (km == S1_KMODE_FX && scope >= 0 && disp_fx == S1_FX_CHOIR) {
             const s1_mix_ch_t *mc = &mix->ch[scope];
             s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)scope);
@@ -2935,104 +2965,126 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             char cinfo[28];
             snprintf(cinfo, sizeof(cinfo), "%s %s %s (%s)", rname, sname, vname,
                      (S1_KNOB_LABEL_BASE > 1u) ? "PAR" : "EDT");
-            s1_text(fb, 118, py + 3, cinfo, (mc->fx[S1_FX_CHOIR].p[0] > 0u) ? acc : dim, 1);
+            s1_text(fb, 118, py + 4, cinfo, (mc->fx[S1_FX_CHOIR].p[0] > 0u) ? acc : dim, 1);
         } else if (km == S1_KMODE_EQ) {
-            s1_text(fb, 118, py + 3,
+            s1_text(fb, 118, py + 4,
                     (S1_KNOB_LABEL_BASE > 1u) ? "KBK:OUT HOLD:RST" : "F#5:OUT HOLD:RST", dim, 1);
         } else if (km == S1_KMODE_EDIT) {
-            s1_text(fb, 118, py + 3,
+            s1_text(fb, 118, py + 4,
                     (S1_KNOB_LABEL_BASE > 1u) ? "PARA:PG HOLD:RST" : "EDIT:PG HOLD:RST", dim, 1);
         } else {
             const char *hint = (S1_KNOB_LABEL_BASE > 1u)
                                    ? ((km == S1_KMODE_LEVELS) ? "PAD:FX  PATCH+P:SC" : "HOLD PAD:RST")
                                    : ((km == S1_KMODE_LEVELS) ? "FX/KEY:FX EDIT" : "HOLD KEY:RST");
-            s1_text(fb, 118, py + 3, hint, dim, 1);
+            s1_text(fb, 118, py + 4, hint, dim, 1);
         }
 
-        /* 4 live K1..K4 cells (x = 10, 66, 122, 178) */
+        /* 4 large 2x2 parameter cards */
         for (uint8_t p = 0; p < S1_FX_PARAMS; p++) {
-            int kx = 10 + (int)p * 56;
-            char vbuf[12], cell[16];
+            char vbuf[12], lbl[8];
             if (km == S1_KMODE_VOC) {
                 const s1_voc_cfg_t *vc = &mix->ch[vch].voc;
-                if (p == 0u)      snprintf(cell, sizeof(cell), "CAR:%s", s1_voc_carrier_name(vc->carrier));
-                else if (p == 1u) snprintf(cell, sizeof(cell), "FMT:%+d", (int)vc->formant);
-                else if (p == 2u) snprintf(cell, sizeof(cell), "REL:%u%%",
-                                           (unsigned)(((int)vc->release * 100 + 127) / 255));
-                else              snprintf(cell, sizeof(cell), "CH:%s",  s1_voc_chord_name(vc->chord));
-                s1_text(fb, kx, py + 16, cell, (p == 0u) ? mag : fg, 1);
+                if (p == 0u) {
+                    draw_k_card(fb, p, "CAR", s1_voc_carrier_name(vc->carrier),
+                                (int)vc->carrier, 0, (int)S1_VOC_CAR_COUNT - 1, mag, fg, mag);
+                } else if (p == 1u) {
+                    snprintf(vbuf, sizeof(vbuf), "%+d", (int)vc->formant);
+                    draw_k_card(fb, p, "FMT", vbuf, (int)vc->formant, -3, 3,
+                                mag, (vc->formant != 0) ? amber : fg, mag);
+                } else if (p == 2u) {
+                    snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)vc->release * 100 + 127) / 255));
+                    draw_k_card(fb, p, "REL", vbuf, (int)vc->release, 0, 255, mag, fg, mag);
+                } else {
+                    draw_k_card(fb, p, "CH", s1_voc_chord_name(vc->chord),
+                                (int)vc->chord, 0, (int)S1_VOC_CHD_COUNT - 1, mag, fg, mag);
+                }
                 continue;
             }
             if (km == S1_KMODE_EQ) {
-                uint16_t ecol = fg;
                 const s1_eq_cfg_t *eq = (scope >= 0) ? &mix->ch[scope].eq : &mix->master_eq;
-                ui_fmt_eq_cell(eq, p, cell, sizeof(cell), fg, acc, &ecol);
-                s1_text(fb, kx, py + 16, cell, ecol, 1);
+                if (p == 0u) {
+                    snprintf(vbuf, sizeof(vbuf), "%+d", (int)eq->low_db);
+                    draw_k_card(fb, p, "LO", vbuf, (int)eq->low_db, -12, 12,
+                                amber, eq->low_db ? acc : fg, amber);
+                } else if (p == 1u) {
+                    snprintf(vbuf, sizeof(vbuf), "%+d", (int)eq->mid_db);
+                    draw_k_card(fb, p, "MD", vbuf, (int)eq->mid_db, -12, 12,
+                                amber, eq->mid_db ? acc : fg, amber);
+                } else if (p == 2u) {
+                    s1_eq_format_frq(eq->mid_frq, vbuf, sizeof(vbuf));
+                    draw_k_card(fb, p, "FQ", vbuf, (int)eq->mid_frq, 0, 255, amber, fg, cyan);
+                } else {
+                    snprintf(vbuf, sizeof(vbuf), "%+d", (int)eq->hi_db);
+                    draw_k_card(fb, p, "HI", vbuf, (int)eq->hi_db, -12, 12,
+                                amber, eq->hi_db ? acc : fg, amber);
+                }
                 continue;
             }
             if (km == S1_KMODE_EDIT) {
                 if (scope < 0) {
                     if (ui->edit_page == 0u) {
-                        if (p == 0u)      snprintf(cell, sizeof(cell), "RT:%s", s1_voc_root_name(mix->song_root));
-                        else if (p == 1u) snprintf(cell, sizeof(cell), "SC:%s", s1_voc_scale_name(mix->song_scale));
-                        else if (p == 2u) snprintf(cell, sizeof(cell), "LIM:%u%%",
-                                                   (unsigned)(((int)mix->master_lim * 100 + 127) / 255));
-                        else              snprintf(cell, sizeof(cell), "OUT:%s", mix->master_mono ? "MNO" : "ST");
-                        s1_text(fb, kx, py + 16, cell, (p < 2u) ? cyan : fg, 1);
+                        if (p == 0u)      draw_k_card(fb, p, "RT", s1_voc_root_name(mix->song_root), (int)mix->song_root, 0, 11, cyan, fg, cyan);
+                        else if (p == 1u) draw_k_card(fb, p, "SC", s1_voc_scale_name(mix->song_scale), (int)mix->song_scale, 0, (int)S1_VOC_SCL_COUNT - 1, cyan, fg, cyan);
+                        else if (p == 2u) {
+                            snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->master_lim * 100 + 127) / 255));
+                            draw_k_card(fb, p, "LIM", vbuf, (int)mix->master_lim, 0, 255, cyan, mix->master_lim ? acc : fg, acc);
+                        } else {
+                            draw_k_card(fb, p, "OUT", mix->master_mono ? "MNO" : "ST", mix->master_mono ? 1 : 0, 0, 1, cyan, fg, cyan);
+                        }
                     } else {
-                        uint16_t dcol = fg;
                         if (p == 0u) {
-                            if (mix->duck.src == 0u) snprintf(cell, sizeof(cell), "SRC:OFF");
-                            else { snprintf(cell, sizeof(cell), "SRC:CH%u", (unsigned)mix->duck.src); dcol = acc; }
+                            if (mix->duck.src == 0u) snprintf(vbuf, sizeof(vbuf), "OFF");
+                            else                     snprintf(vbuf, sizeof(vbuf), "CH%u", (unsigned)mix->duck.src);
+                            draw_k_card(fb, p, "SRC", vbuf, (int)mix->duck.src, 0, (int)S1_MAX_CH, cyan, mix->duck.src ? acc : fg, acc);
                         } else if (p == 1u) {
                             unsigned db = ((uint32_t)mix->duck.depth * 24u + 127u) / 255u;
-                            if (db == 0u) snprintf(cell, sizeof(cell), "DEP:0dB");
-                            else          snprintf(cell, sizeof(cell), "DEP:-%ud", db);
+                            if (db == 0u) snprintf(vbuf, sizeof(vbuf), "0dB");
+                            else          snprintf(vbuf, sizeof(vbuf), "-%udB", db);
+                            draw_k_card(fb, p, "DEP", vbuf, (int)mix->duck.depth, 0, 255, cyan, fg, amber);
                         } else if (p == 2u) {
-                            snprintf(cell, sizeof(cell), "THR:%u%%",
-                                     (unsigned)(((int)mix->duck.thresh * 100 + 127) / 255));
+                            snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->duck.thresh * 100 + 127) / 255));
+                            draw_k_card(fb, p, "THR", vbuf, (int)mix->duck.thresh, 0, 255, cyan, fg, cyan);
                         } else {
-                            char rbuf[10];
-                            s1_duck_format_rel(mix->duck.rel, rbuf, sizeof(rbuf));
-                            snprintf(cell, sizeof(cell), "REL:%s", rbuf);
+                            s1_duck_format_rel(mix->duck.rel, vbuf, sizeof(vbuf));
+                            draw_k_card(fb, p, "REL", vbuf, (int)mix->duck.rel, 0, 255, cyan, fg, cyan);
                         }
-                        s1_text(fb, kx, py + 16, cell, dcol, 1);
                     }
                 } else if (ui->edit_page == 0u) {
                     s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)scope);
-                    if (p == 0u)      snprintf(cell, sizeof(cell), "LNK:%s", eff.key_ovr ? "CH" : "GLB");
-                    else if (p == 1u) snprintf(cell, sizeof(cell), "RT:%s",  s1_voc_root_name(eff.root));
-                    else if (p == 2u) snprintf(cell, sizeof(cell), "SC:%s",  s1_voc_scale_name(eff.scale));
-                    else              snprintf(cell, sizeof(cell), "RNG:%s", s1_at_range_name(eff.octave));
-                    s1_text(fb, kx, py + 16, cell, (p == 0u) ? cyan : fg, 1);
+                    if (p == 0u)      draw_k_card(fb, p, "LNK", eff.key_ovr ? "CH" : "GLB", eff.key_ovr ? 1 : 0, 0, 1, cyan, fg, cyan);
+                    else if (p == 1u) draw_k_card(fb, p, "RT", s1_voc_root_name(eff.root), (int)eff.root, 0, 11, cyan, fg, cyan);
+                    else if (p == 2u) draw_k_card(fb, p, "SC", s1_voc_scale_name(eff.scale), (int)eff.scale, 0, (int)S1_VOC_SCL_COUNT - 1, cyan, fg, cyan);
+                    else              draw_k_card(fb, p, "RNG", s1_at_range_name(eff.octave), (int)eff.octave + 1, 0, 2, cyan, fg, cyan);
                 } else {
                     const s1_ch_in_t *ic = &mix->ch[scope].in_cfg;
-                    if (p == 0u)      snprintf(cell, sizeof(cell), "PRE:%+d", (int)ic->pre_db);
-                    else if (p == 1u) snprintf(cell, sizeof(cell), "IN:%s",   s1_in_mode_name(ic->in_mode));
-                    else if (p == 2u) snprintf(cell, sizeof(cell), "PHS:%s",  ic->phase_inv ? "INV" : "NRM");
-                    else              snprintf(cell, sizeof(cell), "LC:%s",   s1_low_cut_name(ic->low_cut));
-                    s1_text(fb, kx, py + 16, cell, (p == 0u && ic->pre_db != 0) ? acc : fg, 1);
+                    if (p == 0u) {
+                        snprintf(vbuf, sizeof(vbuf), "%+d", (int)ic->pre_db);
+                        draw_k_card(fb, p, "PRE", vbuf, (int)ic->pre_db, -12, 18, cyan, ic->pre_db ? acc : fg, acc);
+                    } else if (p == 1u) {
+                        draw_k_card(fb, p, "IN", s1_in_mode_name(ic->in_mode), (int)ic->in_mode, 0, (int)S1_IN_MODE_COUNT - 1, cyan, fg, cyan);
+                    } else if (p == 2u) {
+                        draw_k_card(fb, p, "PHS", ic->phase_inv ? "INV" : "NRM", ic->phase_inv ? 1 : 0, 0, 1, cyan, fg, amber);
+                    } else {
+                        draw_k_card(fb, p, "LC", s1_low_cut_name(ic->low_cut), (int)ic->low_cut, 0, 3, cyan, fg, cyan);
+                    }
                 }
                 continue;
             }
             if (km == S1_KMODE_LEVELS) {
                 unsigned pct = (unsigned)(((int)mix->ch[p].level * 100 + 100) / 200);
-                snprintf(cell, sizeof(cell), "C%u:%3u%%", (unsigned)(p + 1u), pct);
+                snprintf(lbl, sizeof(lbl), "C%u", (unsigned)(p + 1u));
+                snprintf(vbuf, sizeof(vbuf), "%u%%", pct);
                 uint16_t lc = mix->ch[p].mute ? red : (mix->ch[p].active ? acc : grey);
-                s1_text(fb, kx, py + 16, cell, lc, 1);
+                draw_k_card(fb, p, lbl, vbuf, (int)mix->ch[p].level, 0, 255, lc, lc, lc);
                 continue;
             }
-            uint8_t val = 0u;
-            const char *pname = "---";
-            {
-                const s1_fx_slot_t *arr = (scope >= 0) ? mix->ch[scope].fx : mix->master_fx;
-                val   = arr[disp_fx].p[p];
-                pname = s1_fx_param_name(disp_fx, p);
-                s1_fx_format_param(disp_fx, p, val, vbuf, sizeof(vbuf));
-            }
-            snprintf(cell, sizeof(cell), "%s:%s", pname, vbuf);
+            const s1_fx_slot_t *arr = (scope >= 0) ? mix->ch[scope].fx : mix->master_fx;
+            uint8_t val = arr[disp_fx].p[p];
+            const char *pname = s1_fx_param_name(disp_fx, p);
+            s1_fx_format_param(disp_fx, p, val, vbuf, sizeof(vbuf));
             uint16_t kc = (p == 0u) ? ((val > 0u) ? acc : amber) : fg;
-            s1_text(fb, kx, py + 16, cell, kc, 1);
+            draw_k_card(fb, p, pname, vbuf, (int)val, 0, 255,
+                        (p == 0u) ? amber : dim, kc, (p == 0u) ? acc : cyan);
         }
     }
 }
