@@ -68,11 +68,11 @@ After about 2 seconds the screen shows your inputs.
 - **On SMK-37:**
   1. Move **faders 1–4** (or turn **K5–K8** when `MIX LEVELS` is active) to set `CH1–CH4` volumes. Tap **`FADER BANK`** to switch faders between `LVL`, `PAN`, `ECHO`, and `REVERB`.
   2. Tap a **Blue pad (9–12)** to select `CH1–CH4` (or an **Orange pad (13–16)** to mute); turn **K2** (volume), **K3** (pan), and **K1** (main headphone volume).
-  3. Tap a **Green top-row pad (1–8)** for FX 1–8 — or press **`>`** for **Teal pads** (FX 9–16) — then turn **K5–K8** (or the **Mod/Pitch wheels** for live FX depth and filter sweeps). Re-tap to unselect; press **`KNOB BANK`** anytime to flip **K5–K8** between Mix Levels and FX.
+  3. Tap a **Green top-row pad (1–8)** for FX 1–8 — or press **`>`** for **Teal pads** (FX 9–16) — then turn **K5–K8** (or the **Mod/Pitch wheels** for live FX depth and filter sweeps). Re-tap to unselect; press **`KNOB BANK`** anytime for direct **3-Band EQ** on **K5–K8** (hold to reset flat), or **`CHORD`** to flip between Mix Levels and FX.
   4. Turn **K4** for BPM, press **SEQ** for the 16-pad MIDI Controller (or play live MIDI directly on the **37 velocity keys** in `MIXER`), and press **`BT` (`SAVE`)** to save.
 
 > [!TIP]
-> **Mic squealing?** Move it away from the speakers, select that input, turn up **Anti-Feedback** (`G5` on FM-1 / **`>`** + **pad 8** on SMK-37), and raise the first knob (**K1** on FM-1 / **K5** on SMK-37). Press **EDIT** (**`PARA`** on SMK-37) on Master or any input for Key/Scale, Input Strip, or 3-Band EQ.
+> **Mic squealing?** Move it away from the speakers, select that input, turn up **Anti-Feedback** (`G5` on FM-1 / **`>`** + **pad 8** on SMK-37), and raise the first knob (**K1** on FM-1 / **K5** on SMK-37). Tap **`F♯5`** (**`KNOB BANK`** on SMK-37) for direct **3-Band EQ**, or press **EDIT** (**`PARA`** on SMK-37) for Key/Scale, Ducker, or Input Strip.
 >
 > Print or keep handy: **[FM-1 Cheatsheet](CHEATSHEET_FM1.md)** ([1-page PDF](https://sum-1.io/assets/sum1-fm1-cheatsheet.pdf)) · **[SMK-37 Cheatsheet](CHEATSHEET_SMK37.md)** ([1-page PDF](https://sum-1.io/assets/sum1-smk37-cheatsheet.pdf)).
 

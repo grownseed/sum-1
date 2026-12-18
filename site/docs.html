@@ -200,8 +200,9 @@
                 <tr><td><strong>Black keys 1&ndash;4</strong> (<code>F&#9839;3&ndash;C&#9839;4</code>)</td><td>Select an input (hold = peek, tap = lock)</td><td>Switch / toggle input scope</td></tr>
                 <tr><td><strong>Black keys 5&ndash;8</strong> (<code>D&#9839;4&ndash;A&#9839;4</code>)</td><td>Direct mute toggle for <code>CH1&ndash;CH4</code> without changing scope</td><td>Same</td></tr>
                 <tr><td><strong>Black keys 9&ndash;10</strong> (<code>C&#9839;5&ndash;D&#9839;5</code>)</td><td>Quick Mix Scenes 1&ndash;2: hold (~&frac12; s) save, tap recall, <kbd>REC</kbd>+tap clear</td><td>Same</td></tr>
+                <tr><td><strong>Black key 11</strong> (<code>F&#9839;5</code>)</td><td>Direct <strong>3-Band EQ</strong> toggle on <code>K1&ndash;K4</code> (hold ~&frac12; s resets flat; LED mirrors FX states; <code>HOLD</code> in <code>LFO</code>/<code>SEQ SCL</code>)</td><td>Same (active input)</td></tr>
                 <tr><td><strong>White keys 1&ndash;16</strong> (<code>F3&ndash;G5</code>)</td><td>Focus one of 13 Master FX (<code>F3&ndash;D5</code>; <code>E5/F5/G5</code> jump to first input) &amp; enter FX mode; re-tap focused key to return to Mix Levels</td><td>Focus any of the 16 FX on that input only; re-tap to unselect</td></tr>
-                <tr><td><kbd>K1</kbd>&ndash;<kbd>K4</kbd></td><td><code>ENV</code>: <code>CH1&ndash;CH4</code> volumes; <code>FX</code>: focused effect; <code>EDIT</code>: setup pages</td><td>Same (<code>EDIT</code> = Key/Scale, Input Strip, or 3-Band EQ)</td></tr>
+                <tr><td><kbd>K1</kbd>&ndash;<kbd>K4</kbd></td><td><code>ENV</code>: <code>CH1&ndash;CH4</code> volumes; <code>FX</code>: focused effect; <code>EQ</code>: 3-band EQ; <code>EDIT</code>: setup pages</td><td>Same (<code>EQ</code> = 3-band EQ; <code>EDIT</code> = Key/Scale or Input Strip)</td></tr>
                 <tr><td><kbd>ENV</kbd></td><td>Tap to toggle/latch <code>K1&ndash;K4</code> between Mix Levels &amp; FX; hold to peek levels</td><td>Same</td></tr>
                 <tr><td><kbd>FX</kbd></td><td>Return <code>K1&ndash;K4</code> directly to the last focused effect</td><td>Same</td></tr>
                 <tr><td><kbd>LFO</kbd></td><td>Toggle Vocoder mode on the first active input</td><td>Toggle Vocoder mode on this input</td></tr>
@@ -211,7 +212,7 @@
                 <tr><td><kbd>PLAY</kbd></td><td>Mute / unmute Master</td><td>Mute / unmute this input</td></tr>
                 <tr><td><kbd>SEL</kbd></td><td>Clear all solos</td><td>Tap: solo input; hold (~&frac12; s): clear all solos</td></tr>
                 <tr><td><kbd>REC</kbd></td><td>Hold (~&frac12; s): reset Master FX, trim, balance, limiter &amp; mono</td><td>Hold (~&frac12; s): reset that input completely</td></tr>
-                <tr><td><kbd>EDIT</kbd></td><td>Cycle <code>1/3 KEY</code> &rarr; <code>2/3 EQ</code> &rarr; <code>3/3 DUCK</code> &rarr; exit (hold resets page)</td><td>Cycle <code>1/3 KEY</code> &rarr; <code>2/3 IN</code> &rarr; <code>3/3 EQ</code> &rarr; exit (hold resets page)</td></tr>
+                <tr><td><kbd>EDIT</kbd></td><td>Cycle <code>1/2 KEY</code> &rarr; <code>2/2 DUCK</code> &rarr; exit (hold resets page)</td><td>Cycle <code>1/2 KEY</code> &rarr; <code>2/2 IN</code> &rarr; exit (hold resets page)</td></tr>
                 <tr><td><kbd>PRESETS</kbd> knob</td><td>Tempo (40&ndash;240 BPM)</td><td>Same</td></tr>
                 <tr><td><kbd>SEQ</kbd> / <kbd>ARP</kbd></td><td><kbd>SEQ</kbd>: toggle USB-MIDI Controller screen; <kbd>ARP</kbd>: tap = tap tempo, hold = start/stop clock</td><td>Same</td></tr>
                 <tr><td><kbd>SAVE</kbd></td><td>Save BPM, Master, Quick Mix Scenes &amp; up to 16 USB device profiles to flash</td><td>Same</td></tr>
@@ -236,7 +237,7 @@
               <tbody>
                 <tr><td><kbd>K1</kbd> encoder</td><td>Virtual <strong>MASTER</strong> 3.5 mm output level</td><td>Same</td></tr>
                 <tr><td><kbd>K2</kbd> / <kbd>K3</kbd> / <kbd>K4</kbd></td><td><kbd>K2</kbd> = <code>SELECT</code> (vol / Vocoder mix), <kbd>K3</kbd> = <code>ALGORITHM</code> (pan), <kbd>K4</kbd> = <code>PRESETS</code> (BPM)</td><td><kbd>K2</kbd> = target port audio vol, <kbd>K3</kbd> = Program Change, <kbd>K4</kbd> = BPM</td></tr>
-                <tr><td><kbd>K5</kbd>&ndash;<kbd>K8</kbd> &amp; <kbd>KNOB BANK</kbd></td><td>Context <code>K1&ndash;K4</code> parameters (<code>MIX LEVELS</code> / <code>FX</code> / <code>EDIT</code> / <code>LFO</code>); <kbd>KNOB BANK</kbd> toggles <code>MIX LEVELS &harr; FX</code></td><td>4 knobs per CC bank (or <code>MULTI</code>); <kbd>KNOB BANK</kbd> cycles banks 1&ndash;4; hold <kbd>CHORD</kbd> (<kbd>ENV</kbd>) to peek audio levels</td></tr>
+                <tr><td><kbd>K5</kbd>&ndash;<kbd>K8</kbd> &amp; <kbd>KNOB BANK</kbd></td><td>Context <code>K1&ndash;K4</code> parameters (<code>MIX LEVELS</code> / <code>FX</code> / <code>EQ</code> / <code>EDIT</code> / <code>LFO</code>); <kbd>KNOB BANK</kbd> toggles direct <strong>3-Band EQ</strong> (hold ~&frac12; s resets flat)</td><td>4 knobs per CC bank (or <code>MULTI</code>); <kbd>KNOB BANK</kbd> cycles banks 1&ndash;4; hold <kbd>CHORD</kbd> (<kbd>ENV</kbd>) to peek audio levels</td></tr>
                 <tr><td><strong>Faders 1&ndash;4 &amp; <kbd>FADER BANK</kbd></strong></td><td>Cycle <code>FADER BANK</code> across <code>LVL</code>, <code>PAN</code>, <code>ECHO</code>, <code>REVERB</code> (shown as <code>F:*</code> badge in top bar) with soft takeover (inactive at boot until moved)</td><td>Same (physical mix faders stay active in <code>SEQ</code>)</td></tr>
                 <tr><td><strong>Top RGB pads (1&ndash;8) &amp; <kbd>&lt;</kbd>/<kbd>&gt;</kbd></strong></td><td><strong>Green</strong> = FX 1&ndash;8 (<kbd>&lt;</kbd>), <strong>Teal</strong> = FX 9&ndash;16 (<kbd>&gt;</kbd>). Tap to focus FX, re-tap focused pad to unselect, hold (~&frac12; s) to reset FX</td><td><strong>1&ndash;4:</strong> select <code>P1&ndash;P4</code> (multi-press layers), <strong>5:</strong> MIDI Hold, <strong>6:</strong> Layer All, <strong>7:</strong> Clock Play/Stop, <strong>8:</strong> MIDI Panic</td></tr>
                 <tr><td><strong>Bottom RGB pads (9&ndash;16)</strong></td><td><strong>Blue (9&ndash;12):</strong> <code>CH1&ndash;CH4</code> select (hold peek / tap lock); <strong>Orange (13&ndash;16):</strong> <code>CH1&ndash;CH4</code> direct mute</td><td><strong>9&ndash;12:</strong> CC Banks 1&ndash;4 (<code>SYNTH/MOD/MIX/MULTI</code>); <strong>13&ndash;16:</strong> <code>CH1&ndash;CH4</code> audio mute</td></tr>
@@ -305,23 +306,21 @@
         </section>
 
         <section id="edit" class="docs-sec">
-          <h2>Multi-page EDIT (Key/Scale, Input Strip, EQ &amp; Ducker)</h2>
-          <p>Press <kbd>EDIT</kbd> to step through setup pages for the current scope (long-press <kbd>EDIT</kbd> resets the active page):</p>
+          <h2>Direct 3-Band EQ &amp; 2-page EDIT</h2>
+          <p>Tap <strong><code>F&#9839;5</code></strong> (FM-1) or <kbd>KNOB BANK</kbd> (SMK-37) from Home to focus <strong>3-Band EQ</strong> (<code>LO</code>, <code>MD</code>, <code>FRQ</code>, <code>HI</code>) for the active bus (hold ~&frac12; s resets flat; hopping channels stays in EQ mode). Press <kbd>EDIT</kbd> (<kbd>PARA</kbd>) to step through 2-page setup (long-press resets the active page):</p>
           <div class="two-col">
             <div class="card">
               <h3>Master scope (<code>MST EDIT</code>)</h3>
               <ul>
-                <li><strong>1/3 <code>KEY</code>:</strong> Global Root (<code>C&ndash;B</code>), Global Scale (<code>CHR..BLU</code>), Master Soft-Limiter (<code>0&ndash;100%</code>), Stereo/Mono fold (<code>ST</code>/<code>MNO</code>).</li>
-                <li><strong>2/3 <code>EQ</code>:</strong> Low shelf (<code>&plusmn;12 dB</code>), Mid bell (<code>&plusmn;12 dB</code>), Mid sweep (<code>250 Hz&ndash;4.0 kHz</code>), High shelf (<code>&plusmn;12 dB</code>).</li>
-                <li><strong>3/3 <code>DUCK</code>:</strong> Talkover Ducker trigger (<code>OFF</code>, <code>CH1&ndash;CH4</code>), Depth (<code>0</code> to <code>&minus;24 dB</code>), Threshold (<code>0&ndash;100%</code>), Release (<code>50 ms&ndash;1.5 s</code>).</li>
+                <li><strong>1/2 <code>KEY</code>:</strong> Global Root (<code>C&ndash;B</code>), Global Scale (<code>CHR..BLU</code>), Master Soft-Limiter (<code>0&ndash;100%</code>), Stereo/Mono fold (<code>ST</code>/<code>MNO</code>).</li>
+                <li><strong>2/2 <code>DUCK</code>:</strong> Talkover Ducker trigger (<code>OFF</code>, <code>CH1&ndash;CH4</code>), Depth (<code>0</code> to <code>&minus;24 dB</code>), Threshold (<code>0&ndash;100%</code>), Release (<code>50 ms&ndash;1.5 s</code>).</li>
               </ul>
             </div>
             <div class="card">
               <h3>Channel scope (<code>CH1&ndash;CH4</code>)</h3>
               <ul>
-                <li><strong>1/3 <code>KEY</code>:</strong> Key source (<code>GLB</code> or <code>CH</code> override), Root, Scale, Vocal pitch range (<code>BAS</code>, <code>ALT</code>, <code>SOP</code>).</li>
-                <li><strong>2/3 <code>IN</code> (pre-FX):</strong> Pre-gain (<code>&minus;12</code> to <code>+18 dB</code>), Routing (<code>ST</code>, <code>L</code>, <code>R</code>, <code>L+R</code>), Polarity (<code>NRM</code>/<code>INV</code>), Low-cut (<code>OFF</code>, <code>80H</code>, <code>120H</code>, <code>180H</code>).</li>
-                <li><strong>3/3 <code>EQ</code>:</strong> Low shelf (<code>&plusmn;12 dB</code>), Mid bell (<code>&plusmn;12 dB</code>), Mid sweep (<code>250 Hz&ndash;4.0 kHz</code>), High shelf (<code>&plusmn;12 dB</code>).</li>
+                <li><strong>1/2 <code>KEY</code>:</strong> Key source (<code>GLB</code> or <code>CH</code> override), Root, Scale, Vocal pitch range (<code>BAS</code>, <code>ALT</code>, <code>SOP</code>).</li>
+                <li><strong>2/2 <code>IN</code> (pre-FX):</strong> Pre-gain (<code>&minus;12</code> to <code>+18 dB</code>), Routing (<code>ST</code>, <code>L</code>, <code>R</code>, <code>L+R</code>), Polarity (<code>NRM</code>/<code>INV</code>), Low-cut (<code>OFF</code>, <code>80H</code>, <code>120H</code>, <code>180H</code>).</li>
               </ul>
             </div>
           </div>

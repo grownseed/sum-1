@@ -72,8 +72,8 @@ FM1_SPEC = {
         "rows": [
             [
                 "[K:K1]–[K:K4]",
-                "`ENV`: `CH1–4` volumes; `FX`: 4 params of focused FX",
-                "4 params of active page (`KEY`/`IN`/`EQ`/`DUCK`)",
+                "`ENV`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI`",
+                "4 params of active page (`KEY`/`IN`/`DUCK`)",
                 "`CAR`, `FMT` (`−3..+3`), `REL`, `CH`",
                 "4 CCs in bank; hold [K:ENV] = `CH1–4` vol; edits params in `MIDI EDIT`",
                 "[K:K1]: scroll row; [K:K2]: change value",
@@ -144,7 +144,7 @@ FM1_SPEC = {
             ],
             [
                 "[K:EDIT]",
-                "Enter `EDIT`; tap steps `1/3→2/3→3/3→exit`; hold resets page",
+                "Enter `EDIT`; tap steps `1/2→2/2→exit`; hold resets page",
                 "Step page / hold resets active page",
                 "Exit Vocoder into `EDIT`",
                 "Step `MIDI EDIT 1/2→2/2→exit`; hold resets port",
@@ -186,8 +186,16 @@ FM1_SPEC = {
                 "**Black keys 9–10**",
                 "Quick Mix Scenes 1–2 (hold save, tap recall, [K:REC]+tap clear)",
                 "Same",
-                "Rightmost black key (`F♯5`) = **Vocoder HOLD**",
-                "Rightmost black key = **MIDI HOLD** (`SCL`)",
+                "—",
+                "—",
+                "—",
+            ],
+            [
+                "**Black key 11** (`F♯5`)",
+                "Direct **3-Band EQ** toggle (re-tap exits; hold resets flat)",
+                "Same (switches to `EQ`)",
+                "**Vocoder HOLD**",
+                "**MIDI HOLD** (`SCL`)",
                 "—",
             ],
             [
@@ -204,7 +212,7 @@ FM1_SPEC = {
         ("**Black 1–4**", "`F♯3–C♯4`", "`CH1–CH4` scope (hold = peek, tap = lock)", "Off = empty, Faint = connected, Bright = selected/held"),
         ("**Black 5–8**", "`D♯4–A♯4`", "`CH1–CH4` direct mute", "Off = empty, Faint = unmuted, Bright = muted"),
         ("**Black 9–10**", "`C♯5–D♯5`", "Quick Mix Scenes 1–2 ([K:REC]+tap clear)", "Off = empty, Faint = saved, Bright = matching current mix"),
-        ("**Black 11**", "`F♯5`", "`HOLD` in `LFO` or `SEQ SCL`", "Faint = ready, Bright = latched"),
+        ("**Black 11**", "`F♯5`", "Direct **3-Band EQ** (hold resets); `HOLD` in `LFO`/`SEQ SCL`", "Off = flat, Dim blink = focused flat, Bright = active, Pulse = foc+act"),
         ("**White 1–16**", "`F3–G5`", "16 FX (re-tap focused key unselects; hold resets)", "Off = 0%, Dim blink = focused 0%, Bright = active, Pulse = focused+active"),
     ],
     "effects": [
@@ -240,15 +248,14 @@ FM1_SPEC = {
         "       └───────────────── GLO ─────────────────┘"
     ),
     "md_extra": (
-        "## 4. Multi-Page `EDIT`, `SEQ` & `GLO` Navigation\n\n"
+        "## 4. Direct `EQ`, 2-Page `EDIT`, `SEQ` & `GLO` Navigation\n\n"
+        "- **Direct 3-Band EQ (`F♯5`):** Tap to focus `LO` (`±12 dB`) · `MD` (`±12 dB`) · `FQ` (`250–4k`) · `HI` (`±12 dB`) on `K1–K4` for the active scope (`MST`/`CH1–CH4`). Hopping channels stays in EQ mode; re-tap exits to Mix Levels; hold (~½ s) resets flat.\n"
         "- **`MST EDIT` (`EDIT` while scope is `MST`):**\n"
-        "  - `1/3 KEY`: `K1` Global Root (`C–B`) · `K2` Scale (`CHR..BLU`) · `K3` Limiter (`0–100%`) · `K4` `ST`/`MNO`\n"
-        "  - `2/3 EQ`: `K1` Low (`±12 dB`) · `K2` Mid (`±12 dB`) · `K3` Mid Freq (`250–4k`) · `K4` High (`±12 dB`)\n"
-        "  - `3/3 DUCK`: `K1` Trigger (`OFF`/`CH1–4`) · `K2` Depth (`0..-24 dB`) · `K3` Thr · `K4` Rel (`50 ms–1.5 s`)\n"
+        "  - `1/2 KEY`: `K1` Global Root (`C–B`) · `K2` Scale (`CHR..BLU`) · `K3` Limiter (`0–100%`) · `K4` `ST`/`MNO`\n"
+        "  - `2/2 DUCK`: `K1` Trigger (`OFF`/`CH1–4`) · `K2` Depth (`0..-24 dB`) · `K3` Thr · `K4` Rel (`50 ms–1.5 s`)\n"
         "- **`CH EDIT` (`EDIT` while scope is `CH1–CH4`):**\n"
-        "  - `1/3 KEY`: `K1` `GLB`/`CH` · `K2` Root · `K3` Scale · `K4` Range (`BAS`/`ALT`/`SOP`)\n"
-        "  - `2/3 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut\n"
-        "  - `3/3 EQ`: `K1` Low · `K2` Mid · `K3` Mid Freq · `K4` High\n"
+        "  - `1/2 KEY`: `K1` `GLB`/`CH` · `K2` Root · `K3` Scale · `K4` Range (`BAS`/`ALT`/`SOP`)\n"
+        "  - `2/2 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut\n"
         "- **`SEQ` (`MIDI EDIT`):** `1/2 ROUT` (`K1` CH, `K2` Vel, `K3` `CHR`/`SCL`, `K4` Clock `ON`/`OFF`) → `2/2 MAP` (`K1–K4` CC# `0..127` for current bank, or `MULTI` CC slot pick). Shows `NOUSB` badge when 0 USB-MIDI devices are plugged in.\n"
         "- **BLE & USB-Device MIDI / `MIDI CLK`:** `SEQ` MIDI & 24 PPQN clock mirror over BLE-MIDI (`SUM-1 XXXX`) and USB-Device MIDI. Incoming Ch 1–15 routes to matching hub synths (or Vocoder fallback); Ch 16 controls mixer (`CC 20–31`/`102–109`/`7`/`9–15`), Scenes 1–2 (`PC 0/1`), & Vocoder (`CC#64`). Use `https://sum-1.io/bbs/` for BLE/WebMIDI BBS (**`BBS`/`Both`/`LCD`** views, `?view=lcd`).\n"
         "- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`** (`MASTER (TX)` / `EXT SYNC` / `OFF`), then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Press `GLO` a 2nd time for **`USB TECH`**, and 3rd time (or `HOME`) to exit."
@@ -349,7 +356,7 @@ SMK37_SPEC = {
             ],
             [
                 "[K:K5]–[K:K8]",
-                "`LVL`: `CH1–CH4` levels; `FX`: 4 params of focused FX",
+                "`LVL`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI`",
                 "4 params on active `EDIT` page",
                 "`CAR`, `FMT`, `REL`, `CH`",
                 "4 CCs in bank; hold [K:CHORD] = `CH1–4` vol; edit params in `PARA`",
@@ -358,16 +365,16 @@ SMK37_SPEC = {
             [
                 "[K:<] / [K:>]",
                 "Switch Top Pads **Green** (1–8) ↔ **Teal** (9–16)",
-                "Cycle `EDIT` pages `1/3 ↔ 2/3 ↔ 3/3`",
+                "Cycle `EDIT` pages `1/2 ↔ 2/2`",
                 "Switch FX pad page tag",
                 "Step connected `P1–P4` (or all if 0 USB)",
                 "Scroll row up / down",
             ],
             [
                 "[K:KNOB BANK]",
-                "Toggle [K:K5–K8] `MIX LEVELS ↔ FX EDIT`",
-                "Flip → `MIX LEVELS`",
-                "Exit Vocoder → `MIX LEVELS`",
+                "Direct **3-Band EQ** toggle (re-tap exits; hold resets flat)",
+                "Switch to **3-Band EQ**",
+                "Exit Vocoder → **3-Band EQ**",
                 "Cycle CC Banks `1..4` (or exit `MIDI EDIT`)",
                 "—",
             ],
@@ -390,7 +397,7 @@ SMK37_SPEC = {
             [
                 "[K:PARA] (`EDIT`)",
                 "Enter `EDIT`; tap cycles; hold resets page",
-                "Step `1/3→2/3→3/3→exit`; hold resets",
+                "Step `1/2→2/2→exit`; hold resets",
                 "Exit Vocoder → `EDIT`",
                 "Step `MIDI EDIT 1/2→2/2→exit`; hold resets port",
                 "—",
@@ -541,7 +548,7 @@ SMK37_SPEC = {
     ),
     "md_extra": (
         "## 4. Encoders (`K1–K8`), Fader Banks & `TRS MIDI OUT`\n\n"
-        "- **Encoders:** `K1` = Master output · `K2` = `SELECT` (scope vol / Vocoder mix) · `K3` = `ALGORITHM` (scope pan with `0` detent / `SEQ` PGM) · `K4` = `PRESETS` (BPM / `GLO` scroll) · `K5–K8` = context `K1–K4` knobs (`KNOB BANK` toggles `MIX LEVELS ↔ FX EDIT`). All encoders work clockwise.\n"
+        "- **Encoders:** `K1` = Master output · `K2` = `SELECT` (scope vol / Vocoder mix) · `K3` = `ALGORITHM` (scope pan with `0` detent / `SEQ` PGM) · `K4` = `PRESETS` (BPM / `GLO` scroll) · `K5–K8` = context `K1–K4` knobs (`KNOB BANK` toggles direct **3-Band EQ**, hold resets flat; `CHORD`/`FX` switch `MIX LEVELS ↔ FX EDIT`). All encoders work clockwise.\n"
         "- **Fader Banks (`FADER BANK` cycles `F:LVL` → `F:PAN` → `F:ECH` → `F:RVB`):** Each physical fader targets `CH1–CH4`. Banner hints (`MOVE DOWN` / `MOVE UP`) guide soft takeover after boot or bank switches so values never jump.\n"
         "- **3.5 mm TRS MIDI Out, BLE & USB-Device MIDI:** Continuously mirrors outgoing `SEQ` notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes, and 24 PPQN Clock (`MIDI CLK = MASTER (TX)`). When zero USB-MIDI devices are plugged in, `SEQ` shows `TRS` and `</>` cycles `P1–P4` as four presets. Incoming BLE/USB-Device MIDI bridges Ch 1–15 to matching hub synths + TRS Out (or Vocoder fallback), maps Ch 16 to Mixer/Scene remote (`PC 0/1`) & Vocoder, and locks BPM/transport in `GLO → MIDI CLK = EXT SYNC`. Hosted BBS PWA for BLE/WebMIDI: `https://sum-1.io/bbs/` (**`BBS`/`Both`/`LCD`** views, `?view=lcd`)."
     ),

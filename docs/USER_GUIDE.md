@@ -95,8 +95,9 @@ See [Settings (GLO screen)](#settings-glo-screen).
 | **Black keys 1–4** (`F♯3`–`C♯4`) | Select an input (hold = peek, tap = lock) | — |
 | **Black keys 5–8** (`D♯4, F♯4, G♯4, A♯4`) | Direct mute toggle for **CH1–CH4** without changing scope | Same |
 | **Black keys 9–10** (`C♯5, D♯5`) | **Quick Mix Scenes 1–2**: hold (~½ s) to save, tap to recall, **REC + tap** to clear | Same |
+| **Black key 11** (`F♯5`) | **Direct 3-Band EQ** toggle for Master (tap focus/exit, hold ~½ s resets flat; LED mirrors FX status) | **Direct 3-Band EQ** toggle for that input (same) |
 | **White keys 1–16** (`F3`…`G5`) | Pick one of the 13 effects on **Master** (`F3`–`D5`; `E5` Auto-Tune / `F5` Choir / `G5` Anti-Feedback jump to first input) and switch K1–K4 to FX mode | Pick any of the 16 effects (`F3`–`G5`) on **that input only** |
-| **K1–K4** | Default (`ENV`): adjust **CH1–CH4 levels simultaneously** (faster turns accelerate); in `FX`: edit the focused effect; in `EDIT`: Song Key, Limiter & Mono | Same (`ENV` = CH1–CH4 levels, `FX` = that input's effect, `EDIT` = Key/Scale or Input Strip) |
+| **K1–K4** | Default (`ENV`): adjust **CH1–CH4 levels simultaneously** (faster turns accelerate); in `FX`: edit the focused effect; in `EQ`: `LO`/`MD`/`FQ`/`HI`; in `EDIT`: Song Key, Limiter & Mono / Ducker | Same (`ENV` = CH1–CH4 levels, `FX` = that input's effect, `EQ` = 3-band EQ, `EDIT` = Key/Scale or Input Strip) |
 | **ENV** | Tap to toggle/latch K1–K4 between 4-channel levels and FX; **hold** while turning K1–K4 to peek levels and snap back on release | Same |
 | **FX** | Return K1–K4 directly to the last focused effect | Same |
 | **LFO** | Toggle Vocoder mode on the first active input | Toggle **Vocoder** mode on this input |
@@ -106,7 +107,7 @@ See [Settings (GLO screen)](#settings-glo-screen).
 | **PLAY** | Mute / unmute Master | Mute / unmute the input |
 | **SEL** | Clear all solos | Tap: solo the input; hold (~½ s): clear all solos |
 | **REC** | Hold (~½ s): reset Master effects, trim, balance, limiter and mono | Hold (~½ s): reset that input completely |
-| **EDIT** | Cycle Master Edit (`1/3 KEY` → `2/3 EQ` → `3/3 DUCK` → exit; long-press resets active page) | Cycle Channel Edit (`1/3 KEY` → `2/3 IN` → `3/3 EQ` → exit; long-press resets active page) |
+| **EDIT** | Cycle Master Edit (`1/2 KEY` → `2/2 DUCK` → exit; long-press resets active page) | Cycle Channel Edit (`1/2 KEY` → `2/2 IN` → exit; long-press resets active page) |
 | **PRESETS** knob | Tempo (BPM) | Tempo (BPM) |
 | **SEQ** | Toggle the **USB-MIDI Controller** screen (`MIDI` mode) | Same |
 | **ARP** | Tap: **Tap Tempo**; hold (~0.35 s): **Start / Stop** tempo clock | Same |
@@ -136,7 +137,7 @@ Outside Vocoder (`LFO`) mode, the middle and upper black keys provide instant li
 
 The SMK-37 maps every FM-1 action onto its dedicated buttons, encoders, faders, 16 RGB pads, 37 velocity keys, wheels, and jacks:
 
-- **Encoders (`K1–K8`):** **K1** = virtual **MASTER** volume (main 3.5 mm output), **K2** = `SELECT`, **K3** = `ALGORITHM`, **K4** = `PRESETS` (BPM), **K5–K8** = context `K1–K4` knobs (`MIX LEVELS` / `FX` / `EDIT` / `VOC` / `MIDI CC`). Press **`KNOB BANK`** to toggle **K5–K8** between Mix Levels and FX Edit (or cycle CC banks in `SEQ`).
+- **Encoders (`K1–K8`):** **K1** = virtual **MASTER** volume (main 3.5 mm output), **K2** = `SELECT`, **K3** = `ALGORITHM`, **K4** = `PRESETS` (BPM), **K5–K8** = context `K1–K4` knobs (`MIX LEVELS` / `FX` / `EQ` / `EDIT` / `VOC` / `MIDI CC`). Press **`KNOB BANK`** to toggle **K5–K8** between Mix Levels and **3-Band EQ** (hold ~½ s resets active bus EQ flat; cycles CC banks in `SEQ`), while **`CHORD` (`ENV`)** + **`FX`** toggle `MIX LEVELS ↔ FX EDIT`.
 - **Buttons:** **`GLOBE`** = `GLO`, **`PATCH`** = `HOME` (tap resets to Master; **hold `PATCH` + pad 9 or 10** for Quick Mix Scenes 1–2 with magenta/violet LED overlay), **`BT`** = `SAVE`, **`PARA`** = `EDIT`, **`CHORD`** = `ENV`, **`SCALE`** = `SEL`, **`NOTE REP`** = `LFO`, plus **`FX`**, **`SEQ`**, **`ARP`**, **`PLAY`**, **`REC`**, **`OCT−`/`OCT+`**, and **`<` / `>`** (FX page / `GLO` / `EDIT` / target port step).
 - **Faders 1–4 & `FADER BANK`:** Cycle **`FADER BANK`** across `LVL` (CH1–CH4 level), `PAN`, `ECHO` send, and `REVERB` send. Faders stay inactive at boot and use smooth soft-takeover pickup so settings never jump on power-up or bank changes.
 - **16 RGB Pads on `MIXER`:**
@@ -229,25 +230,28 @@ Long-press `G5` (~½ s) resets Anti-Feedback for that input.
 > Best results: move the mic away from the speakers or lower the volume first;
 > then use `GAT` and a few Hz of `SHF` to stabilise the rest.
 
+## Direct 3-Band EQ (`F♯5` / `KNOB BANK`)
+
+Tap **Black key 11 (`F♯5`)** on FM-1 — or press **`KNOB BANK`** on SMK-37 — from the Home screen to focus the active bus's 3-band EQ directly on **K1–K4** (**K5–K8** on SMK-37), keeping all five level meters live. The active bus `EQ` badge highlights **amber**, and tapping/peeking `CH1–CH4` stays in EQ mode so you can sweep EQ across Master and channels seamlessly. Re-tap to return to `MIX LEVELS`, or **hold (~½ s)** to reset the active bus EQ flat. (On FM-1, the `F♯5` LED mirrors FX states: off = flat, solid = active, dim blink = focused & flat, bright pulse = focused & active; in `LFO` / `SEQ SCL` mode `F♯5` acts as `HOLD`.)
+
+- **K1 (`LO`):** Low shelf (`±12 dB`).
+- **K2 (`MD`):** Mid peaking band (`±12 dB`).
+- **K3 (`FRQ`):** Mid sweep frequency (`250 Hz`–`4.0 kHz`).
+- **K4 (`HI`):** High shelf (`±12 dB`).
+
 ## Multi-page EDIT (Key/Scale & Input Strip)
 
 Press **EDIT** to open setup parameters for the current scope (press again to advance pages or exit; **long-press EDIT** ~½ s resets the active page):
 
 ### In Master scope (`MST EDIT`)
 
-**Page 1/3 — Song Key & Master (`KEY`):**
+**Page 1/2 — Song Key & Master (`KEY`):**
 - **K1 (`RT`):** Global Song Root (`C`–`B`) — inherited by all channels set to `GLB`.
 - **K2 (`SC`):** Global Song Scale (`CHR`, `MAJ`, `MIN`, `DOR`, `MIX`, `PMJ`, `PMN`, `BLU`).
 - **K3 (`LIM`):** Master Soft-Limiter drive/glue (`0–100%`).
 - **K4 (`OUT`):** Master stereo/mono fold (`ST` / `MNO`).
 
-**Page 2/3 — Master 3-Band EQ (`EQ`):**
-- **K1 (`LO`):** Low shelf (`±12 dB`).
-- **K2 (`MD`):** Mid peaking band (`±12 dB`).
-- **K3 (`FRQ`):** Mid sweep frequency (`250 Hz`–`4.0 kHz`).
-- **K4 (`HI`):** High shelf (`±12 dB`).
-
-**Page 3/3 — Master Talkover Ducker (`DUCK`):**
+**Page 2/2 — Master Talkover Ducker (`DUCK`):**
 - **K1 (`SRC`):** Voice/sidechain trigger channel (`OFF`, `CH1`–`CH4`). Automatically ducks all other active channels whenever `SRC` speaks or plays above threshold.
 - **K2 (`DEP`):** Duck depth (`0` to `-24 dB`).
 - **K3 (`THR`):** Envelope trigger threshold (`0–100%`).
@@ -255,23 +259,17 @@ Press **EDIT** to open setup parameters for the current scope (press again to ad
 
 ### In a channel scope (`CH1`–`CH4`)
 
-**Page 1/3 — Musical Key & Range (`KEY`):**
+**Page 1/2 — Musical Key & Range (`KEY`):**
 - **K1 (`LNK`):** Key source — `GLB` (follows Master Song Root/Scale) or `CH` (independent override for this channel). Turning `RT` or `SC` automatically switches `LNK` to `CH`.
 - **K2 (`RT`):** Channel Root (`C`–`B`).
 - **K3 (`SC`):** Channel Scale (`CHR`..`BLU`).
 - **K4 (`RNG`):** Vocal pitch-detection range (`BAS`, `ALT`, `SOP`, shared with Vocoder octave).
 
-**Page 2/3 — Input Strip (`IN`, runs pre-FX):**
+**Page 2/2 — Input Strip (`IN`, runs pre-FX):**
 - **K1 (`PRE`):** Pre-FX input gain (`-12` to `+18 dB`) — boosts quiet mics before `TN`/`LFO`/`DR`.
 - **K2 (`IN`):** Input channel routing (`ST` stereo, `L` left-to-both, `R` right-to-both, `L+R` mono sum).
 - **K3 (`PHS`):** Polarity invert (`NRM` / `INV`).
 - **K4 (`LC`):** Input low-cut rumble filter (`OFF`, `80H`, `120H`, `180H`).
-
-**Page 3/3 — Channel 3-Band EQ (`EQ`):**
-- **K1 (`LO`):** Low shelf (`±12 dB`).
-- **K2 (`MD`):** Mid peaking band (`±12 dB`).
-- **K3 (`FRQ`):** Mid sweep frequency (`250 Hz`–`4.0 kHz`).
-- **K4 (`HI`):** High shelf (`±12 dB`).
 
 ## Vocoder (`LFO`)
 

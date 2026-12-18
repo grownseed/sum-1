@@ -37,12 +37,12 @@ MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (
 | **K2** (`SELECT`) | Scope volume (`MST` trim / `CHn` vol) | Same | **Vocoder mix** (`0–100%`) | Port `CHn` vol (or `MST` trim) | Change highlighted value |
 | **K3** (`ALGO`) | Scope pan (`L ↔ R`; `0` detent) | Same | Scope pan (`L ↔ R`; `0` detent) | Debounced **Program Change** (`0–127`) | — |
 | **K4** (`PRESETS`) | Tempo (`40–240 BPM`) | Tempo | Tempo | Tempo | Scroll row (`USB ROLE..MIDI CLK`) |
-| **K5**–**K8** | `LVL`: `CH1–CH4` levels; `FX`: 4 params of focused FX | 4 params on active `EDIT` page | `CAR`, `FMT`, `REL`, `CH` | 4 CCs in bank; hold **CHORD** = `CH1–4` vol; edit params in `PARA` | **K5**: scroll row; **K6**: change value |
-| **<** / **>** | Switch Top Pads **Green** (1–8) ↔ **Teal** (9–16) | Cycle `EDIT` pages `1/3 ↔ 2/3 ↔ 3/3` | Switch FX pad page tag | Step connected `P1–P4` (or all if 0 USB) | Scroll row up / down |
-| **KNOB BANK** | Toggle **K5–K8** `MIX LEVELS ↔ FX EDIT` | Flip → `MIX LEVELS` | Exit Vocoder → `MIX LEVELS` | Cycle CC Banks `1..4` (or exit `MIDI EDIT`) | — |
+| **K5**–**K8** | `LVL`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI` | 4 params on active `EDIT` page | `CAR`, `FMT`, `REL`, `CH` | 4 CCs in bank; hold **CHORD** = `CH1–4` vol; edit params in `PARA` | **K5**: scroll row; **K6**: change value |
+| **<** / **>** | Switch Top Pads **Green** (1–8) ↔ **Teal** (9–16) | Cycle `EDIT` pages `1/2 ↔ 2/2` | Switch FX pad page tag | Step connected `P1–P4` (or all if 0 USB) | Scroll row up / down |
+| **KNOB BANK** | Direct **3-Band EQ** toggle (re-tap exits; hold resets flat) | Switch to **3-Band EQ** | Exit Vocoder → **3-Band EQ** | Cycle CC Banks `1..4` (or exit `MIDI EDIT`) | — |
 | **CHORD** (`ENV`) | Tap: `MIX ↔ FX`; hold+**K5–8**: peek | Flips mode if short-tapped | Hold to peek `CH1–4` levels | Hold = **K5–8** peek `CH1–4` levels | — |
 | **FX** | `LVL`: jump **K5–8** to last FX; `FX`: keep/focus FX | Switch directly to `FX` | Exit Vocoder → last FX | Cycle CC Banks `1..4` (or exit `MIDI EDIT`) | — |
-| **PARA** (`EDIT`) | Enter `EDIT`; tap cycles; hold resets page | Step `1/3→2/3→3/3→exit`; hold resets | Exit Vocoder → `EDIT` | Step `MIDI EDIT 1/2→2/2→exit`; hold resets port | — |
+| **PARA** (`EDIT`) | Enter `EDIT`; tap cycles; hold resets page | Step `1/2→2/2→exit`; hold resets | Exit Vocoder → `EDIT` | Step `MIDI EDIT 1/2→2/2→exit`; hold resets port | — |
 | **SCALE** (`SEL`) | On `MST`: clear solos; on `CHn`: solo / hold clear | Same | Same | Tap = cycle `P1–P4`; hold = **LAYER ALL** | Change / activate item (`+1`) |
 | **NOTE REP** (`LFO`) | Toggle **Vocoder** on active/first CH | Same | Exit Vocoder | — | — |
 | **PLAY** / **REC** | **PLAY**: mute scope; hold **REC**: reset scope | Same | Same | **PLAY**: MIDI Hold; hold **REC**: Panic | — |
@@ -77,6 +77,6 @@ MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (
 
 ## 4. Encoders (`K1–K8`), Fader Banks & `TRS MIDI OUT`
 
-- **Encoders:** `K1` = Master output · `K2` = `SELECT` (scope vol / Vocoder mix) · `K3` = `ALGORITHM` (scope pan with `0` detent / `SEQ` PGM) · `K4` = `PRESETS` (BPM / `GLO` scroll) · `K5–K8` = context `K1–K4` knobs (`KNOB BANK` toggles `MIX LEVELS ↔ FX EDIT`). All encoders work clockwise.
+- **Encoders:** `K1` = Master output · `K2` = `SELECT` (scope vol / Vocoder mix) · `K3` = `ALGORITHM` (scope pan with `0` detent / `SEQ` PGM) · `K4` = `PRESETS` (BPM / `GLO` scroll) · `K5–K8` = context `K1–K4` knobs (`KNOB BANK` toggles direct **3-Band EQ**, hold resets flat; `CHORD`/`FX` switch `MIX LEVELS ↔ FX EDIT`). All encoders work clockwise.
 - **Fader Banks (`FADER BANK` cycles `F:LVL` → `F:PAN` → `F:ECH` → `F:RVB`):** Each physical fader targets `CH1–CH4`. Banner hints (`MOVE DOWN` / `MOVE UP`) guide soft takeover after boot or bank switches so values never jump.
 - **3.5 mm TRS MIDI Out, BLE & USB-Device MIDI:** Continuously mirrors outgoing `SEQ` notes, CCs, Pitch/Mod wheels, Sustain CC#64, Program Changes, and 24 PPQN Clock (`MIDI CLK = MASTER (TX)`). When zero USB-MIDI devices are plugged in, `SEQ` shows `TRS` and `</>` cycles `P1–P4` as four presets. Incoming BLE/USB-Device MIDI bridges Ch 1–15 to matching hub synths + TRS Out (or Vocoder fallback), maps Ch 16 to Mixer/Scene remote (`PC 0/1`) & Vocoder, and locks BPM/transport in `GLO → MIDI CLK = EXT SYNC`. Hosted BBS PWA for BLE/WebMIDI: `https://sum-1.io/bbs/` (**`BBS`/`Both`/`LCD`** views, `?view=lcd`).

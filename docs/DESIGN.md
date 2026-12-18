@@ -269,9 +269,10 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
 - **Safety, bypass, fade & solo shortcuts:** `REC` requires a `550 ms` hold to reset the active
   bus (preventing accidental live wipes); `SEL` toggles channel solo on tap and clears
   all solos on a `550 ms` hold from any channel scope (or immediately in Master scope); outside Vocoder/GLO, `OCT−` toggles bus FX bypass (tap latch, `>= 350 ms` hold for momentary A-B peek) and `OCT+` triggers smooth Master Fade-Out/In.
-- **EDIT** opens multi-page setup: on Master, `1/3 KEY` (Song Root/Scale + Limiter/Mono), `2/3 EQ` (Master 3-band EQ), and `3/3 DUCK` (Talkover Ducker `SRC`/`DEP`/`THR`/`REL`);
-  on a channel, `1/3 KEY` (`GLB`/`CH` link, Root, Scale, Range), `2/3 IN`
-  (`PRE` gain, `IN` routing, `PHS` polarity, `LC` low-cut), and `3/3 EQ` (3-band EQ). Long-press resets the active page.
+- **Direct 3-Band EQ (`S1_KMODE_EQ`)** is toggled from Home via **Black key 11 (`F♯5`)** on FM-1 (LED mirrors FX states; `HOLD` in `LFO`/`SEQ SCL`) or **`KNOB BANK`** on SMK-37 (re-tap exits to `MIX LEVELS`, long-press `550 ms` resets the active bus EQ flat, bus-hopping via `CH1–CH4` stays in EQ mode). Encoded in `METERS` as `km = 3` with `vcode = 0`.
+- **EDIT** opens 2-page setup: on Master, `1/2 KEY` (Song Root/Scale + Limiter/Mono) and `2/2 DUCK` (Talkover Ducker `SRC`/`DEP`/`THR`/`REL`);
+  on a channel, `1/2 KEY` (`GLB`/`CH` link, Root, Scale, Range) and `2/2 IN`
+  (`PRE` gain, `IN` routing, `PHS` polarity, `LC` low-cut). Long-press resets the active page.
 - **Home screen**: top bar (brand, scope pill, BPM + beat blink, USB/Wi-Fi/BLE/battery
   icons shared bit-for-bit with the author's other FM-1 firmware, active-channel
   count `n/4`), Master + 4 channel strips with gradient L/R meters (peak-hold tick + clip indicator), a 16-slot 2-letter FX tag row

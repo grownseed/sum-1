@@ -33,7 +33,7 @@ MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ
 
 | Control | `MIXER` (`LEVELS` / `FX`) | `MIXER` (`EDIT`) | `MIXER` (`LFO` Vocoder) | `SEQ` (USB-MIDI) | `GLO` (Settings) |
 | --- | --- | --- | --- | --- | --- |
-| **K1**–**K4** | `ENV`: `CH1–4` volumes; `FX`: 4 params of focused FX | 4 params of active page (`KEY`/`IN`/`EQ`/`DUCK`) | `CAR`, `FMT` (`−3..+3`), `REL`, `CH` | 4 CCs in bank; hold **ENV** = `CH1–4` vol; edits params in `MIDI EDIT` | **K1**: scroll row; **K2**: change value |
+| **K1**–**K4** | `ENV`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI` | 4 params of active page (`KEY`/`IN`/`DUCK`) | `CAR`, `FMT` (`−3..+3`), `REL`, `CH` | 4 CCs in bank; hold **ENV** = `CH1–4` vol; edits params in `MIDI EDIT` | **K1**: scroll row; **K2**: change value |
 | **SELECT** | Scope volume (`MST` trim / `CHn` level) | Same (scope volume/trim) | **Vocoder mix** (`0–100%`) | Active port `CHn` level (or `MST` trim) | Change / activate highlighted item |
 | **ALGORITHM** | Scope pan / balance (`L ↔ R`; `0` detent) | Same | Scope pan (`L ↔ R`; `0` detent) | Debounced **Program Change** (`0–127`) | — |
 | **PRESETS** | Master tempo (`40–240 BPM`) | Tempo | Tempo | Tempo | Scroll row (`USB ROLE..MIDI CLK`) |
@@ -42,12 +42,13 @@ MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ
 | **REC** | Hold (~½ s): reset active scope | Same | Same | Hold (~½ s): **MIDI Panic** | — |
 | **ENV** | Tap: toggle `MIX ↔ FX`; hold+knobs: peek levels | Flips mode if short-tapped | Hold briefly to peek `CH1–4` levels | Hold = peek `CH1–4` levels on **K1–K4** | — |
 | **FX** | Jump **K1–K4** straight to last focused FX | Same | Exit Vocoder directly to last focused FX | Cycle CC Banks `1/4..4/4` (exits `MIDI EDIT`) | — |
-| **EDIT** | Enter `EDIT`; tap steps `1/3→2/3→3/3→exit`; hold resets page | Step page / hold resets active page | Exit Vocoder into `EDIT` | Step `MIDI EDIT 1/2→2/2→exit`; hold resets port | — |
+| **EDIT** | Enter `EDIT`; tap steps `1/2→2/2→exit`; hold resets page | Step page / hold resets active page | Exit Vocoder into `EDIT` | Step `MIDI EDIT 1/2→2/2→exit`; hold resets port | — |
 | **LFO** | Toggle **12-Band Vocoder** on active/first CH | Same | Exit Vocoder | — | — |
 | **OCT−** / **OCT+** | **OCT−**: FX Bypass (tap latch / hold peek); **OCT+**: Master Fade | Same | Vocoder octave (`−1..+1`) | MIDI keyboard octave (`−3..+3`) | Change selected value (`−1` / `+1`) |
 | **Black keys 1–4** | `CH1–4` scope (hold peek / tap lock) | Same (switches `EDIT` bus) | Switch Vocoder input channel | `SCL` mode: tap target `P1–4`, multi-hold layers | — |
 | **Black keys 5–8** | Direct `CH1–4` mute toggle | Same | Playable notes (if Chromatic) | `CHR` notes (ignored in `SCL`) | — |
-| **Black keys 9–10** | Quick Mix Scenes 1–2 (hold save, tap recall, **REC**+tap clear) | Same | Rightmost black key (`F♯5`) = **Vocoder HOLD** | Rightmost black key = **MIDI HOLD** (`SCL`) | — |
+| **Black keys 9–10** | Quick Mix Scenes 1–2 (hold save, tap recall, **REC**+tap clear) | Same | — | — | — |
+| **Black key 11** (`F♯5`) | Direct **3-Band EQ** toggle (re-tap exits; hold resets flat) | Same (switches to `EQ`) | **Vocoder HOLD** | **MIDI HOLD** (`SCL`) | — |
 | **White keys 1–16** | Focus FX (`F3–G5`); **re-tap** = unselect; hold = reset | Focus FX and enter `FX` mode | Play 16 scale-quantized Vocoder keys | Play 27-key MIDI (`CHR` or `SCL`) | — |
 
 ---
@@ -59,7 +60,7 @@ MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ
 | **Black 1–4** | `F♯3–C♯4` | `CH1–CH4` scope (hold = peek, tap = lock) | Off = empty, Faint = connected, Bright = selected/held |
 | **Black 5–8** | `D♯4–A♯4` | `CH1–CH4` direct mute | Off = empty, Faint = unmuted, Bright = muted |
 | **Black 9–10** | `C♯5–D♯5` | Quick Mix Scenes 1–2 (**REC**+tap clear) | Off = empty, Faint = saved, Bright = matching current mix |
-| **Black 11** | `F♯5` | `HOLD` in `LFO` or `SEQ SCL` | Faint = ready, Bright = latched |
+| **Black 11** | `F♯5` | Direct **3-Band EQ** (hold resets); `HOLD` in `LFO`/`SEQ SCL` | Off = flat, Dim blink = focused flat, Bright = active, Pulse = foc+act |
 | **White 1–16** | `F3–G5` | 16 FX (re-tap focused key unselects; hold resets) | Off = 0%, Dim blink = focused 0%, Bright = active, Pulse = focused+active |
 
 | Key | Tag | Scope | K1..K4 | Key | Tag | Scope | K1..K4 |
@@ -77,16 +78,15 @@ MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ
 
 ---
 
-## 4. Multi-Page `EDIT`, `SEQ` & `GLO` Navigation
+## 4. Direct `EQ`, 2-Page `EDIT`, `SEQ` & `GLO` Navigation
 
+- **Direct 3-Band EQ (`F♯5`):** Tap to focus `LO` (`±12 dB`) · `MD` (`±12 dB`) · `FQ` (`250–4k`) · `HI` (`±12 dB`) on `K1–K4` for the active scope (`MST`/`CH1–CH4`). Hopping channels stays in EQ mode; re-tap exits to Mix Levels; hold (~½ s) resets flat.
 - **`MST EDIT` (`EDIT` while scope is `MST`):**
-  - `1/3 KEY`: `K1` Global Root (`C–B`) · `K2` Scale (`CHR..BLU`) · `K3` Limiter (`0–100%`) · `K4` `ST`/`MNO`
-  - `2/3 EQ`: `K1` Low (`±12 dB`) · `K2` Mid (`±12 dB`) · `K3` Mid Freq (`250–4k`) · `K4` High (`±12 dB`)
-  - `3/3 DUCK`: `K1` Trigger (`OFF`/`CH1–4`) · `K2` Depth (`0..-24 dB`) · `K3` Thr · `K4` Rel (`50 ms–1.5 s`)
+  - `1/2 KEY`: `K1` Global Root (`C–B`) · `K2` Scale (`CHR..BLU`) · `K3` Limiter (`0–100%`) · `K4` `ST`/`MNO`
+  - `2/2 DUCK`: `K1` Trigger (`OFF`/`CH1–4`) · `K2` Depth (`0..-24 dB`) · `K3` Thr · `K4` Rel (`50 ms–1.5 s`)
 - **`CH EDIT` (`EDIT` while scope is `CH1–CH4`):**
-  - `1/3 KEY`: `K1` `GLB`/`CH` · `K2` Root · `K3` Scale · `K4` Range (`BAS`/`ALT`/`SOP`)
-  - `2/3 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut
-  - `3/3 EQ`: `K1` Low · `K2` Mid · `K3` Mid Freq · `K4` High
+  - `1/2 KEY`: `K1` `GLB`/`CH` · `K2` Root · `K3` Scale · `K4` Range (`BAS`/`ALT`/`SOP`)
+  - `2/2 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut
 - **`SEQ` (`MIDI EDIT`):** `1/2 ROUT` (`K1` CH, `K2` Vel, `K3` `CHR`/`SCL`, `K4` Clock `ON`/`OFF`) → `2/2 MAP` (`K1–K4` CC# `0..127` for current bank, or `MULTI` CC slot pick). Shows `NOUSB` badge when 0 USB-MIDI devices are plugged in.
 - **BLE & USB-Device MIDI / `MIDI CLK`:** `SEQ` MIDI & 24 PPQN clock mirror over BLE-MIDI (`SUM-1 XXXX`) and USB-Device MIDI. Incoming Ch 1–15 routes to matching hub synths (or Vocoder fallback); Ch 16 controls mixer (`CC 20–31`/`102–109`/`7`/`9–15`), Scenes 1–2 (`PC 0/1`), & Vocoder (`CC#64`). Use `https://sum-1.io/bbs/` for BLE/WebMIDI BBS (**`BBS`/`Both`/`LCD`** views, `?view=lcd`).
 - **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`** (`MASTER (TX)` / `EXT SYNC` / `OFF`), then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Press `GLO` a 2nd time for **`USB TECH`**, and 3rd time (or `HOME`) to exit.
