@@ -153,46 +153,81 @@ static void ui_edit_eq_knob(s1_eq_cfg_t *eq, uint8_t p, int8_t d,
     }
 }
 
-static void draw_k_card(uint16_t *fb, uint8_t p, const char *lbl, const char *val,
-                        int bar_val, int bar_min, int bar_max,
-                        uint16_t lbl_col, uint16_t val_col, uint16_t bar_col) {
+/* 8x9 open ring (MSB = col 0): once at x+2 for Mono, twice (x, x+5) for interlocking Stereo */
+static const uint8_t k_ring8[9] = { 0x3Cu, 0x66u, 0xC3u, 0x81u, 0x81u, 0x81u, 0xC3u, 0x66u, 0x3Cu };
+static void draw_ring8(uint16_t *fb, int ox, int oy, uint16_t col) {
+    for (int r = 0; r < 9; r++) {
+        uint8_t bits = k_ring8[r];
+        for (int c = 0; c < 8; c++) {
+            if (bits & (0x80u >> c)) fb[(oy + r) * S1_FB_W + (ox + c)] = col;
+        }
+    }
+}
+static void draw_ch_icon(uint16_t *fb, int x, int y, uint8_t nch, uint32_t rate, bool dimmed) {
+    uint16_t col = dimmed ? s1_rgb(176, 198, 210) :
+                   (rate >= 48000u) ? s1_rgb(96, 232, 255) :
+                   (rate >= 40000u) ? s1_rgb(80, 255, 152) :
+                                      s1_rgb(255, 208, 64);
+    if (nch <= 1u) {
+        draw_ring8(fb, x + 2, y, col);
+    } else {
+        draw_ring8(fb, x, y, col);
+        draw_ring8(fb, x + 5, y, col);
+    }
+}
+
+typedef struct {
+    const char *lbl;
+    const char *val;
+    int         bar_val, bar_min, bar_max;
+    uint16_t    lbl_col, val_col, bar_col, brd_col;
+    uint8_t     badge_num; /* 0 = text lbl, 1..4 = channel pill [1..4] */
+    uint16_t    badge_fg;
+} s1_kcard_t;
+
+static void draw_k_card(uint16_t *fb, uint8_t p, const s1_kcard_t *c) {
     int cx = 10 + (int)(p & 1u) * 112;
     int cy = 172 + (int)(p >> 1) * 32;
     uint16_t bg_c = s1_rgb(14, 20, 26);
-    uint16_t brd  = s1_rgb(48, 58, 66);
     uint16_t m_bg = s1_rgb(22, 28, 34);
     uint16_t dim  = s1_rgb(176, 198, 210);
 
     s1_fill(fb, cx, cy, 108, 30, bg_c);
-    s1_rect(fb, cx, cy, 108, 30, brd);
+    s1_rect(fb, cx, cy, 108, 30, c->brd_col);
 
     char ktag[4];
     ktag[0] = 'K';
     ktag[1] = (char)('0' + (int)S1_KNOB_LABEL_BASE + (int)p);
     ktag[2] = '\0';
     s1_text(fb, cx + 4, cy + 3, ktag, dim, 1);
-    s1_text(fb, cx + 4, cy + 12, lbl, lbl_col, 1);
+    if (c->badge_num > 0u) {
+        char bn[2] = { (char)('0' + c->badge_num), '\0' };
+        s1_fill(fb, cx + 4, cy + 11, 12, 9, c->lbl_col);
+        s1_text(fb, cx + 7, cy + 12, bn, c->badge_fg, 1);
+    } else {
+        s1_text(fb, cx + 4, cy + 12, c->lbl, c->lbl_col, 1);
+    }
 
-    int vx = cx + 104 - (int)strlen(val) * 12;
+    int vx = cx + 104 - (int)strlen(c->val) * 12;
     if (vx < cx + 28) vx = cx + 28;
-    s1_text(fb, vx, cy + 4, val, val_col, 2);
+    s1_text(fb, vx, cy + 4, c->val, c->val_col, 2);
 
-    if (bar_max <= bar_min) {
+    if (c->bar_max <= c->bar_min) {
         s1_fill(fb, cx + 4, cy + 22, 100, 5, m_bg);
         return;
     }
-    int v = clamp_i(bar_val, bar_min, bar_max);
-    int span = bar_max - bar_min;
-    if (bar_min < 0 && bar_max > 0) {
-        int zx = cx + 4 + ((-bar_min) * 100) / span;
-        int vx_px = cx + 4 + ((v - bar_min) * 100) / span;
+    int v = clamp_i(c->bar_val, c->bar_min, c->bar_max);
+    int span = c->bar_max - c->bar_min;
+    if (c->bar_min < 0 && c->bar_max > 0) {
+        int zx = cx + 4 + ((-c->bar_min) * 100) / span;
+        int vx_px = cx + 4 + ((v - c->bar_min) * 100) / span;
         s1_fill(fb, cx + 4, cy + 22, 100, 5, m_bg);
-        if (vx_px > zx)      s1_fill(fb, zx, cy + 22, vx_px - zx, 5, bar_col);
-        else if (vx_px < zx) s1_fill(fb, vx_px, cy + 22, zx - vx_px, 5, bar_col);
+        if (vx_px > zx)      s1_fill(fb, zx, cy + 22, vx_px - zx, 5, c->bar_col);
+        else if (vx_px < zx) s1_fill(fb, vx_px, cy + 22, zx - vx_px, 5, c->bar_col);
         s1_fill(fb, zx, cy + 21, 1, 7, dim);
     } else {
-        uint16_t bv = (uint16_t)(((int32_t)(v - bar_min) * 32767) / span);
-        s1_bar(fb, cx + 4, cy + 22, 100, 5, bv, bar_col, m_bg);
+        uint16_t bv = (uint16_t)(((int32_t)(v - c->bar_min) * 32767) / span);
+        s1_bar(fb, cx + 4, cy + 22, 100, 5, bv, c->bar_col, m_bg);
     }
 }
 
@@ -2662,62 +2697,74 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             s1_rect(fb, 7, my + 1, 226, 22, m_brd);
         }
 
-        s1_text(fb, 10, my + 3, "MASTER", mst_scope ? acc : fg, 1);
-        int mbx = 50;
-        if (mst_muted) {
+        uint16_t mst_bg = mst_muted ? red : (mst_scope ? acc : s1_rgb(36, 84, 88));
+        uint16_t mst_fg = (mst_muted || mst_scope) ? bg : fg;
+        s1_fill(fb, 10, my + 2, 24, 9, mst_bg);
+        s1_text(fb, 13, my + 3, "MST", mst_fg, 1);
+
+        char pbuf[8], rbuf[16];
+        fmt_pan(mix->master_pan, pbuf, sizeof(pbuf));
+        snprintf(rbuf, sizeof(rbuf), "%s %3u%%", pbuf, (unsigned)(((int)mix->master_vol * 100 + 127) / 255));
+        int mrx = 230 - (int)strlen(rbuf) * 6;
+        if (mrx < 172) mrx = 172;
+        s1_text(fb, mrx, my + 3, rbuf, mst_scope ? acc : fg, 1);
+
+        int mbx = 40;
+        int mbmax = mrx - 36;
+        if (mst_muted && mbx + 34 <= mbmax) {
             s1_fill(fb, mbx, my + 2, 34, 9, red);
             s1_text(fb, mbx + 2, my + 3, "MUTED", bg, 1);
             mbx += 36;
-        } else if (!sys->usb_in_host) {
+        } else if (!sys->usb_in_host && mbx + 36 <= mbmax) {
             s1_text(fb, mbx, my + 3, "PC DEV", cyan, 1);
             mbx += 38;
         }
 
-        if (mix->master_fx_bypass && mbx + 20 <= 156) {
+        if (mix->master_fx_bypass && mbx + 20 <= mbmax) {
             s1_fill(fb, mbx, my + 2, 20, 9, amber);
             s1_text(fb, mbx + 1, my + 3, "BYP", bg, 1);
             mbx += 22;
         }
-        if (mix->duck.src > 0u && mix->duck_active && mbx + 15 <= 156) {
+        if (mix->duck.src > 0u && mix->duck_active && mbx + 15 <= mbmax) {
             s1_fill(fb, mbx, my + 2, 15, 9, amber);
             s1_text(fb, mbx + 2, my + 3, "DK", bg, 1);
             mbx += 17;
         }
-        if ((mix->master_fade_out || mix->master_fade_q20 < (1 << 20)) && mbx + 26 <= 156) {
+        if ((mix->master_fade_out || mix->master_fade_q20 < (1 << 20)) && mbx + 26 <= mbmax) {
             s1_fill(fb, mbx, my + 2, 26, 9, cyan);
             s1_text(fb, mbx + 1, my + 3, "FADE", bg, 1);
             mbx += 28;
         }
-        if (mix->master_clip && mbx + 26 <= 156) {
+        if (mix->master_clip && mbx + 26 <= mbmax) {
             s1_fill(fb, mbx, my + 2, 26, 9, red);
             s1_text(fb, mbx + 1, my + 3, "CLIP", bg, 1);
             mbx += 28;
         }
-        if (mix->master_mono && mbx + 20 <= 156) {
+        if (mix->master_mono && mbx + 20 <= mbmax) {
             s1_fill(fb, mbx, my + 2, 20, 9, cyan);
             s1_text(fb, mbx + 1, my + 3, "MNO", bg, 1);
             mbx += 22;
         }
-        if (mix->master_lim > 0u && mbx + 20 <= 156) {
+        if (mix->master_lim > 0u && mbx + 20 <= mbmax) {
             s1_fill(fb, mbx, my + 2, 20, 9, acc);
             s1_text(fb, mbx + 1, my + 3, "LIM", bg, 1);
             mbx += 22;
         }
         if ((eq_is_active(&mix->master_eq) || (km == S1_KMODE_EQ && mst_scope)) &&
-            mbx + 15 <= 156) {
+            mbx + 15 <= mbmax) {
             s1_fill(fb, mbx, my + 2, 15, 9, (km == S1_KMODE_EQ && mst_scope) ? amber : acc);
             s1_text(fb, mbx + 2, my + 3, "EQ", bg, 1);
             mbx += 17;
         }
         if (ui->active_scene >= 0 && ui->active_scene < (int8_t)S1_SCENE_COUNT &&
-            s1_scene_matches(&ui->scenes[ui->active_scene], mix) && mbx + 15 <= 156) {
+            s1_scene_matches(&ui->scenes[ui->active_scene], mix) && mbx + 15 <= mbmax) {
             char stag[4];
             snprintf(stag, sizeof(stag), "S%d", (int)ui->active_scene + 1);
             s1_fill(fb, mbx, my + 2, 15, 9, amber);
             s1_text(fb, mbx + 2, my + 3, stag, bg, 1);
             mbx += 17;
         }
-        if (ui->fader_init_mask != 0u && mbx + 32 <= 156) {
+        if (ui->fader_init_mask != 0u && mbx + 32 <= mbmax) {
             static const char *const k_ftag[4] = { "LVL", "PAN", "ECH", "RVB" };
             uint16_t fbg = (ui->fader_bank == 0u) ? s1_rgb(28, 72, 82) : amber;
             uint16_t ffg = (ui->fader_bank == 0u) ? fg : bg;
@@ -2727,11 +2774,8 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             s1_text(fb, mbx + 1, my + 3, fbtxt, ffg, 1);
             mbx += 34;
         }
-        char vbuf[16];
-        snprintf(vbuf, sizeof(vbuf), "%3u%%", (unsigned)(((int)mix->master_vol * 100 + 127) / 255));
-        s1_text(fb, 204, my + 3, vbuf, fg, 1);
 
-        draw_inline_meters(fb, mbx + 2, my + 2, 200 - (mbx + 2),
+        draw_inline_meters(fb, mbx + 2, my + 2, (mrx - 4) - (mbx + 2),
                            mix->master_peak_l, mix->master_hold_l,
                            mix->master_peak_r, mix->master_hold_r, m_bg);
 
@@ -2782,21 +2826,15 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                 s1_text(fb, 168, cy + 3, "SEQ:CTRL", dim, 1);
             } else {
                 s1_text(fb, 26, cy + 3, "UNPLUGGED", grey, 1);
-                s1_fill(fb, 92, cy + 2, 100, 4, s1_rgb(18, 22, 26));
-                s1_fill(fb, 92, cy + 7, 100, 4, s1_rgb(18, 22, 26));
+                s1_fill(fb, 92, cy + 2, 98, 4, s1_rgb(18, 22, 26));
+                s1_fill(fb, 92, cy + 7, 98, 4, s1_rgb(18, 22, 26));
             }
-            render_fx_tag_row(fb, cy + 13, fxm, false, sel, ui->focused_fx, hide_fx_focus,
-                              false, false);
             continue;
         }
 
-        /* Active header: format + badges + inline L/R meters + pan & level % */
-        char hdr[16];
-        uint32_t rate = mc->src_rate;
+        /* Active header: mono/stereo ring icon + badges + inline L/R meters + pan & level % */
         uint8_t nch = sched->occupied[ch] ? sched->cfg[ch].channels : 2u;
-        snprintf(hdr, sizeof(hdr), "%u.%uK %uC",
-                 (unsigned)(rate / 1000u), (unsigned)((rate % 1000u) / 100u), (unsigned)nch);
-        s1_text(fb, 25, cy + 3, hdr, solo_dimmed ? dim : fg, 1);
+        draw_ch_icon(fb, 24, cy + 2, nch, mc->src_rate, solo_dimmed);
 
         char pbuf[8], rbuf[16];
         fmt_pan(mc->pan, pbuf, sizeof(pbuf));
@@ -2806,7 +2844,7 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         if (rx < 172) rx = 172;
         s1_text(fb, rx, cy + 3, rbuf, sel ? amber : (solo_dimmed ? dim : fg), 1);
 
-        int bx = 76;
+        int bx = 40;
         int bmax = rx - 36;
         if (mc->mute && bx + 11 <= bmax) {
             s1_fill(fb, bx, cy + 2, 11, 9, red);
@@ -2981,130 +3019,139 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
 
         /* 4 large 2x2 parameter cards */
         for (uint8_t p = 0; p < S1_FX_PARAMS; p++) {
-            char vbuf[12], lbuf[8];
-            const char *lbl = "";
-            const char *val = vbuf;
-            int bar_val = 0, bar_min = 0, bar_max = 255;
-            uint16_t lbl_col = cyan, val_col = fg, bar_col = cyan;
+            char vbuf[12];
+            s1_kcard_t kc = { "", vbuf, 0, 0, 255, cyan, fg, cyan, brd_off, 0u, bg };
             vbuf[0] = '\0';
 
             if (km == S1_KMODE_VOC) {
                 const s1_voc_cfg_t *vc = &mix->ch[vch].voc;
-                lbl_col = mag;
-                bar_col = mag;
+                kc.lbl_col = mag;
+                kc.bar_col = mag;
                 if (p == 0u) {
-                    lbl = "CAR"; val = s1_voc_carrier_name(vc->carrier);
-                    bar_val = (int)vc->carrier; bar_max = (int)S1_VOC_CAR_COUNT - 1;
+                    kc.lbl = "CAR"; kc.val = s1_voc_carrier_name(vc->carrier);
+                    kc.bar_val = (int)vc->carrier; kc.bar_max = (int)S1_VOC_CAR_COUNT - 1;
                 } else if (p == 1u) {
-                    lbl = "FMT"; snprintf(vbuf, sizeof(vbuf), "%+d", (int)vc->formant);
-                    bar_val = (int)vc->formant; bar_min = -3; bar_max = 3;
-                    if (vc->formant != 0) val_col = amber;
+                    kc.lbl = "FMT"; snprintf(vbuf, sizeof(vbuf), "%+d", (int)vc->formant);
+                    kc.bar_val = (int)vc->formant; kc.bar_min = -3; kc.bar_max = 3;
+                    if (vc->formant != 0) kc.val_col = amber;
                 } else if (p == 2u) {
-                    lbl = "REL"; snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)vc->release * 100 + 127) / 255));
-                    bar_val = (int)vc->release;
+                    kc.lbl = "REL"; snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)vc->release * 100 + 127) / 255));
+                    kc.bar_val = (int)vc->release;
                 } else {
-                    lbl = "CH"; val = s1_voc_chord_name(vc->chord);
-                    bar_val = (int)vc->chord; bar_max = (int)S1_VOC_CHD_COUNT - 1;
+                    kc.lbl = "CH"; kc.val = s1_voc_chord_name(vc->chord);
+                    kc.bar_val = (int)vc->chord; kc.bar_max = (int)S1_VOC_CHD_COUNT - 1;
                 }
             } else if (km == S1_KMODE_EQ) {
                 const s1_eq_cfg_t *eq = (scope >= 0) ? &mix->ch[scope].eq : &mix->master_eq;
-                lbl_col = amber;
-                bar_col = amber;
+                kc.lbl_col = amber;
+                kc.bar_col = amber;
                 if (p == 2u) {
-                    lbl = "FQ"; s1_eq_format_frq(eq->mid_frq, vbuf, sizeof(vbuf));
-                    bar_val = (int)eq->mid_frq; bar_col = cyan;
+                    kc.lbl = "FQ"; s1_eq_format_frq(eq->mid_frq, vbuf, sizeof(vbuf));
+                    kc.bar_val = (int)eq->mid_frq; kc.bar_col = cyan;
                 } else {
                     int8_t db = (p == 0u) ? eq->low_db : ((p == 1u) ? eq->mid_db : eq->hi_db);
-                    lbl = (p == 0u) ? "LO" : ((p == 1u) ? "MD" : "HI");
-                    snprintf(vbuf, sizeof(vbuf), "%+d", (int)db);
-                    bar_val = (int)db; bar_min = -12; bar_max = 12;
-                    if (db != 0) val_col = acc;
+                    kc.lbl = (p == 0u) ? "LO" : ((p == 1u) ? "MD" : "HI");
+                    if (db == 0) kc.val = "0dB";
+                    else         { snprintf(vbuf, sizeof(vbuf), "%+ddB", (int)db); kc.val_col = acc; }
+                    kc.bar_val = (int)db; kc.bar_min = -12; kc.bar_max = 12;
                 }
             } else if (km == S1_KMODE_EDIT) {
                 if (scope < 0) {
                     if (ui->edit_page == 0u) {
                         if (p == 0u) {
-                            lbl = "RT"; val = s1_voc_root_name(mix->song_root);
-                            bar_val = (int)mix->song_root; bar_max = 11;
+                            kc.lbl = "RT"; kc.val = s1_voc_root_name(mix->song_root);
+                            kc.bar_val = (int)mix->song_root; kc.bar_max = 11;
                         } else if (p == 1u) {
-                            lbl = "SC"; val = s1_voc_scale_name(mix->song_scale);
-                            bar_val = (int)mix->song_scale; bar_max = (int)S1_VOC_SCL_COUNT - 1;
+                            kc.lbl = "SC"; kc.val = s1_voc_scale_name(mix->song_scale);
+                            kc.bar_val = (int)mix->song_scale; kc.bar_max = (int)S1_VOC_SCL_COUNT - 1;
                         } else if (p == 2u) {
-                            lbl = "LIM"; snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->master_lim * 100 + 127) / 255));
-                            bar_val = (int)mix->master_lim; bar_col = acc;
-                            if (mix->master_lim) val_col = acc;
+                            kc.lbl = "LIM"; snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->master_lim * 100 + 127) / 255));
+                            kc.bar_val = (int)mix->master_lim; kc.bar_col = acc;
+                            if (mix->master_lim) kc.val_col = acc;
                         } else {
-                            lbl = "OUT"; val = mix->master_mono ? "MNO" : "ST";
-                            bar_val = mix->master_mono ? 1 : 0; bar_max = 1;
+                            kc.lbl = "OUT"; kc.val = mix->master_mono ? "MNO" : "ST";
+                            kc.bar_val = mix->master_mono ? 1 : 0; kc.bar_max = 1;
                         }
                     } else if (p == 0u) {
-                        lbl = "SRC";
-                        if (mix->duck.src == 0u) val = "OFF";
-                        else { snprintf(vbuf, sizeof(vbuf), "CH%u", (unsigned)mix->duck.src); val_col = acc; }
-                        bar_val = (int)mix->duck.src; bar_max = (int)S1_MAX_CH; bar_col = acc;
+                        kc.lbl = "SRC";
+                        if (mix->duck.src == 0u) kc.val = "OFF";
+                        else { snprintf(vbuf, sizeof(vbuf), "CH%u", (unsigned)mix->duck.src); kc.val_col = acc; }
+                        kc.bar_val = (int)mix->duck.src; kc.bar_max = (int)S1_MAX_CH; kc.bar_col = acc;
                     } else if (p == 1u) {
                         unsigned db = ((uint32_t)mix->duck.depth * 24u + 127u) / 255u;
-                        lbl = "DEP";
-                        if (db == 0u) val = "0dB";
+                        kc.lbl = "DEP";
+                        if (db == 0u) kc.val = "0dB";
                         else          snprintf(vbuf, sizeof(vbuf), "-%udB", db);
-                        bar_val = (int)mix->duck.depth; bar_col = amber;
+                        kc.bar_val = (int)mix->duck.depth; kc.bar_col = amber;
                     } else if (p == 2u) {
-                        lbl = "THR"; snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->duck.thresh * 100 + 127) / 255));
-                        bar_val = (int)mix->duck.thresh;
+                        kc.lbl = "THR"; snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->duck.thresh * 100 + 127) / 255));
+                        kc.bar_val = (int)mix->duck.thresh;
                     } else {
-                        lbl = "REL"; s1_duck_format_rel(mix->duck.rel, vbuf, sizeof(vbuf));
-                        bar_val = (int)mix->duck.rel;
+                        kc.lbl = "REL"; s1_duck_format_rel(mix->duck.rel, vbuf, sizeof(vbuf));
+                        kc.bar_val = (int)mix->duck.rel;
                     }
                 } else if (ui->edit_page == 0u) {
                     s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)scope);
                     if (p == 0u) {
-                        lbl = "LNK"; val = eff.key_ovr ? "CH" : "GLB";
-                        bar_val = eff.key_ovr ? 1 : 0; bar_max = 1;
+                        kc.lbl = "LNK"; kc.val = eff.key_ovr ? "CH" : "GLB";
+                        kc.bar_val = eff.key_ovr ? 1 : 0; kc.bar_max = 1;
                     } else if (p == 1u) {
-                        lbl = "RT"; val = s1_voc_root_name(eff.root);
-                        bar_val = (int)eff.root; bar_max = 11;
+                        kc.lbl = "RT"; kc.val = s1_voc_root_name(eff.root);
+                        kc.bar_val = (int)eff.root; kc.bar_max = 11;
                     } else if (p == 2u) {
-                        lbl = "SC"; val = s1_voc_scale_name(eff.scale);
-                        bar_val = (int)eff.scale; bar_max = (int)S1_VOC_SCL_COUNT - 1;
+                        kc.lbl = "SC"; kc.val = s1_voc_scale_name(eff.scale);
+                        kc.bar_val = (int)eff.scale; kc.bar_max = (int)S1_VOC_SCL_COUNT - 1;
                     } else {
-                        lbl = "RNG"; val = s1_at_range_name(eff.octave);
-                        bar_val = (int)eff.octave + 1; bar_max = 2;
+                        kc.lbl = "RNG"; kc.val = s1_at_range_name(eff.octave);
+                        kc.bar_val = (int)eff.octave + 1; kc.bar_max = 2;
                     }
                 } else {
                     const s1_ch_in_t *ic = &mix->ch[scope].in_cfg;
                     if (p == 0u) {
-                        lbl = "PRE"; snprintf(vbuf, sizeof(vbuf), "%+d", (int)ic->pre_db);
-                        bar_val = (int)ic->pre_db; bar_min = -12; bar_max = 18; bar_col = acc;
-                        if (ic->pre_db) val_col = acc;
+                        kc.lbl = "PRE";
+                        if (ic->pre_db == 0) kc.val = "0dB";
+                        else                 { snprintf(vbuf, sizeof(vbuf), "%+ddB", (int)ic->pre_db); kc.val_col = acc; }
+                        kc.bar_val = (int)ic->pre_db; kc.bar_min = -12; kc.bar_max = 18; kc.bar_col = acc;
                     } else if (p == 1u) {
-                        lbl = "IN"; val = s1_in_mode_name(ic->in_mode);
-                        bar_val = (int)ic->in_mode; bar_max = (int)S1_IN_MODE_COUNT - 1;
+                        kc.lbl = "IN"; kc.val = s1_in_mode_name(ic->in_mode);
+                        kc.bar_val = (int)ic->in_mode; kc.bar_max = (int)S1_IN_MODE_COUNT - 1;
                     } else if (p == 2u) {
-                        lbl = "PHS"; val = ic->phase_inv ? "INV" : "NRM";
-                        bar_val = ic->phase_inv ? 1 : 0; bar_max = 1; bar_col = amber;
+                        kc.lbl = "PHS"; kc.val = ic->phase_inv ? "INV" : "NRM";
+                        kc.bar_val = ic->phase_inv ? 1 : 0; kc.bar_max = 1; kc.bar_col = amber;
                     } else {
-                        lbl = "LC"; val = s1_low_cut_name(ic->low_cut);
-                        bar_val = (int)ic->low_cut; bar_max = 3;
+                        kc.lbl = "LC"; kc.val = s1_low_cut_name(ic->low_cut);
+                        kc.bar_val = (int)ic->low_cut; kc.bar_max = 3;
                     }
                 }
             } else if (km == S1_KMODE_LEVELS) {
-                unsigned pct = (unsigned)(((int)mix->ch[p].level * 100 + 100) / 200);
-                snprintf(lbuf, sizeof(lbuf), "C%u", (unsigned)(p + 1u));
-                snprintf(vbuf, sizeof(vbuf), "%u%%", pct);
-                lbl = lbuf;
-                bar_val = (int)mix->ch[p].level;
-                lbl_col = val_col = bar_col = mix->ch[p].mute ? red : (mix->ch[p].active ? acc : grey);
+                bool ch_act = (mix->ch[p].active != 0u);
+                bool ch_mut = (mix->ch[p].mute != 0u);
+                bool ch_sel = (scope == (int8_t)p);
+                uint16_t lc = ch_mut ? red : (ch_act ? (ch_sel ? amber : acc) : grey);
+                snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->ch[p].level * 100 + 100) / 200));
+                kc.bar_val   = (int)mix->ch[p].level;
+                kc.lbl_col   = ch_mut ? red : (ch_act ? (ch_sel ? amber : acc) : s1_rgb(36, 44, 52));
+                kc.val_col   = lc;
+                kc.bar_col   = lc;
+                kc.badge_num = (uint8_t)(p + 1u);
+                kc.badge_fg  = ch_act ? bg : s1_rgb(156, 172, 184);
             } else {
                 const s1_fx_slot_t *arr = (scope >= 0) ? mix->ch[scope].fx : mix->master_fx;
                 uint8_t fval = arr[disp_fx].p[p];
-                lbl = s1_fx_param_name(disp_fx, p);
+                kc.lbl = s1_fx_param_name(disp_fx, p);
                 s1_fx_format_param(disp_fx, p, fval, vbuf, sizeof(vbuf));
-                bar_val = (int)fval;
-                lbl_col = (p == 0u) ? amber : dim;
-                val_col = (p == 0u) ? ((fval > 0u) ? acc : amber) : fg;
-                bar_col = (p == 0u) ? acc : cyan;
+                kc.bar_val = (int)fval;
+                if (p == 0u) {
+                    uint16_t p0 = (fval > 0u) ? acc : amber;
+                    kc.lbl_col = amber;
+                    kc.val_col = p0;
+                    kc.bar_col = acc;
+                    kc.brd_col = p0;
+                } else {
+                    kc.lbl_col = dim;
+                }
             }
-            draw_k_card(fb, p, lbl, val, bar_val, bar_min, bar_max, lbl_col, val_col, bar_col);
+            draw_k_card(fb, p, &kc);
         }
     }
 }

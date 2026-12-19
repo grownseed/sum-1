@@ -1485,6 +1485,24 @@ static void test_ui_controls_leds_and_screens(void) {
     assert(fb[76 * S1_FB_W + 6] == s1_rgb(48, 58, 66)); /* CH2 dimmed border */
     assert(fb[63 * S1_FB_W + 9] == s1_rgb(156, 126, 68)); /* CH1 bypassed LP tag dimmed */
     assert(fb[26 * S1_FB_W + 55] != s1_rgb(0, 0, 0));     /* Master badges drawn */
+    {
+        bool found_icon = false;
+        for (int y = 52; y < 61 && !found_icon; y++) {
+            for (int x = 24; x < 37; x++) {
+                uint16_t px = fb[y * S1_FB_W + x];
+                if (px == s1_rgb(96, 232, 255) || px == s1_rgb(80, 255, 152) || px == s1_rgb(255, 208, 64)) {
+                    found_icon = true;
+                    break;
+                }
+            }
+        }
+        assert(found_icon); /* Active CH1 mono/stereo ring icon rendered */
+    }
+    if (!mix.ch[2].active) {
+        for (int x = 9; x < 220; x++) {
+            assert(fb[(102 + 13) * S1_FB_W + x] == s1_rgb(4, 6, 8)); /* Unplugged CH3 has no FX row */
+        }
+    }
     mix.ch[0].solo = 0u;
     mix.ch[0].fx_bypass = 0u;
     mix.ch[0].fx[S1_FX_LPF].p[0] = 0u;
