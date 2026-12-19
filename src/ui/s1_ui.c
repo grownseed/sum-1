@@ -2496,13 +2496,30 @@ static void draw_inline_meters(uint16_t *fb, int mx, int my, int mw,
     draw_meter_hold(fb, mx, my + 5, mw, 4, hr);
 }
 
+static uint16_t fx_amt_color(uint8_t amt) {
+    int g, b;
+    if (amt <= 102u) {
+        g = 242 - (34 * (int)amt) / 102;
+        b = 152 - (88 * (int)amt) / 102;
+    } else if (amt <= 191u) {
+        int t = (int)amt - 102;
+        g = 208 - (72 * t) / 89;
+        b = 64 - (24 * t) / 89;
+    } else {
+        int t = (int)amt - 191;
+        g = 136 - (60 * t) / 64;
+        b = 40 + (36 * t) / 64;
+    }
+    return s1_rgb(255u, (uint8_t)g, (uint8_t)b);
+}
+
 /* Draw the subtle 16-FX status row (2-letter tags aligned across all channels & Master).
- * Enabled FX (p[0] > 0) highlight brightly; disabled FX stay faded (with pure white
- * text + underline on the active bus's focused K1-K4 FX slot). */
-static void render_fx_tag_row(uint16_t *fb, int y, uint16_t fx_mask, bool bus_active,
+ * Enabled FX (p[0] > 0) shift across a warm thermal gradient by AMT/SND/MIX
+ * (muted amber when bypassed); disabled FX stay faded (white + underline if focused). */
+static void render_fx_tag_row(uint16_t *fb, int y, const s1_fx_slot_t *slots, bool bus_active,
                               bool is_focused_bus, uint8_t focused_fx, bool hide_fx_focus,
                               bool is_master, bool fx_bypass) {
-    uint16_t c_on      = fx_bypass ? s1_rgb(156, 126, 68) : s1_rgb(255, 212, 64);
+    uint16_t c_byp     = s1_rgb(156, 126, 68);
     uint16_t c_off     = bus_active ? s1_rgb(108, 126, 138) : s1_rgb(48, 58, 66);
     uint16_t c_na      = s1_rgb(48, 58, 66);
     uint16_t c_foc_off = s1_rgb(255, 255, 255);
@@ -2513,7 +2530,9 @@ static void render_fx_tag_row(uint16_t *fb, int y, uint16_t fx_mask, bool bus_ac
             s1_text(fb, tx, y, s1_fx_tag(fx), c_na, 1);
             continue;
         }
-        bool on  = bus_active && ((fx_mask & S1_FX_BIT(fx)) != 0u);
+        uint8_t amt = (bus_active && slots) ? slots[fx].p[0] : 0u;
+        bool on  = (amt > 0u);
+        uint16_t c_on = fx_bypass ? c_byp : fx_amt_color(amt);
         bool foc = is_focused_bus && !hide_fx_focus && (focused_fx == fx);
         s1_text(fb, tx, y, s1_fx_tag(fx), on ? c_on : (foc ? c_foc_off : c_off), 1);
         if (foc) {
@@ -2692,7 +2711,6 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         int my = 24;
         bool mst_scope = (scope < 0);
         bool mst_muted = (mix->master_mute != 0u || !mix->dac_enabled);
-        uint16_t mfx = s1_mixer_bus_fx_mask(mix, -1);
 
         s1_fill(fb, 6, my, 228, 24, mst_muted ? card_mute : card_on);
         uint16_t m_brd = mst_muted ? red : (mst_scope ? acc : brd_on);
@@ -2762,7 +2780,7 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
 
         /* 13-FX enabled row underneath inline Master header */
         uint8_t mst_foc = fx_is_ch_only(ui->focused_fx) ? (uint8_t)S1_FX_LPF : ui->focused_fx;
-        render_fx_tag_row(fb, my + 13, mfx, true, mst_scope, mst_foc, hide_fx_focus,
+        render_fx_tag_row(fb, my + 13, mix->master_fx, true, mst_scope, mst_foc, hide_fx_focus,
                           true, mix->master_fx_bypass != 0u);
     }
 
@@ -2777,7 +2795,6 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         bool active = (mc->active != 0u);
         bool sel    = (scope == (int8_t)ch);
         bool solo_dimmed = (active && any_solo && !mc->solo);
-        uint16_t fxm = s1_mixer_bus_fx_mask(mix, (int8_t)ch);
 
         s1_fill(fb, 6, cy, 228, 24, !active ? card_off : (mc->mute ? card_mute : card_on));
         uint16_t brd = sel ? amber : (active ? (solo_dimmed ? brd_off : brd_on) : brd_off);
@@ -2855,7 +2872,7 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                            mc->peak_r, mc->peak_hold_r, m_bg);
 
         /* 16-FX enabled row underneath inline header */
-        render_fx_tag_row(fb, cy + 13, fxm, true, sel, ui->focused_fx, hide_fx_focus,
+        render_fx_tag_row(fb, cy + 13, mc->fx, true, sel, ui->focused_fx, hide_fx_focus,
                           false, mc->fx_bypass != 0u);
     }
 

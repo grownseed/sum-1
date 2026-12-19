@@ -78,9 +78,12 @@ Selected scope is always shown as a pill in the **top bar** (`MST` or `CH2`…).
   run green → yellow → red per side (L/R), with decaying **peak-hold** tick
   markers and red **C** / **CLIP** badges when a bus hits full scale.
 - **Effect row & quiet unplugged slots:** each active bus lists the 2-letter
-  names of its white-key effects underneath the meter (bright = **on**, faded =
-  off, underlined = focused). Unplugged slots stay quiet with no faded FX row;
-  USB-MIDI-only devices show `MIDI: <name>` and `SEQ:CTRL`.
+  names of its white-key effects underneath the meter. Active effects shift
+  smoothly across a warm thermal gradient reflecting their primary `AMT`/`SND`/`MIX`
+  level (pale yellow → gold → vivid orange → coral-red), and drop to muted amber
+  when bypassed (`BYP`). Off effects stay faded; focused effects are underlined.
+  Unplugged slots stay quiet with no faded FX row; USB-MIDI-only devices show
+  `MIDI: <name>` and `SEQ:CTRL`.
 - **Bottom 2×2 parameter cards:** large-readout cards for **K1–K4** (**K5–K8**
   on SMK-37) with unipolar or bipolar bar gauges. Defaults to **Mix Levels**
   with matching `[1]`–`[4]` channel pills; switches to **FX** (with the primary

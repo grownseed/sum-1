@@ -636,7 +636,7 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
     scale() {},
     fillRect(x, y, w, h) { ops.push(['fill', x, y, w, h]); },
     strokeRect(x, y, w, h) { ops.push(['rect', x, y, w, h]); },
-    fillText(t, x, y) { ops.push(['txt', String(t), x, y]); },
+    fillText(t, x, y) { ops.push(['txt', String(t), x, y, this.fillStyle]); },
   };
   const mockCanvas = { width: 480, height: 480, getContext: () => mockCtx };
   const st = createDefaultState();
@@ -662,6 +662,33 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
     ops.length = 0;
     renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
     assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === 'MST'));
+    // Verify warm-thermal FX intensity gradient and uniform muted amber when bypassed
+    st.ch[0].fx[0][0] = 10;
+    st.ch[0].fx[1][0] = 102;
+    st.ch[0].fx[2][0] = 255;
+    st.ch[0].fxBypass = false;
+    ops.length = 0;
+    renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
+    const fxLo = ops.find((o) => o[0] === 'txt' && o[1] === 'LP' && o[3] === 63);
+    const fxMd = ops.find((o) => o[0] === 'txt' && o[1] === 'HP' && o[3] === 63);
+    const fxHi = ops.find((o) => o[0] === 'txt' && o[1] === 'CR' && o[3] === 63);
+    assert.ok(fxLo && fxMd && fxHi);
+    assert.ok(fxLo[4].startsWith('rgb(255,') && fxMd[4].startsWith('rgb(255,') && fxHi[4].startsWith('rgb(255,'));
+    assert.notEqual(fxLo[4], fxMd[4]);
+    assert.notEqual(fxMd[4], fxHi[4]);
+    assert.equal(fxMd[4], 'rgb(255,208,64)');
+    assert.equal(fxHi[4], 'rgb(255,76,76)');
+    st.ch[0].fxBypass = true;
+    ops.length = 0;
+    renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
+    for (const tag of ['LP', 'HP', 'CR']) {
+      const hit = ops.find((o) => o[0] === 'txt' && o[1] === tag && o[3] === 63);
+      assert.ok(hit && hit[4] === '#9c7e44', `Expected bypassed ${tag} tag to be #9c7e44`);
+    }
+    st.ch[0].fxBypass = false;
+    st.ch[0].fx[0][0] = 0;
+    st.ch[0].fx[1][0] = 0;
+    st.ch[0].fx[2][0] = 0;
     for (const sc of [-1, 0]) {
       st.selectedScope = sc;
       st.kMode = 4;

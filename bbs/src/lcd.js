@@ -35,11 +35,19 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     if ((hv || 0) > 6) F(x + Math.min(w - 2, Math.round((cl(hv, 0, 255) * w) / 255)), y, 2, h, hv >= 230 ? red : fg);
   };
   const nn = (n) => `${LCD_NT[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}`;
+  const fxCol = (v) => {
+    let g, b;
+    if (v <= 102) { g = 242 - ((34 * v) / 102 | 0); b = 152 - ((88 * v) / 102 | 0); }
+    else if (v <= 191) { const t = v - 102; g = 208 - ((72 * t) / 89 | 0); b = 64 - ((24 * t) / 89 | 0); }
+    else { const t = v - 191; g = 136 - ((60 * t) / 64 | 0); b = 40 + ((36 * t) / 64 | 0); }
+    return `rgb(255,${g},${b})`;
+  };
   const fxR = (y, fx, act, isSc, fFx, hF, isM, byp) => {
     for (let i = 0; i < (isM ? 13 : 16); i++) {
-      const x = (isM ? 12 : 10) + i * (isM ? 16 : 14), on = fx[i] && fx[i][0] > 0, foc = !hF && isSc && i === fFx;
-      if (foc) F(x, y + 8, 11, 1, on ? (byp ? '#9c7e44' : '#ffd440') : fg);
-      T(x, y, FX_META[i].tag, !act ? '#303a42' : on ? (byp ? '#9c7e44' : '#ffd440') : foc ? fg : '#6c7e8a', 6.5);
+      const x = (isM ? 12 : 10) + i * (isM ? 16 : 14), amt = (fx[i] && fx[i][0]) || 0, on = amt > 0;
+      const onC = byp ? '#9c7e44' : fxCol(amt), foc = !hF && isSc && i === fFx;
+      if (foc) F(x, y + 8, 11, 1, on ? onC : fg);
+      T(x, y, FX_META[i].tag, !act ? '#303a42' : on ? onC : foc ? fg : '#6c7e8a', 6.5);
     }
   };
   const chI = (x, y, nch, rate, d) => {

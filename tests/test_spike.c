@@ -1484,6 +1484,33 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1755u);
     assert(fb[76 * S1_FB_W + 6] == s1_rgb(48, 58, 66)); /* CH2 dimmed border */
     assert(fb[63 * S1_FB_W + 9] == s1_rgb(156, 126, 68)); /* CH1 bypassed LP tag dimmed */
+    /* Verify smooth warm-thermal FX intensity gradient when not bypassed */
+    mix.ch[0].fx_bypass = 0u;
+    mix.ch[0].fx[S1_FX_LPF].p[0]   = 10u;
+    mix.ch[0].fx[S1_FX_HPF].p[0]   = 102u;
+    mix.ch[0].fx[S1_FX_CRUSH].p[0] = 255u;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 1756u);
+    {
+        uint16_t c_lo = fb[63 * S1_FB_W + 9];
+        uint16_t c_md = fb[63 * S1_FB_W + 23];
+        uint16_t c_hi = 0u;
+        for (int y = 63; y < 70 && !c_hi; y++) {
+            for (int x = 37; x < 48; x++) {
+                uint16_t px = fb[y * S1_FB_W + x];
+                if (px != s1_rgb(10, 14, 18)) { c_hi = px; break; }
+            }
+        }
+        assert(c_lo != c_md && c_md != c_hi && c_lo != c_hi);
+        assert(c_md == s1_rgb(255, 208, 64));
+        assert(c_hi == s1_rgb(255, 76, 76));
+    }
+    mix.ch[0].fx_bypass = 1u;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 1757u);
+    assert(fb[63 * S1_FB_W + 9] == s1_rgb(156, 126, 68));
+    assert(fb[63 * S1_FB_W + 23] == s1_rgb(156, 126, 68));
+    mix.ch[0].fx[S1_FX_HPF].p[0]   = 0u;
+    mix.ch[0].fx[S1_FX_CRUSH].p[0] = 0u;
+    mix.ch[0].fx[S1_FX_LPF].p[0]   = 128u;
     assert(fb[26 * S1_FB_W + 55] != s1_rgb(0, 0, 0));     /* Master badges drawn */
     {
         bool found_icon = false;
