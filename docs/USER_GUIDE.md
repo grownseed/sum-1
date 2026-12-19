@@ -50,14 +50,18 @@ Selected scope is always shown as a pill in the **top bar** (`MST` or `CH2`…).
 
 ```
  SUM-1  MST  120B   [USB] [Wi-Fi] [BT] [battery]  2/4
- MST ▮▮▮▮▮▮▮▮▮▮▯▯▯▯   gradient L/R level meter
-     LP HP CR DR GT TR MN KL EC RV CP PH ST          ← Master effects (faded = off)
- CH1 ▮▮▮▮▮▮▮▮▮▮▯▯▯▯   gradient L/R level meter
-     LP HP CR DR GT TR MN KL EC RV CP PH ST TN CH FB ← channel effects (faded = off)
- CH2 …
- CH3 …
- CH4 …
- C1:100%  C2:100%  C3:100%  C4:100%         ← K1–K4 (Mix Levels by default)
+ [MST]   ▮▮▮▮▮▮▮▮▮▮▯▯▯▯  C 100%   ← aligned inline L/R meters + bal/vol
+         LP HP CR DR GT TR MN KL EC RV CP PH ST          ← Master FX (faded = off)
+ [1] oo  ▮▮▮▮▮▮▮▮▮▮▯▯▯▯  C 100%   ← interlocking rings = stereo (44.1/48/≤32 kHz)
+         LP HP CR DR GT TR MN KL EC RV CP PH ST TN CH FB ← channel FX (faded = off)
+ [2] ○   ▮▮▮▮▮▮▮▯▯▯▯▯▯▯  L20 85%  ← single open ring = mono
+         LP HP CR DR GT TR MN KL EC RV CP PH ST TN CH FB
+ [3] UNPLUGGED                    ← quiet unplugged slot (no faded FX row)
+ [4] MIDI: KEYBED      SEQ:CTRL   ← USB-MIDI-only device on port 4
+ ┌─ MIX LEVELS ───────────────────────────────────────┐
+ │ [K1] [1] 100%   │ [K2] [2] 85%    │                │  ← expanded 2×2 cards
+ │ [K3] [3] 100%   │ [K4] [4] 100%   │                │    with unipolar/bipolar bars
+ └────────────────────────────────────────────────────┘
 ```
 
 - **Top bar:** brand, current scope, tempo (`120B` = 120 BPM, with a beat blink
@@ -65,16 +69,26 @@ Selected scope is always shown as a pill in the **top bar** (`MST` or `CH2`…).
   (`2/4` = two inputs are live).
 - **Icons:** USB (host/device, green when inputs are streaming, amber when waiting),
   Wi-Fi (station or hotspot), Bluetooth, battery.
-- **Level meters** run green → yellow → red per side (L/R) for every channel and
-  Master, with decaying **peak-hold** tick markers and red **clip** badges when a
-  bus hits full scale.
-- **Effect row** under each meter shows the 2-letter names of all 16 white-key
-  effects; ones switched **on** highlight brightly, while off ones stay faded.
-- **Bottom strip:** what **K1–K4** (**K5–K8** on SMK-37) currently control — by default **Mix Levels**
-  (`C1`–`C4` volumes); switches to effect parameters (`FX` / pad or white key),
-  Song/Channel setup (`EDIT`), or Vocoder (`LFO`). On SMK-37, the top bar also
-  shows the active **Fader Bank** (`F:LVL`, `F:PAN`, `F:ECH`, `F:RVB`), and turning
-  a fader flashes a live soft-takeover hint when needed.
+- **Channel format icons:** active inputs show an **open ring (`○`)** for mono
+  or **interlocking rings (`oo`)** for stereo, color-coded by sample rate:
+  **cyan** = `48 kHz`, **green** = `44.1 kHz`, **amber** = `≤ 32 kHz` (dimmed
+  while another channel is soloed).
+- **Aligned inline meters:** `MST` and `CH1`–`CH4` all share the same left and
+  right meter edges with right-aligned pan/balance and volume (`C 100%`). Bars
+  run green → yellow → red per side (L/R), with decaying **peak-hold** tick
+  markers and red **C** / **CLIP** badges when a bus hits full scale.
+- **Effect row & quiet unplugged slots:** each active bus lists the 2-letter
+  names of its white-key effects underneath the meter (bright = **on**, faded =
+  off, underlined = focused). Unplugged slots stay quiet with no faded FX row;
+  USB-MIDI-only devices show `MIDI: <name>` and `SEQ:CTRL`.
+- **Bottom 2×2 parameter cards:** large-readout cards for **K1–K4** (**K5–K8**
+  on SMK-37) with unipolar or bipolar bar gauges. Defaults to **Mix Levels**
+  with matching `[1]`–`[4]` channel pills; switches to **FX** (with the primary
+  `K1`/`K5` card border highlighted — accent when wet, amber when 0%), **EQ**
+  and channel **IN** **PRE** (shown in `dB`), **EDIT**, or Vocoder (**LFO**). On
+  SMK-37, the Master strip also shows the active **Fader Bank** (`F:LVL`,
+  `F:PAN`, `F:ECH`, `F:RVB`), and turning a fader flashes a live soft-takeover
+  hint when needed.
 - A short **banner** (about 1.5 s) confirms actions such as `CH2 MUTED` or `BPM: 128`.
 
 ### USB Tech screen
