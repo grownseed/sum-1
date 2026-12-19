@@ -22,7 +22,7 @@ MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (
 | --- | --- |
 | **GLOBE** (`GLO`) | Cycles `MIXER / SEQ` → `GLO` → `USB TECH` → `MIXER`. |
 | **SEQ** | Toggles `MIXER` ↔ `SEQ` (also jumps straight to `SEQ` from `GLO` or `USB TECH`). |
-| **PATCH** (`HOME`) | From `SEQ` / `GLO` / `USB TECH`: returns to `MIXER`. On `MIXER`: tap resets scope to `MST` + `MIX LEVELS`; **hold** **PATCH** **+ pad 9 or 10** for Quick Mix Scenes 1–2 without resetting scope. |
+| **PATCH** (`HOME`) | From `SEQ` / `GLO` / `USB TECH`: returns to `MIXER`. On `MIXER`: tap resets scope to `MST` + `MIX LEVELS`; **hold** (`≥ 350 ms`) peeks USB device names; **hold** **PATCH** **+ pad 9 or 10** for Quick Mix Scenes 1–2 without resetting scope. |
 | **BT** (`SAVE`) | Saves BPM, Master, Quick Mix Scenes, BLE toggle, 16 audio profiles & 16 MIDI profiles to flash from any screen. |
 | **K1** (encoder) | Virtual **MASTER** volume — always sets the 3.5 mm main output volume. |
 | **F1–F4 +** **FADER BANK** | Always active across `MIXER` & `SEQ`, cycling `F:LVL` → `F:PAN` → `F:ECH` → `F:RVB` with **soft takeover** hints at boot / bank changes. |

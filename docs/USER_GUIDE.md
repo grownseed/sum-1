@@ -68,7 +68,8 @@ Selected scope is always shown as a pill in the **top bar** (`MST` or `CH2`…).
   while the clock runs), connection icons, and the **active channel count**
   (`2/4` = two inputs are live).
 - **Icons:** USB (host/device, green when inputs are streaming, amber when waiting),
-  Wi-Fi (station or hotspot), Bluetooth, battery.
+  Wi-Fi (station or hotspot), Bluetooth, and battery (with a **lightning bolt**
+  overlay while charging on USB power).
 - **Channel format icons:** active inputs show an **open ring (`○`)** for mono
   or **interlocking rings (`oo`)** for stereo, color-coded by sample rate:
   **cyan** = `48 kHz`, **green** = `44.1 kHz`, **amber** = `≤ 32 kHz` (dimmed
@@ -85,22 +86,26 @@ Selected scope is always shown as a pill in the **top bar** (`MST` or `CH2`…).
   Unplugged slots stay quiet with no faded FX row; USB-MIDI-only devices show
   `MIDI: <name>` and `SEQ:CTRL`.
 - **Bottom 2×2 parameter cards:** large-readout cards for **K1–K4** (**K5–K8**
-  on SMK-37) with unipolar or bipolar bar gauges. Defaults to **Mix Levels**
-  with matching `[1]`–`[4]` channel pills; switches to **FX** (with the primary
-  `K1`/`K5` card border highlighted — accent when wet, amber when 0%), **EQ**
-  and channel **IN** **PRE** (shown in `dB`), **EDIT**, or Vocoder (**LFO**). On
-  SMK-37, the Master strip also shows the active **Fader Bank** (`F:LVL`,
-  `F:PAN`, `F:ECH`, `F:RVB`), and turning a fader flashes a live soft-takeover
-  hint when needed.
-- A short **banner** (about 1.5 s) confirms actions such as `CH2 MUTED` or `BPM: 128`.
+  on SMK-37) with a **`2×` title header** and unipolar or bipolar bar gauges.
+  Defaults to **Mix Levels** with matching `[1]`–`[4]` channel pills (dark-red
+  fill & red border when muted); switches to **FX** (primary `K1`/`K5` border
+  highlighted — accent when wet, amber when 0%; `K2–K4` dim while `K1 = 0%`),
+  **EQ** (boost = mint, cut = cyan) and channel **IN** **PRE** (shown in `dB`),
+  **EDIT**, or Vocoder (**LFO**). On SMK-37, the Master strip also shows the
+  active **Fader Bank** (`F:LVL`, `F:PAN`, `F:ECH`, `F:RVB`), and turning a fader
+  flashes a live soft-takeover hint when needed.
+- **Hold `HOME` (`PATCH` on SMK-37)** to peek connected USB device names across
+  `CH1–CH4` (Master shows a cyan `NAMES` pill) without resetting your scope.
+- A short **`2×` banner** (about 1.5 s, auto-scales down for long messages)
+  confirms actions across all screens (e.g. `CH2 MUTED` or `BPM: 128`).
 
 ### USB Tech screen
 
 Press **GLO** twice (first press opens Settings, second press opens USB Tech) to
 view the technical monitor (hub state, USB device name, port, format, packets per
-second, error counts, and delivery percentage per channel). Audio-empty slots
-with a USB-MIDI device show `MIDI: <name>`. Press **GLO** again (or **HOME**) to
-go back to Home.
+second, error counts, delivery percentage, and **live mini L/R audio meters**
+per channel). Audio-empty slots with a USB-MIDI device show `MIDI: <name>`. Press
+**GLO** again (or **HOME**) to go back to Home.
 
 ### GLO (settings)
 
@@ -156,7 +161,7 @@ Outside Vocoder (`LFO`) mode, the middle and upper black keys provide instant li
 The SMK-37 maps every FM-1 action onto its dedicated buttons, encoders, faders, 16 RGB pads, 37 velocity keys, wheels, and jacks:
 
 - **Encoders (`K1–K8`):** **K1** = virtual **MASTER** volume (main 3.5 mm output), **K2** = `SELECT`, **K3** = `ALGORITHM`, **K4** = `PRESETS` (BPM), **K5–K8** = context `K1–K4` knobs (`MIX LEVELS` / `FX` / `EQ` / `EDIT` / `VOC` / `MIDI CC`). Press **`KNOB BANK`** to toggle **K5–K8** between Mix Levels and **3-Band EQ** (hold ~½ s resets active bus EQ flat; cycles CC banks in `SEQ`), while **`CHORD` (`ENV`)** + **`FX`** toggle `MIX LEVELS ↔ FX EDIT`.
-- **Buttons:** **`GLOBE`** = `GLO`, **`PATCH`** = `HOME` (tap resets to Master; **hold `PATCH` + pad 9 or 10** for Quick Mix Scenes 1–2 with magenta/violet LED overlay), **`BT`** = `SAVE`, **`PARA`** = `EDIT`, **`CHORD`** = `ENV`, **`SCALE`** = `SEL`, **`NOTE REP`** = `LFO`, plus **`FX`**, **`SEQ`**, **`ARP`**, **`PLAY`**, **`REC`**, **`OCT−`/`OCT+`**, and **`<` / `>`** (FX page / `GLO` / `EDIT` / target port step).
+- **Buttons:** **`GLOBE`** = `GLO`, **`PATCH`** = `HOME` (tap resets to Master; **hold `≥ 350 ms`** peeks USB device names across `CH1–CH4`; **hold `PATCH` + pad 9 or 10** for Quick Mix Scenes 1–2 with magenta/violet LED overlay), **`BT`** = `SAVE`, **`PARA`** = `EDIT`, **`CHORD`** = `ENV`, **`SCALE`** = `SEL`, **`NOTE REP`** = `LFO`, plus **`FX`**, **`SEQ`**, **`ARP`**, **`PLAY`**, **`REC`**, **`OCT−`/`OCT+`**, and **`<` / `>`** (FX page / `GLO` / `EDIT` / target port step).
 - **Faders 1–4 & `FADER BANK`:** Cycle **`FADER BANK`** across `LVL` (CH1–CH4 level), `PAN`, `ECHO` send, and `REVERB` send. Faders stay inactive at boot and use smooth soft-takeover pickup so settings never jump on power-up or bank changes.
 - **16 RGB Pads on `MIXER`:**
   - **Top row (pads 1–8):** 16 stackable FX — **`<`** lights **Green** for FX 1–8 (`LP`–`KL`), **`>`** lights **Teal** for FX 9–16 (`EC`–`FB`). Re-tap the focused pad to unselect back to Mix Levels; hold ~½ s to reset the FX to 0%.
@@ -311,7 +316,7 @@ Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: o
 
 - **Switch target port:** Tap **SEL** to cycle across connected MIDI ports (`P1`–`P4`), or hold **SEL** (~0.4 s) to arm **LAYER ALL** and drive every connected MIDI device together.
 - **27-key keyboard & Hold/Latch:** Play the keys in Chromatic (`CHR`) or Scale-locked (`SCL`) mode (`SCL` disables unmapped black keys and follows Song Key/Scale). Tap **PLAY** to latch **HOLD** notes on the active target—latched notes keep sounding while you hop to another port to tweak or solo over them. Tap **PLAY** again on that port to release them cleanly.
-- **3 × 4 CC banks + `MULTI` bank:** Tap **FX** to cycle `1/4 SYNTH` (`CUT`, `RES`, `ATK`, `REL`), `2/4 MOD/FX` (`MOD`, `EXP`, `REV`, `CHO`), `3/4 MIX/USR` (`VOL`, `PAN`, `SUS`, `BRT`), and `4/4 MULTI`, which lets **K1–K4** control one chosen CC on `P1`–`P4` simultaneously.
+- **3 × 4 CC banks + `MULTI` bank:** Tap **FX** to cycle `1/4 SYNTH` (`CUT`, `RES`, `ATK`, `REL`), `2/4 MOD/FX` (`MOD`, `EXP`, `REV`, `CHO`), `3/4 MIX/USR` (`VOL`, `PAN`, `SUS`, `BRT`), and `4/4 MULTI`, which lets **K1–K4** control one chosen CC on `P1`–`P4` simultaneously. Non-zero CC card borders highlight automatically, while disconnected ports dim in `MULTI`.
 - **Encoders in MIDI mode:** **SELECT** adjusts the active port's audio channel volume (or Master Trim if that port is MIDI-only), **ALGORITHM** dials Program Change (`0–127`, sent after a 120 ms settle debounce), **PRESETS** adjusts BPM, and **OCT− / OCT+** shifts keyboard octave (`−3..+3`).
 - **Quick Levels peek & Panic:** Hold **ENV** to turn **K1–K4** back into live `CH1–CH4` audio faders while held. Hold **REC** (~0.5 s) to send **MIDI Panic** (All Notes Off + All Sound Off + clear Hold) across all four ports.
 - **Edit routing & CC numbers (`EDIT`):** Press **EDIT** to toggle `1/2 ROUT` (Channel `1..16`, Velocity `1..127`, `CHR`/`SCL`, per-port Clock Enable) and `2/2 MAP` (assign MIDI CC# `0..127` per knob, or pick which CC slot each port exposes in `MULTI`).
@@ -443,7 +448,7 @@ endpoints.
 | **DAC OUT** | `ON (3.5MM)` / `MUTED` | Master switch for the 3.5 mm output. |
 | **MIDI CLK** | `MASTER (TX)` / `EXT SYNC` / `OFF` | Master 24 PPQN clock out (default), sync BPM/transport to external BLE/USB-Device MIDI clock, or off. |
 
-The header shows `SUM-1 v<version>` so you can always see which firmware is running.
+The header shows `SUM-1 v<version>` so you can always see which firmware is running. When connected in STA mode, a **4-bar Wi-Fi signal meter** appears next to `RSSI`.
 
 ## Which devices work
 

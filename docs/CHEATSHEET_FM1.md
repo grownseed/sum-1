@@ -22,7 +22,7 @@ MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ
 | --- | --- |
 | **GLO** | Cycles `MIXER / SEQ` → `GLO` → `USB TECH` → `MIXER`. |
 | **SEQ** | Toggles `MIXER` ↔ `SEQ` (also jumps straight to `SEQ` from `GLO` or `USB TECH`). |
-| **HOME** | From `SEQ` / `GLO` / `USB TECH`: returns to `MIXER`. Already on `MIXER`: resets scope to `MST` and `K1–K4` to `MIX LEVELS` (exits Vocoder / EDIT). |
+| **HOME** | From `SEQ` / `GLO` / `USB TECH`: returns to `MIXER`. On `MIXER`: **tap** resets scope to `MST` + `MIX LEVELS` (exits Vocoder / EDIT); **hold** (`≥ 350 ms`) peeks USB device names across `CH1–CH4` without resetting scope. |
 | **SAVE** | Saves BPM, Master, Quick Mix Scenes, BLE toggle, 16 audio profiles & 16 MIDI profiles to flash from any screen. |
 | **MASTER** (pot) | Physical potentiometer — always sets the 3.5 mm headphone/line output level. |
 | **ARP** | Tap = **Tap Tempo**; hold (~0.35 s) = **Start / Stop** 24 PPQN clock (`CLK PLAY` / `CLK STOP`). Active everywhere except inside `GLO`. |
@@ -89,4 +89,4 @@ MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ
   - `2/2 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut
 - **`SEQ` (`MIDI EDIT`):** `1/2 ROUT` (`K1` CH, `K2` Vel, `K3` `CHR`/`SCL`, `K4` Clock `ON`/`OFF`) → `2/2 MAP` (`K1–K4` CC# `0..127` for current bank, or `MULTI` CC slot pick). Shows `NOUSB` badge when 0 USB-MIDI devices are plugged in.
 - **BLE & USB-Device MIDI / `MIDI CLK`:** `SEQ` MIDI & 24 PPQN clock mirror over BLE-MIDI (`SUM-1 XXXX`) and USB-Device MIDI. Incoming Ch 1–15 routes to matching hub synths (or Vocoder fallback); Ch 16 controls mixer (`CC 20–31`/`102–109`/`7`/`9–15`), Scenes 1–2 (`PC 0/1`), & Vocoder (`CC#64`). Use `https://sum-1.io/bbs/` for BLE/WebMIDI BBS (**`BBS`/`Both`/`LCD`** views, `?view=lcd`).
-- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`** (`MASTER (TX)` / `EXT SYNC` / `OFF`), then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Press `GLO` a 2nd time for **`USB TECH`**, and 3rd time (or `HOME`) to exit.
+- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`** (`MASTER (TX)` / `EXT SYNC` / `OFF`), then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Shows a 4-bar Wi-Fi signal meter when connected in STA. Press `GLO` a 2nd time for **`USB TECH`** (device names + live mini L/R meters), and 3rd time (or `HOME`) to exit.

@@ -22,7 +22,7 @@ static void init_demo_state(s1_mixer_t *mix, s1_sched_t *sched, s1_ui_t *ui, s1_
 
     sys->usb_role     = S1_USB_ROLE_AUTO;
     sys->usb_in_host  = 1u;
-    sys->usb_vbus     = 0u;
+    sys->usb_vbus     = 1u;
     sys->hub_found    = 1u;
     sys->hub_ports    = 4u;
     sys->probed       = 3u;
@@ -55,7 +55,8 @@ static void init_demo_state(s1_mixer_t *mix, s1_sched_t *sched, s1_ui_t *ui, s1_
     /* CH1: 48.0 kHz stereo (e.g. another FM-1 / USB synth) */
     s1_ch_cfg_t c1 = {
         .addr = 2u, .ep = 4u, .interval = 1u, .channels = 2u,
-        .subframe = 2u, .mps = 196u, .rate = 48000u, .hub_port = 1u, .dev_id = 0x1001u
+        .subframe = 2u, .mps = 196u, .rate = 48000u, .hub_port = 1u, .dev_id = 0x1001u,
+        .name = "JUNO-D"
     };
     s1_sched_set_slot(sched, 0u, &c1);
     s1_mixer_set_channel_source(mix, 0u, true, 48000u);
@@ -70,12 +71,14 @@ static void init_demo_state(s1_mixer_t *mix, s1_sched_t *sched, s1_ui_t *ui, s1_
     mix->ch[0].eq.hi_db    = 3;
     mix->ch[0].eq.mid_frq  = 96u;
     mix->ch[0].fx[S1_FX_ECHO].p[0]   = 110u;
-    mix->ch[0].fx[S1_FX_REVERB].p[0] = 95u;
+    mix->ch[0].fx[S1_FX_REVERB].p[0] = 215u;
+    mix->ch[0].fx[S1_FX_LPF].p[0]    = 42u;
 
     /* CH2: 44.1 kHz stereo (e.g. USB audio line / headset) */
     s1_ch_cfg_t c2 = {
         .addr = 3u, .ep = 1u, .interval = 1u, .channels = 2u,
-        .subframe = 2u, .mps = 180u, .rate = 44100u, .hub_port = 2u, .dev_id = 0x1002u
+        .subframe = 2u, .mps = 180u, .rate = 44100u, .hub_port = 2u, .dev_id = 0x1002u,
+        .name = "S-1"
     };
     s1_sched_set_slot(sched, 1u, &c2);
     s1_mixer_set_channel_source(mix, 1u, true, 44100u);
@@ -92,7 +95,8 @@ static void init_demo_state(s1_mixer_t *mix, s1_sched_t *sched, s1_ui_t *ui, s1_
     /* CH3: 16.0 kHz mono USB mic with Anti-FB + Auto-Tune + Reverb */
     s1_ch_cfg_t c3 = {
         .addr = 4u, .ep = 2u, .interval = 1u, .channels = 1u,
-        .subframe = 2u, .mps = 34u, .rate = 16000u, .hub_port = 3u, .dev_id = 0x1003u
+        .subframe = 2u, .mps = 34u, .rate = 16000u, .hub_port = 3u, .dev_id = 0x1003u,
+        .name = "USB MIC"
     };
     s1_sched_set_slot(sched, 2u, &c3);
     s1_mixer_set_channel_source(mix, 2u, true, 16000u);

@@ -273,13 +273,10 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
 - **EDIT** opens 2-page setup: on Master, `1/2 KEY` (Song Root/Scale + Limiter/Mono) and `2/2 DUCK` (Talkover Ducker `SRC`/`DEP`/`THR`/`REL`);
   on a channel, `1/2 KEY` (`GLB`/`CH` link, Root, Scale, Range) and `2/2 IN`
   (`PRE` gain, `IN` routing, `PHS` polarity, `LC` low-cut). Long-press resets the active page.
-- **Home screen**: top bar (brand, scope pill, BPM + beat blink, USB/Wi-Fi/BLE/battery
-  icons shared bit-for-bit with the author's other FM-1 firmware, active-channel
-  count `n/4`), Master + 4 channel strips with gradient L/R meters (peak-hold tick + clip indicator), a 16-slot 2-letter FX tag row
-  per bus, and a persistent K1–K4 parameter strip (including live dry chromatic tuner when `TN` is focused with `MIX = 0`). A 1.5 s HUD banner confirms edits.
+- **Home screen** (`x = 2, w = 236` high-contrast stage layout): top bar (brand, scope pill, BPM + beat blink, USB/Wi-Fi/BLE/battery icons with USB charging bolt, active-channel count `n/4`), `MST` + 4 channel strips with rate-colored mono `○` / interlocking stereo `oo` ring icons (`48 kHz` cyan, `44.1 kHz` green, `≤ 32 kHz` amber), aligned inline gradient L/R meters (peak-hold tick + clip badge), a 16-slot warm-thermal FX tag row per active bus (pale yellow → gold → orange → coral-red by `p[0]`; muted amber on `BYP`; omitted on unplugged slots), and an expanded `2×2` `scale = 2` parameter card panel (`MIX LEVELS` muted red tint, EQ boost mint / cut cyan, dry FX `K2–K4` dimming, live dry chromatic tuner bar on `TN`). Holding `HOME` (`PATCH` on SMK-37) peeks USB `iProduct` names (`s1_ch_cfg_t.name[16]`) across `CH1–CH4` without resetting scope. All 4 screens display centered `scale = 2` HUD banners (`1.5 s`, auto-falling back to `scale = 1` over 18 chars).
 - **GLO screen** (1st press of `GLO`: role, poll mode, rescan, Wi-Fi mode, BLE MIDI,
-  DAC out, MIDI clock; header shows `SUM-1 v<version>`) and **USB Tech screen**
-  (2nd press of `GLO`).
+  DAC out, MIDI clock; 4-bar STA RSSI meter; header shows `SUM-1 v<version>`) and **USB Tech screen**
+  (2nd press of `GLO`: USB device names, port/format/delivery stats, and live mini L/R meters per channel).
 - **LEDs** are 3-level (off / faint / full): black keys show *connected / selected*,
   white keys show *enabled FX on the active scope*.
 - **Master level** is the physical pot (`FM1_ADC_MASTER`) on FM-1, or virtualized on
@@ -317,7 +314,9 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   `S1_WIFI_SSID/PASS` → read-only parse of stored config (`0x097000` on FM-1,
   `0x09D000` on SMK-37; magic `'FM1C'`, versions 1..3) → SoftAP `SUM-1` /
   `SUM1DEBUG` at `192.168.4.1`. mDNS name `sum1.local`.
-- **BBS Web App & Transports:** gzipped web UI (`src/net/bbs_assets.h`, packed from
+- **BBS Web App & Transports:** gzipped web UI (`src/net/bbs_assets.h`, packed via
+  `scripts/pack_bbs.py` using `esbuild` + `pigz -11` Zopfli-grade gzip when available,
+  falling back to builtin minifier + stdlib `gzip`, from
   `bbs/` + `docs/USER_GUIDE.md`, including the non-overlapping **BBS / Both / LCD**
   Canvas 2D hardware screen mirror in `bbs/src/lcd.js` and `?view=lcd&clean=1&bg=0`
   URL flags) served over Wi-Fi HTTP/WS (`src/net/s1_mini_tcp.[ch]`)
