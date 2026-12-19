@@ -57,9 +57,9 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     });
     if (nch <= 1) rg(x + 2); else { rg(x); rg(x + 5); }
   };
-  const kC = (p, lbl, val, bv, lo, hi, lc, vc, bc, bd = bOff, bn = 0, bf = drk) => {
+  const kC = (p, lbl, val, bv, lo, hi, lc, vc, bc, bd = bOff, bn = 0, bf = drk, bgC = '#0e141a') => {
     const cx = 5 + (p & 1) * 116, cy = 171 + (p >> 1) * 34;
-    B(cx, cy, 114, 31, '#0e141a', bd);
+    B(cx, cy, 114, 31, bgC, bd);
     T(cx + 4, cy + 3, `K${kB + p}`, dim, 6.5);
     if (bn) P(cx + 4, cy + 12, 12, 9, lc, bf, String(bn)); else T(cx + 4, cy + 12, lbl, lc, 6.5);
     T(cx + 110, cy + 4, String(val), vc, 13, 'right');
@@ -90,9 +90,12 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     T(112, 7, sys.usbInHost ? 'USB' : 'PC', sys.usbInHost ? (actN ? acc : amb) : cyn, 6.5);
     T(133, 7, 'WF', !sys.wifiMode ? gry : sys.wifiMode === 1 ? amb : sys.wifiLink === 2 ? acc : sys.wifiLink === 1 ? amb : red, 6.5);
     T(151, 7, 'BT', !sys.bleEnabled ? gry : sys.bleConnected ? cyn : dim, 6.5);
-    const bp = cl(sys.batteryPct, 0, 100), bc = conn ? fg : gry;
+    const bp = cl(sys.batteryPct, 0, 100), bc = sys.usbVbus ? '#87e1fa' : (conn ? fg : gry);
     R(170, 5, 18, 11, bc); F(188, 8, 2, 5, bc);
     if (bp > 0) F(172, 7, Math.max(2, Math.round((bp * 14) / 100)), 7, bp >= 50 ? acc : bp >= 20 ? amb : red);
+    if (sys.usbVbus) [0x06, 0x0c, 0x1e, 0x0c, 0x18, 0x10].forEach((b, r) => {
+      for (let c = 0; c < 5; c++) if (b & (0x10 >> c)) { F(177 + c, 7 + r, 1, 1, crd); F(176 + c, 7 + r, 1, 1, fg); }
+    });
     F(196, 4, 2, 13, brd); P(203, 4, 32, 13, actN ? '#12342e' : mBg, actN ? acc : gry, `${actN}/4`);
     if (!conn && ((nowMs / 600) | 0) % 2 === 0) T(195, 7, '!', amb, 7);
   };
@@ -115,6 +118,7 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
         T(42, y + 4, nm, cyn, 7);
         T(234, y + 4, `${((c.srcRate || 44100) / 1e3).toFixed(1)}K ${c.srcChannels || 2}x${(c.srcSubframe || 2) * 8}`, fg, 7, 'right');
         T(6, y + 18, `${del}% E:${er} U:${dc ? dc.underruns : 0}`, (del >= 95 && !er) ? acc : amb, 7);
+        M(152, y + 17, 80, 4, pk.chL[i], pk.chHoldL[i]); M(152, y + 22, 80, 4, pk.chR[i], pk.chHoldR[i]);
       } else if (mp && mp.connected) T(6, y + 12, `C${i + 1}  MIDI: ${(mp.name || 'DEV').slice(0, 15)}`, cyn, 7);
       else T(6, y + 12, `C${i + 1}  -- EMPTY --`, dim, 7);
     });
@@ -142,6 +146,11 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     ].forEach((r, i) => { T(19, 77 + i * 15, r[0], dim, 7); T(104, 77 + i * 15, r[1], r[2], 7); });
     T(6, 183, `HUB:${dg ? dg.hubPorts : 4}P CH:${actN} BPM:${m.bpm} ISR:${dg ? dg.isrMaxUs : 0}US`, fg, 7);
     T(6, 195, `RSSI:${sys.wifiRssi}dBm`, dim, 7);
+    if (sys.wifiMode === 2 && sys.wifiLink === 2) {
+      const rs = sys.wifiRssi || -90, bars = rs >= -55 ? 4 : rs >= -68 ? 3 : rs >= -78 ? 2 : 1;
+      const bCol = bars >= 3 ? acc : bars === 2 ? amb : red;
+      for (let b = 0; b < 4; b++) F(214 + b * 5, 203 - (3 + b * 2), 3, 3 + b * 2, b < bars ? bCol : bOff);
+    }
     F(3, 214, 234, 23, '#102e2c');
     T(120, 222, isSmk ? 'K4/K5:NAV K2/OCT:SET GLB:USB' : 'PRE/K1:NAV SEL/OCT:SET GLO:USB', acc, 7, 'center');
   } else if (scr === 3) {
@@ -162,10 +171,11 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     for (let k = 0; k < 4; k++) {
       const cx = 2 + (k & 1) * 119, cy = 55 + (k >> 1) * 53, isM = mc.bank === 3;
       const tp = isM ? mc.ports[k] : mp, idx = isM ? Math.min(11, tp.multiCcIdx || 0) : mc.bank * 4 + k, val = tp.ccVal[idx] || 0;
-      B(cx, cy, 117, 51, crd, bOn);
-      T(cx + 5, cy + 4, `${isM ? `P${k + 1}` : `K${k + kB}`} ${tp.ccLbl[idx] || 'CC'}`, cyn, 7);
-      T(cx + 113, cy + 4, `C${pad(tp.ccNum[idx], 3, '0')}`, dim, 7, 'right');
-      T(cx + 6, cy + 16, pad(val), fg, 14);
+      const mDisc = isM && !tp.connected, ccOn = !isM && val > 0;
+      B(cx, cy, 117, 51, mDisc ? cOff : crd, mDisc ? bOff : (ccOn ? (k ? acc : cyn) : bOff));
+      T(cx + 5, cy + 4, `${isM ? `P${k + 1}` : `K${k + kB}`} ${tp.ccLbl[idx] || 'CC'}`, mDisc ? gry : cyn, 7);
+      T(cx + 113, cy + 4, `C${pad(tp.ccNum[idx], 3, '0')}`, mDisc ? gry : dim, 7, 'right');
+      T(cx + 6, cy + 16, pad(val), mDisc ? gry : fg, 14);
       F(cx + 6, cy + 39, 105, 7, mBg);
       F(cx + 6, cy + 39, Math.round((val * 105) / 127), 7, isM ? (tp.connected ? vio : gry) : k ? acc : cyn);
     }
@@ -275,10 +285,12 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     } else if (eKm === 4) {
       const q = sc < 0 ? m.eq : st.ch[sc].eq;
       const dbS = (v) => v ? `${sgn(v)}dB` : '0dB';
-      kC(0, 'LO', dbS(q.low), q.low, -12, 12, amb, q.low ? acc : fg, amb);
-      kC(1, 'MD', dbS(q.mid), q.mid, -12, 12, amb, q.mid ? acc : fg, amb);
+      const eqC = (v) => v > 0 ? acc : v < 0 ? cyn : fg;
+      const eqB = (v) => v > 0 ? acc : v < 0 ? cyn : amb;
+      kC(0, 'LO', dbS(q.low), q.low, -12, 12, amb, eqC(q.low), eqB(q.low));
+      kC(1, 'MD', dbS(q.mid), q.mid, -12, 12, amb, eqC(q.mid), eqB(q.mid));
       kC(2, 'FQ', formatEqFrq(q.frq), q.frq, 0, 255, amb, fg, cyn);
-      kC(3, 'HI', dbS(q.hi), q.hi, -12, 12, amb, q.hi ? acc : fg, amb);
+      kC(3, 'HI', dbS(q.hi), q.hi, -12, 12, amb, eqC(q.hi), eqB(q.hi));
     } else if (eKm === 2) {
       if (sc < 0) {
         if (ep === 0) {
@@ -310,13 +322,14 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       st.ch.forEach((ch, p) => {
         const bc = ch.mute ? red : ch.active ? (sc === p ? amb : acc) : '#242c34';
         const lc = ch.mute ? red : ch.active ? (sc === p ? amb : acc) : gry;
-        kC(p, '', `${pct(ch.level, 200)}%`, ch.level, 0, 255, bc, lc, lc, bOff, p + 1, ch.active ? drk : '#9cacb8');
+        kC(p, '', `${pct(ch.level, 200)}%`, ch.level, 0, 255, bc, lc, lc, ch.mute ? red : bOff, p + 1, ch.active ? drk : '#9cacb8', ch.mute ? cMute : '#0e141a');
       });
     } else {
       const arr = sc >= 0 ? st.ch[sc].fx : m.fx;
+      const fxOn = (arr[dFx][0] || 0) > 0;
       [0, 1, 2, 3].forEach((p) => {
-        const v = arr[dFx][p], p0 = v > 0 ? acc : amb;
-        kC(p, FX_META[dFx].params[p], formatFxParam(dFx, p, v), v, 0, 255, p ? dim : amb, p ? fg : p0, p ? cyn : acc, p ? bOff : p0);
+        const v = arr[dFx][p], p0 = fxOn ? acc : amb;
+        kC(p, FX_META[dFx].params[p], formatFxParam(dFx, p, v), v, 0, 255, p ? dim : amb, p ? (fxOn ? fg : dim) : p0, p ? (fxOn ? cyn : gry) : acc, p ? bOff : p0);
       });
     }
   }

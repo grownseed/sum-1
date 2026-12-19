@@ -1645,6 +1645,32 @@ static void test_ui_controls_leds_and_screens(void) {
         }
         assert(found_tech_name);
     }
+    /* Verify MIX LEVELS muted card tint and EQ boost (acc) vs cut (cyan) colors */
+    ui.screen = S1_SCR_MIXER;
+    mix.ch[0].mute = 1u;
+    ui.k_mode = S1_KMODE_LEVELS;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 2220u);
+    assert(fb[173 * S1_FB_W + 7] == s1_rgb(36, 10, 12));  /* CH1 muted card fill */
+    assert(fb[171 * S1_FB_W + 5] == s1_rgb(255, 84, 84)); /* CH1 muted card border */
+    mix.ch[0].mute = 0u;
+    mix.master_eq.low_db = 4;
+    mix.master_eq.mid_db = -4;
+    ui.k_mode = S1_KMODE_EQ;
+    ui.selected_ch = -1;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 2225u);
+    {
+        bool found_boost = false, found_cut = false;
+        for (int x = 58; x < 115; x++) {
+            if (fb[195 * S1_FB_W + x] == s1_rgb(56, 255, 196)) found_boost = true;
+        }
+        for (int x = 125; x < 174; x++) {
+            if (fb[195 * S1_FB_W + x] == s1_rgb(96, 232, 255)) found_cut = true;
+        }
+        assert(found_boost && found_cut);
+    }
+    mix.master_eq.low_db = 0;
+    mix.master_eq.mid_db = 0;
+    ui.k_mode = S1_KMODE_LEVELS;
     ui.screen = S1_SCR_MIXER;
     ui.selected_ch = -1;
 }

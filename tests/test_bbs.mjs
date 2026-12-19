@@ -646,6 +646,11 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
   const pk = { chL: [120, 80, 0, 0], chR: [110, 80, 0, 0], chHoldL: [150, 90, 0, 0], chHoldR: [140, 90, 0, 0], mstL: 160, mstR: 150, mstHoldL: 190, mstHoldR: 180 };
   for (const boardId of [0, 2]) {
     st.sys.boardId = boardId;
+    st.sys.usbVbus = boardId > 0;
+    st.sys.wifiMode = 2;
+    st.sys.wifiLink = 2;
+    st.sys.wifiRssi = -52;
+    st.midi.bank = boardId > 0 ? 3 : 0;
     for (const scr of [0, 1, 2, 3]) {
       st.kMode = scr === 0 ? 1 : 0;
       st.selectedScope = scr === 0 ? 0 : -1;
@@ -693,10 +698,15 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
       st.selectedScope = sc;
       st.kMode = 4;
       st.master.eq.low = 4;
+      st.master.eq.mid = -3;
       ops.length = 0;
       renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
       assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === (sc < 0 ? 'MST EQ' : 'CH1 EQ')));
       assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === (sc < 0 ? '+4dB' : '0dB')));
+      if (sc < 0) {
+        assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === '+4dB' && o[4] === '#38ffc4'));
+        assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === '-3dB' && o[4] === '#60e8ff'));
+      }
       assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === (boardId > 0 ? 'KBK:OUT HOLD:RST' : 'F#5:OUT HOLD:RST')));
       for (const ep of [0, 1]) {
         st.kMode = 2;
