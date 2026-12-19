@@ -16,6 +16,115 @@ static int8_t val7_to_pan(uint8_t v7) {
     return (int8_t)(((int)(v7 - 64u) * 64 + 31) / 63);
 }
 
+static int8_t val7_to_eq_db(uint8_t v7) {
+    v7 &= 0x7Fu;
+    if (v7 == 64u) return 0;
+    if (v7 < 64u) return (int8_t)(-(((int)(64u - v7) * 12 + 32) / 64));
+    return (int8_t)(((int)(v7 - 64u) * 12 + 31) / 63);
+}
+
+/* Shared FX (CC 42..57) and Mixer+EQ (CC 85..93) handler.
+ * target: 0 = Master, 1..4 = Track 1..4. Returns true if CC was consumed. */
+static bool apply_target_cc(s1_mixer_t *mix, uint8_t target,
+                            uint8_t cc, uint8_t val, s1_midi_in_out_t *out) {
+    if (target > S1_MAX_CH) return false;
+    uint16_t dirty_bit = (target == 0u) ? (1u << 4) : (uint16_t)(1u << (target - 1u));
+    if (cc >= 42u && cc <= 57u) {
+        uint8_t fx = (uint8_t)(cc - 42u);
+        uint8_t u8 = val7_to_u8(val);
+        if (target == 0u) {
+            if (fx < S1_FX_MASTER_COUNT) {
+                mix->master_fx[fx].p[0] = u8;
+                out->bbs_dirty_mask |= dirty_bit;
+            }
+        } else {
+            mix->ch[target - 1u].fx[fx].p[0] = u8;
+            out->bbs_dirty_mask |= dirty_bit;
+        }
+        return true;
+    }
+    if (cc >= 85u && cc <= 93u) {
+        s1_eq_cfg_t *eq = (target == 0u) ? &mix->master_eq : &mix->ch[target - 1u].eq;
+        uint8_t ci = (target == 0u) ? 0u : (uint8_t)(target - 1u);
+        switch (cc) {
+        case 85u:
+            if (target == 0u) mix->master_trim = val7_to_u8(val);
+            else              mix->ch[ci].level = val7_to_u8(val);
+            break;
+        case 86u:
+            if (target == 0u) mix->master_pan = val7_to_pan(val);
+            else              mix->ch[ci].pan = val7_to_pan(val);
+            break;
+        case 87u:
+            if (target == 0u) mix->master_mute = (val >= 64u) ? 1u : 0u;
+            else              mix->ch[ci].mute = (val >= 64u) ? 1u : 0u;
+            break;
+        case 88u:
+            if (target == 0u) return true; /* Solo = track only */
+            mix->ch[ci].solo = (val >= 64u) ? 1u : 0u;
+            break;
+        case 89u:
+            if (target == 0u) mix->master_fx_bypass = (val >= 64u) ? 1u : 0u;
+            else              mix->ch[ci].fx_bypass = (val >= 64u) ? 1u : 0u;
+            break;
+        case 90u: eq->low_db  = val7_to_eq_db(val); break;
+        case 91u: eq->mid_db  = val7_to_eq_db(val); break;
+        case 92u: eq->hi_db   = val7_to_eq_db(val); break;
+        case 93u: eq->mid_frq = val7_to_u8(val);    break;
+        default: break;
+        }
+        out->bbs_dirty_mask |= dirty_bit;
+        return true;
+    }
+    return false;
+}
+
+bool s1_midi_in_parse_byte(s1_midi_byte_parser_t *p, uint8_t b, uint32_t *ump_out) {
+    if (!p || !ump_out) return false;
+    if (b >= 0xF8u) {
+        *ump_out = 0x0Fu | ((uint32_t)b << 8);
+        return true;
+    }
+    if (b == 0xF0u) {
+        p->in_sysex = 1u;
+        p->status   = 0u;
+        p->got      = 0u;
+        p->need     = 0u;
+        return false;
+    }
+    if (b == 0xF7u) {
+        p->in_sysex = 0u;
+        p->status   = 0u;
+        p->got      = 0u;
+        p->need     = 0u;
+        return false;
+    }
+    if (b >= 0x80u) {
+        p->in_sysex = 0u;
+        p->got      = 0u;
+        if (b >= 0xF0u) {
+            p->status = 0u;
+            p->need   = 0u;
+            return false;
+        }
+        p->status = b;
+        uint8_t st = (uint8_t)(b & 0xF0u);
+        p->need = (st == 0xC0u || st == 0xD0u) ? 1u : 2u;
+        return false;
+    }
+    if (p->in_sysex || p->status == 0u || p->need == 0u) return false;
+    p->data[p->got++] = b;
+    if (p->got < p->need) return false;
+    uint8_t cin = (uint8_t)(p->status >> 4);
+    uint32_t pkt = (uint32_t)cin |
+                   ((uint32_t)p->status << 8) |
+                   ((uint32_t)p->data[0] << 16) |
+                   ((p->need == 2u) ? ((uint32_t)p->data[1] << 24) : 0u);
+    p->got = 0u; /* retain status/need for MIDI running status */
+    *ump_out = pkt;
+    return true;
+}
+
 static void voc_arr_add(uint8_t arr[S1_MIDI_IN_VOC_MAX], uint8_t note) {
     if (note == 0u || note > 127u) return;
     uint8_t len = 0u;
@@ -211,6 +320,13 @@ void s1_midi_in_process_ump(s1_midi_in_t *mi,
             return;
         }
         if (st == 0xB0u) {
+            if (b1 >= 80u && b1 <= 84u) {
+                if (b2 >= 64u) mi->sel_target = (uint8_t)(b1 - 80u);
+                return;
+            }
+            if (apply_target_cc(mix, mi->sel_target, b1, b2, out)) {
+                return;
+            }
             if (b1 >= 20u && b1 <= 23u) {
                 uint8_t ci = (uint8_t)(b1 - 20u);
                 mix->ch[ci].level = val7_to_u8(b2);
@@ -263,7 +379,14 @@ void s1_midi_in_process_ump(s1_midi_in_t *mi,
         return;
     }
 
-    /* ---- 3. Musical Channels (MIDI Ch 1..15): Hub Synth Match / Vocoder Fallback / Bridge ---- */
+    /* ---- 3. Direct Target FX/Mixer/EQ CCs (MIDI Ch 11..15: Master, Track 1..4) ---- */
+    if (st == 0xB0u && ch >= 10u && ch <= 14u) {
+        if (apply_target_cc(mix, (uint8_t)(ch - 10u), b1, b2, out)) {
+            return;
+        }
+    }
+
+    /* ---- 4. Musical Channels (MIDI Ch 1..15): Hub Synth Match / Vocoder Fallback / Bridge ---- */
     uint8_t match_mask = 0u;
     for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
         if ((hub_conn_mask & (1u << p)) && (ui->midi.port[p].cfg.ch & 0x0Fu) == ch) {

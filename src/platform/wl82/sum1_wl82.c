@@ -1731,6 +1731,12 @@ static void s1_main(void) {
         s1_usb_ncm_service();
         s1_wifi_poll();
         s1_drain_ble_midi_bbs(now);
+        {
+            uint32_t trs_pkt;
+            while (s1_board_trs_midi_rx_poll(&trs_pkt)) {
+                s1_handle_ext_midi_ump(trs_pkt, now);
+            }
+        }
         s1_bbs_pump_sync(now);
 
         if (g_defer_act != S1_ACT_NONE && (int32_t)(now - g_defer_at_ms) >= 0) {

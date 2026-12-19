@@ -5495,6 +5495,92 @@ static void test_midi_in(void) {
 
     s1_midi_in_process_ump(&mi, rt_stop, &mix, &ui, 0x03u, S1_MCLK_EXT, 2700u, &out);
     assert(mix.bpm_running == 0u && out.fwd_rt == 0xFCu);
+
+    /* 5. Direct CH11..15 & Selected CH16 (CC80..84) FX (CC42..57) + Mixer/EQ (CC85..93) */
+    s1_midi_in_init(&mi);
+    s1_mixer_init(&mix);
+    mix.master_vol = 180u;
+    mix.master_trim = 200u;
+    mix.master_fx[S1_FX_ECHO].p[1] = 77u; /* verify K2..K4 untouched */
+    mix.ch[0].fx[S1_FX_DRIVE].p[2] = 55u;
+    mix.ch[1].fx[S1_FX_ECHO].p[3]  = 66u;
+    mix.ch[0].solo = 0u;
+    ui.midi.target_mask = 0x03u;
+    ui.midi.port[0].cfg.ch = 11u; /* Ch 12 (0-indexed 11) */
+
+    /* Select Track 2 on CH16 via CC82=127; release CC83=0 is ignored */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 82u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3000u, &out);
+    assert(mi.sel_target == 2u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 83u, 0u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3001u, &out);
+    assert(mi.sel_target == 2u);
+
+    /* Direct CH12 (Track 1) CC45=64 (Drive AMT ~50%), must not alter sel_target or bridge */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 11u, 45u, 64u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3002u, &out);
+    assert(mix.ch[0].fx[S1_FX_DRIVE].p[0] == 129u && mix.ch[0].fx[S1_FX_DRIVE].p[2] == 55u);
+    assert(mi.sel_target == 2u && out.bridge_port_mask == 0u && (out.bbs_dirty_mask & 1u));
+
+    /* Direct CH12 note + mod CC1 still bridge normally to hub synth on Ch 12 */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_note_on(0u, 11u, 60u, 100u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3003u, &out);
+    assert(out.bridge_port_mask == 0x01u && out.bridge_trs == 1u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 11u, 1u, 90u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3004u, &out);
+    assert(out.bridge_port_mask == 0x01u && out.bridge_trs == 1u);
+
+    /* Direct CH11 (Master): CC85 sets trim (not vol!), CC50 Echo SND, CC55-57 & CC88 ignored */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 10u, 85u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3005u, &out);
+    assert(mix.master_trim == 255u && mix.master_vol == 180u && (out.bbs_dirty_mask & (1u << 4)));
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 10u, 50u, 96u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3006u, &out);
+    assert(mix.master_fx[S1_FX_ECHO].p[0] == 193u && mix.master_fx[S1_FX_ECHO].p[1] == 77u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 10u, 88u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3007u, &out);
+    assert(out.bbs_dirty_mask == 0u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 10u, 55u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3008u, &out);
+    assert(out.bbs_dirty_mask == 0u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 10u, 90u, 0u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3009u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 10u, 91u, 64u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3010u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 10u, 92u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3011u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 10u, 93u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3012u, &out);
+    assert(mix.master_eq.low_db == -12 && mix.master_eq.mid_db == 0 &&
+           mix.master_eq.hi_db == 12 && mix.master_eq.mid_frq == 255u);
+
+    /* Direct CH15 (Track 4): CC57 AFB, CC86 pan, CC87 mute, CC88 solo, CC89 bypass */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 14u, 57u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3013u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 14u, 86u, 0u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3014u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 14u, 87u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3015u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 14u, 88u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3016u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 14u, 89u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3017u, &out);
+    assert(mix.ch[3].fx[S1_FX_AFB].p[0] == 255u && mix.ch[3].pan == -64 &&
+           mix.ch[3].mute == 1u && mix.ch[3].solo == 1u && mix.ch[3].fx_bypass == 1u);
+
+    /* Selected CH16 (still Track 2): CC50 Echo SND, CC85 vol, CC90 EQ low, while fixed CC7 still sets Master vol */
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 50u, 96u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3018u, &out);
+    assert(mix.ch[1].fx[S1_FX_ECHO].p[0] == 193u && mix.ch[1].fx[S1_FX_ECHO].p[3] == 66u);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 85u, 0u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3019u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 90u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3020u, &out);
+    s1_midi_in_process_ump(&mi, s1_midi_ump_cc(0u, 15u, 7u, 127u), &mix, &ui, 0x03u, S1_MCLK_MASTER, 3021u, &out);
+    assert(mix.ch[1].level == 0u && mix.ch[1].eq.low_db == 12 && mix.master_vol == 255u);
+
+    /* 6. MIDI 1.0 byte-stream parser (FM-1 TRS MIDI IN): CC, running status, interleaved F8, PC, SysEx skip */
+    s1_midi_byte_parser_t bp;
+    memset(&bp, 0, sizeof(bp));
+    uint32_t pkt = 0u;
+    assert(!s1_midi_in_parse_byte(&bp, 0xBBu, &pkt));  /* Ch 12 CC status */
+    assert(!s1_midi_in_parse_byte(&bp, 45u, &pkt));    /* Drive CC */
+    assert(s1_midi_in_parse_byte(&bp, 0xF8u, &pkt) && pkt == 0x0000F80Fu); /* interleaved RT */
+    assert(s1_midi_in_parse_byte(&bp, 64u, &pkt) && pkt == s1_midi_ump_cc(0u, 11u, 45u, 64u));
+    /* Running status: back-to-back CC45=0 */
+    assert(!s1_midi_in_parse_byte(&bp, 45u, &pkt));
+    assert(s1_midi_in_parse_byte(&bp, 0u, &pkt) && pkt == s1_midi_ump_cc(0u, 11u, 45u, 0u));
+    /* 2-byte Program Change */
+    assert(!s1_midi_in_parse_byte(&bp, 0xCFu, &pkt));
+    assert(s1_midi_in_parse_byte(&bp, 1u, &pkt) && pkt == s1_midi_ump_pgm(0u, 15u, 1u));
+    /* SysEx ignored cleanly, followed by valid CC */
+    assert(!s1_midi_in_parse_byte(&bp, 0xF0u, &pkt));
+    assert(!s1_midi_in_parse_byte(&bp, 0x7Eu, &pkt));
+    assert(!s1_midi_in_parse_byte(&bp, 0x01u, &pkt));
+    assert(!s1_midi_in_parse_byte(&bp, 0xF7u, &pkt));
+    assert(!s1_midi_in_parse_byte(&bp, 0x05u, &pkt)); /* orphan data ignored after F7 */
+    assert(!s1_midi_in_parse_byte(&bp, 0xBFu, &pkt));
+    assert(!s1_midi_in_parse_byte(&bp, 80u, &pkt));
+    assert(s1_midi_in_parse_byte(&bp, 127u, &pkt) && pkt == s1_midi_ump_cc(0u, 15u, 80u, 127u));
 }
 
 int main(void) {

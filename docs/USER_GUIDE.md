@@ -413,23 +413,28 @@ Inside the LCD pane:
 - **`Full`** toggles fullscreen, and **`Clean`** hides the top bar and LCD bar (double-click/tap the LCD screen or press **`Esc`** to restore).
 - **Direct URL parameters:** append `?view=bbs|both|lcd`, `&clean=1`, `&bg=0` (transparent page background for OBS layering), or `&screen=mixer|midi|tech|glo` (for example `http://sum1.local/?view=lcd` or `http://sum1.local/?view=lcd&clean=1&bg=0`).
 
-## BLE-MIDI & USB-Device MIDI Controller / Remote Control
+## BLE-MIDI, TRS MIDI In & USB-Device MIDI Remote Control
 
-SUM-1 speaks standard MIDI over **BLE-MIDI (`SUM-1 XXXX`)** (while mixing USB Host audio) and **USB-Device MIDI** (when plugged into a PC in `DEVICE (PC)` or `AUTO` mode). If a standard DAW, synth app, or controller connects instead of BBS, SUM-1 keeps BBS telemetry muted automatically so only clean MIDI traffic flows:
+SUM-1 speaks standard MIDI over **BLE-MIDI (`SUM-1 XXXX`)** (while mixing USB Host audio), **USB-Device MIDI** (when plugged into a PC in `DEVICE (PC)` or `AUTO` mode), and **FM-1 3.5 mm TRS MIDI IN** (SMK-37 has TRS MIDI OUT only). If a standard DAW, synth app, or controller connects instead of BBS, SUM-1 keeps BBS telemetry muted automatically so only clean MIDI traffic flows:
 
 - **MIDI Out (SUM-1 → DAW / iPad / Phone):** Notes, CCs, Pitch/Mod wheels, Sustain, Program Change, and 24 PPQN Clock (`MIDI CLK = MASTER`) mirror out over BLE-MIDI and USB-Device MIDI.
+- **Direct Target Control (`CH 11–15`):** `CH 11` = **Master**, `CH 12–15` = **CH1–CH4**. Send FX amounts (**`CC 42–57`**) or Mixer/EQ (**`CC 85–93`**) straight to that bus without affecting the selected `CH 16` target (notes and all other CCs on `CH 11–15` still bridge normally).
 - **MIDI In — Channels 1–15 (Bridge & Vocoder fallback):** Forwarded to any USB-MIDI hub port (`P1`–`P4`) configured on that channel (or the active/layered `SEQ` target if none match) and SMK-37 TRS Out. When Vocoder (`LFO`) is active and no hub synth matches the channel, Notes + Sustain (`CC#64`) play the Vocoder polyphonically.
-- **MIDI In — Channel 16 (Dedicated Mixer Remote + Vocoder):** Never bridged out to synths; controls SUM-1 directly:
+- **MIDI In — Channel 16 (Selected Target, Fixed Remote & Vocoder):** Never bridged out to synths; controls SUM-1 directly:
 
-| Message (Ch 16) | Target |
-| --- | --- |
-| **Note On/Off**, **CC#64**, **CC#120/123** | Polyphonic Vocoder (`LFO`) play, sustain, and panic |
-| **Program Change `0` / `1`** | Recall **Quick Mix Scene 1 / 2** |
-| **CC `20–23`** / **`24–27`** | **CH1–CH4** Level / Pan (`64` = center) |
-| **CC `28–31`** / **`102–105`** / **`106–109`** | **CH1–CH4** Mute / Solo / FX Bypass (`≥ 64` = on) |
-| **CC `7`** / **`10`** / **`11`** | **Master** Volume / Balance / Trim |
-| **CC `12`** / **`14`** / **`15`** | **Master** FX Bypass / Mute / Smooth Fade (`≥ 64` = on) |
-| **CC `9`** | **Tap Tempo** (rising edge `≥ 64`) |
+| Message | Channel | Target |
+| --- | --- | --- |
+| **CC `80–84`** (`≥ 64`; `0–63` ignored) | Ch 16 | Select target for Ch 16 CCs: `80` Master, `81–84` CH1–CH4 |
+| **CC `42–57`** (`0–127`, `0` = off) | Ch 11–16 | **FX `K1` amounts:** `42` LP · `43` HP · `44` CR · `45` DR · `46` GT · `47` TR · `48` MN · `49` KL · `50` EC · `51` RV · `52` CP · `53` PH · `54` ST · `55` TN* · `56` CH* · `57` FB* (*track only; `K2–K4` unchanged*) |
+| **CC `85` / `86` / `87` / `88`* / `89`** | Ch 11–16 | **Volume (Master Trim)** / **Pan** (`64` center) / **Mute** / **Solo*** / **FX Bypass** (`≥ 64` = on) |
+| **CC `90` / `91` / `92` / `93`** | Ch 11–16 | **EQ** Low / Mid / High (`-12..+12 dB`, `64 = 0 dB`) / Mid Freq (`0–127`) |
+| **Note On/Off**, **CC#64**, **CC#120/123** | Ch 16 | Polyphonic Vocoder (`LFO`) play, sustain, and panic |
+| **Program Change `0` / `1`** | Ch 16 | Recall **Quick Mix Scene 1 / 2** |
+| **CC `20–23`** / **`24–27`** | Ch 16 | **CH1–CH4** Level / Pan (`64` = center) |
+| **CC `28–31`** / **`102–105`** / **`106–109`** | Ch 16 | **CH1–CH4** Mute / Solo / FX Bypass (`≥ 64` = on) |
+| **CC `7`** / **`10`** / **`11`** | Ch 16 | **Master** Volume / Balance / Trim |
+| **CC `12`** / **`14`** / **`15`** | Ch 16 | **Master** FX Bypass / Mute / Smooth Fade (`≥ 64` = on) |
+| **CC `9`** | Ch 16 | **Tap Tempo** (rising edge `≥ 64`) |
 
 ## Settings (GLO screen)
 

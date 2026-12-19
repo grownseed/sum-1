@@ -264,3 +264,8 @@ static inline void s1_board_trs_midi_rt(uint8_t byte) {
 static inline void s1_board_trs_midi_poll(void) {
     smk37_trs_midi_poll();
 }
+
+static inline bool s1_board_trs_midi_rx_poll(uint32_t *ump_out) {
+    (void)ump_out;
+    return false; /* SMK-37 has TRS MIDI OUT only; PH8 is a matrix row */
+}

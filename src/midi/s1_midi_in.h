@@ -31,6 +31,7 @@ typedef struct {
     uint8_t  voc_sust[S1_MIDI_IN_VOC_MAX];
     uint8_t  voc_sustain;
     uint8_t  tap_prev;
+    uint8_t  sel_target; /* CH 16 target: 0=Master, 1..4=Track 1..4 */
 
     /* External 24 PPQN MIDI clock BPM estimator */
     uint32_t clk_ts[S1_MIDI_IN_CLK_WIN];
@@ -53,6 +54,16 @@ typedef struct {
 void s1_midi_in_init(s1_midi_in_t *mi);
 void s1_midi_in_reset_clk(s1_midi_in_t *mi);
 void s1_midi_in_clear_voc(s1_midi_in_t *mi, s1_ui_t *ui, s1_mixer_t *mix);
+
+typedef struct {
+    uint8_t status;   /* running channel status (0x80..0xEF), 0=none */
+    uint8_t data[2];
+    uint8_t need;     /* expected data bytes for current status (1 or 2) */
+    uint8_t got;      /* collected data bytes so far */
+    uint8_t in_sysex; /* 1 while skipping SysEx (0xF0..0xF7) */
+} s1_midi_byte_parser_t;
+
+bool s1_midi_in_parse_byte(s1_midi_byte_parser_t *p, uint8_t b, uint32_t *ump_out);
 
 void s1_midi_in_process_ump(s1_midi_in_t *mi,
                             uint32_t ump,

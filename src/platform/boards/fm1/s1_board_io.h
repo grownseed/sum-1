@@ -7,6 +7,13 @@
 #include <string.h>
 #include "fm1_input.h"
 #include "fm1_adc.h"
+#include "fm1_uart.h"
+
+#define S1_FM1_TRS_RX_LEN 256u
+static volatile uint8_t      g_fm1_trs_rx_ring[S1_FM1_TRS_RX_LEN] __attribute__((aligned(16)));
+static uint32_t              g_fm1_trs_rx_rd;
+static uint32_t              g_fm1_trs_rx_avail;
+static s1_midi_byte_parser_t g_fm1_trs_parser;
 
 /* Battery EMA + Master pot ADC cache */
 static int32_t  g_batt_ema_x16;
@@ -72,6 +79,10 @@ static void s1_board_init(int (*trim_read_fn)(uint32_t off, void *dst, uint32_t 
     (void)trim_read_fn;
     fm1_input_init();
     fm1_adc_init();
+    g_fm1_trs_rx_rd    = 0u;
+    g_fm1_trs_rx_avail = 0u;
+    memset(&g_fm1_trs_parser, 0, sizeof(g_fm1_trs_parser));
+    fm1_uart1_midi_init(g_fm1_trs_rx_ring, S1_FM1_TRS_RX_LEN);
 }
 
 static inline void s1_board_tick_10khz(void) {
@@ -139,3 +150,25 @@ static inline void s1_board_flush_post_lcd(void) {}
 static inline void s1_board_trs_midi_ump(uint32_t ump) { (void)ump; }
 static inline void s1_board_trs_midi_rt(uint8_t byte) { (void)byte; }
 static inline void s1_board_trs_midi_poll(void) {}
+
+static bool s1_board_trs_midi_rx_poll(uint32_t *ump_out) {
+    uint32_t got = fm1_uart1_rx_take();
+    if (got > 0u) {
+        g_fm1_trs_rx_avail += got;
+        if (g_fm1_trs_rx_avail > S1_FM1_TRS_RX_LEN) {
+            uint32_t drop = g_fm1_trs_rx_avail - S1_FM1_TRS_RX_LEN;
+            g_fm1_trs_rx_rd    = (g_fm1_trs_rx_rd + drop) & (S1_FM1_TRS_RX_LEN - 1u);
+            g_fm1_trs_rx_avail = S1_FM1_TRS_RX_LEN;
+        }
+        __asm__ volatile("ssync" ::: "memory");
+    }
+    while (g_fm1_trs_rx_avail > 0u) {
+        uint8_t b = g_fm1_trs_rx_ring[g_fm1_trs_rx_rd];
+        g_fm1_trs_rx_rd = (g_fm1_trs_rx_rd + 1u) & (S1_FM1_TRS_RX_LEN - 1u);
+        g_fm1_trs_rx_avail--;
+        if (s1_midi_in_parse_byte(&g_fm1_trs_parser, b, ump_out)) {
+            return true;
+        }
+    }
+    return false;
+}
