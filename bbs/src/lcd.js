@@ -58,19 +58,19 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     if (nch <= 1) rg(x + 2); else { rg(x); rg(x + 5); }
   };
   const kC = (p, lbl, val, bv, lo, hi, lc, vc, bc, bd = bOff, bn = 0, bf = drk) => {
-    const cx = 10 + (p & 1) * 112, cy = 172 + (p >> 1) * 32;
-    B(cx, cy, 108, 30, '#0e141a', bd);
+    const cx = 5 + (p & 1) * 116, cy = 171 + (p >> 1) * 34;
+    B(cx, cy, 114, 31, '#0e141a', bd);
     T(cx + 4, cy + 3, `K${kB + p}`, dim, 6.5);
-    if (bn) P(cx + 4, cy + 11, 12, 9, lc, bf, String(bn)); else T(cx + 4, cy + 12, lbl, lc, 6.5);
-    T(cx + 104, cy + 4, String(val), vc, 13, 'right');
-    F(cx + 4, cy + 22, 100, 5, mBg);
+    if (bn) P(cx + 4, cy + 12, 12, 9, lc, bf, String(bn)); else T(cx + 4, cy + 12, lbl, lc, 6.5);
+    T(cx + 110, cy + 4, String(val), vc, 13, 'right');
+    F(cx + 4, cy + 23, 106, 5, mBg);
     if (hi > lo) {
       const v = cl(bv, lo, hi), sp = hi - lo;
       if (lo < 0 && hi > 0) {
-        const zx = cx + 4 + Math.round((-lo * 100) / sp), vx = cx + 4 + Math.round(((v - lo) * 100) / sp);
-        if (vx !== zx) F(Math.min(vx, zx), cy + 22, Math.abs(vx - zx), 5, bc);
-        F(zx, cy + 21, 1, 7, dim);
-      } else F(cx + 4, cy + 22, Math.round(((v - lo) * 100) / sp), 5, bc);
+        const zx = cx + 4 + Math.round((-lo * 106) / sp), vx = cx + 4 + Math.round(((v - lo) * 106) / sp);
+        if (vx !== zx) F(Math.min(vx, zx), cy + 23, Math.abs(vx - zx), 5, bc);
+        F(zx, cy + 22, 1, 7, dim);
+      } else F(cx + 4, cy + 23, Math.round(((v - lo) * 106) / sp), 5, bc);
     }
   };
 
@@ -179,12 +179,12 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     const eKm = st.vocCh >= 0 ? 3 : km;
     const mstMuted = m.mute || !m.dacEnabled;
     const mBrd = mstMuted ? red : sc < 0 ? acc : bOn;
-    B(6, 24, 228, 24, mstMuted ? cMute : cOn, mBrd);
-    if (sc < 0) R(7, 25, 226, 22, mBrd);
-    P(10, 26, 24, 9, mstMuted ? red : sc < 0 ? acc : '#245458', (mstMuted || sc < 0) ? bg : fg, 'MST');
-    const mrtxt = `${formatPan(m.pan || 0)} ${pad(pct(m.vol))}%`, mrx = Math.max(172, 230 - mrtxt.length * 6);
-    T(230, 27, mrtxt, sc < 0 ? acc : fg, 7, 'right');
-    let mbx = 40; const mbmax = mrx - 36;
+    B(2, 24, 236, 24, mstMuted ? cMute : cOn, mBrd);
+    if (sc < 0) R(3, 25, 234, 22, mBrd);
+    P(6, 26, 24, 9, mstMuted ? red : sc < 0 ? acc : '#245458', (mstMuted || sc < 0) ? bg : fg, 'MST');
+    const mrtxt = `${formatPan(m.pan || 0)} ${pad(pct(m.vol))}%`, mrx = Math.max(176, 234 - mrtxt.length * 6);
+    T(234, 27, mrtxt, sc < 0 ? acc : fg, 7, 'right');
+    let mbx = 36; const mbmax = mrx - 36;
     const mB = (t, b, f, w) => { if (mbx + w <= mbmax) { P(mbx, 26, w, 9, b, f, t); mbx += w + 2; } };
     if (mstMuted) mB('MUTED', red, bg, 32);
     if (m.fxBypass) mB('BYP', amb, bg, 20);
@@ -204,20 +204,20 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
 
     const anySolo = st.ch.some((c) => c.active && c.solo);
     st.ch.forEach((c, i) => {
-      const cy = 50 + i * 26, sel = sc === i, sDim = c.active && anySolo && !c.solo;
-      B(6, cy, 228, 24, !c.active ? cOff : c.mute ? cMute : cOn, sel ? amb : (c.active && !sDim) ? bOn : bOff);
-      if (sel) R(7, cy + 1, 226, 22, amb);
-      P(10, cy + 2, 12, 9, !c.active ? '#242c34' : sel ? amb : c.mute ? red : c.solo ? cyn : sDim ? '#40525c' : acc, !c.active ? '#9cacb8' : (sDim && !sel && !c.mute ? fg : drk), String(i + 1));
+      const cy = 49 + i * 25, sel = sc === i, sDim = c.active && anySolo && !c.solo;
+      B(2, cy, 236, 24, !c.active ? cOff : c.mute ? cMute : cOn, sel ? amb : (c.active && !sDim) ? bOn : bOff);
+      if (sel) R(3, cy + 1, 234, 22, amb);
+      P(6, cy + 2, 12, 9, !c.active ? '#242c34' : sel ? amb : c.mute ? red : c.solo ? cyn : sDim ? '#40525c' : acc, !c.active ? '#9cacb8' : (sDim && !sel && !c.mute ? fg : drk), String(i + 1));
       if (!c.active) {
         const mp = st.midi.ports[i];
-        if (mp && mp.connected) { T(26, cy + 3, `MIDI: ${(mp.name || 'DEV').slice(0, 10)}`, cyn, 7); T(168, cy + 3, 'SEQ:CTRL', dim, 7); }
-        else { T(26, cy + 3, 'UNPLUGGED', gry, 7); F(92, cy + 2, 98, 4, '#12161a'); F(92, cy + 7, 98, 4, '#12161a'); }
+        if (mp && mp.connected) { T(22, cy + 3, `MIDI: ${(mp.name || 'DEV').slice(0, 10)}`, cyn, 7); T(172, cy + 3, 'SEQ:CTRL', dim, 7); }
+        else { T(22, cy + 3, 'UNPLUGGED', gry, 7); F(88, cy + 2, 104, 4, '#12161a'); F(88, cy + 7, 104, 4, '#12161a'); }
         return;
       }
-      chI(24, cy + 2, c.srcChannels || 2, c.srcRate || 44100, sDim);
-      const rtxt = `${formatPan(c.pan)} ${pad(pct(c.level, 200))}%`, rx = Math.max(172, 230 - rtxt.length * 6);
-      T(230, cy + 3, rtxt, sel ? amb : sDim ? dim : fg, 7, 'right');
-      let bx = 40; const bmax = rx - 36;
+      chI(20, cy + 2, c.srcChannels || 2, c.srcRate || 44100, sDim);
+      const rtxt = `${formatPan(c.pan)} ${pad(pct(c.level, 200))}%`, rx = Math.max(176, 234 - rtxt.length * 6);
+      T(234, cy + 3, rtxt, sel ? amb : sDim ? dim : fg, 7, 'right');
+      let bx = 36; const bmax = rx - 36;
       const cB = (t, b, f, w) => { if (bx + w <= bmax) { P(bx, cy + 2, w, 9, b, f, t); bx += w + 2; } };
       if (c.mute) cB('M', red, bg, 11);
       if (c.solo) cB('S', cyn, bg, 11);
@@ -230,27 +230,35 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       fxR(cy + 13, c.fx, true, sel, st.focusedFx, km !== 1, false, c.fxBypass);
     });
 
-    const py = 154, vch = st.vocCh >= 0 ? st.vocCh : 0;
+    const py = 149, vch = st.vocCh >= 0 ? st.vocCh : 0;
     const dFx = (sc < 0 && st.focusedFx >= 13) ? 0 : (st.focusedFx || 0), ep = (sys.editPage || 0) & 1;
-    B(6, py, 228, 85, cOn, eKm === 3 ? mag : eKm === 2 ? cyn : eKm === 4 ? amb : eKm === 0 ? acc : bOn);
-    F(7, py + 15, 226, 1, bOff);
+    B(2, py, 236, 90, cOn, eKm === 3 ? mag : eKm === 2 ? cyn : eKm === 4 ? amb : eKm === 0 ? acc : bOn);
+    F(3, py + 19, 234, 1, bOff);
     const hdr = eKm === 3 ? [`CH${vch + 1} VOC`, mag] : eKm === 4 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} EQ`, amb] : eKm === 2 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} EDIT ${ep + 1}/2`, cyn] : eKm === 1 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} ${FX_META[dFx].name}`, amb] : ['MIX LEVELS', acc];
-    T(10, py + 4, hdr[0], hdr[1], 7);
+    T(6, py + 3, hdr[0], hdr[1], 13);
     if (eKm === 3) {
       const vc = st.ch[vch].voc, rt = vc.keyOvr ? vc.root : m.songRoot, scl = vc.keyOvr ? vc.scale : m.songScale;
       const nts = (st.vocNotes || []).filter((n) => n > 0).map(nn).join(' ');
-      T(230, py + 4, nts || `${VOC_ROOTS[rt]} ${VOC_SCALES[scl]} ${st.vocHold ? 'HLD' : 'MIX'}:${pct(vc.mix)}%`, st.vocHold ? amb : dim, 7, 'right');
+      T(234, py + 6, nts || `${VOC_ROOTS[rt]} ${VOC_SCALES[scl]} ${st.vocHold ? 'HLD' : 'MIX'}:${pct(vc.mix)}%`, st.vocHold ? amb : dim, 7, 'right');
     } else if (eKm === 4) {
-      T(230, py + 4, isSmk ? 'KBK:OUT HOLD:RST' : 'F#5:OUT HOLD:RST', dim, 6.5, 'right');
+      T(234, py + 6, isSmk ? 'KBK:OUT HOLD:RST' : 'F#5:OUT HOLD:RST', dim, 6.5, 'right');
     } else if (eKm === 1 && sc >= 0 && dFx === 13) {
       const tn = st.tuner;
       if (tn && tn.voiced && tn.midi > 0) {
         const cv = cl(tn.cents, -50, 50), tc = Math.abs(cv) <= 5 ? acc : amb;
-        F(64, py + 5, 44, 5, mBg); F(86, py + 4, 1, 7, dim);
-        F(64 + Math.round(((cv + 50) * 41) / 100), py + 5, 3, 5, tc);
-        T(230, py + 4, `${nn(tn.midi)} ${sgn(cv)}c`, tc, 7, 'right');
-      } else T(230, py + 4, `TUNER (${LCD_RG[(st.ch[sc].voc.octave + 1) % 3] || 'ALT'})`, dim, 7, 'right');
-    } else T(230, py + 4, `K${kB}-K${kB + 3} · ${isSmk ? 'PAR' : 'EDT'}:PG`, dim, 6.5, 'right');
+        F(154, py + 2, 80, 5, mBg); F(194, py + 1, 1, 7, dim);
+        F(154 + Math.round(((cv + 50) * 77) / 100), py + 2, 3, 5, tc);
+        T(234, py + 10, `${nn(tn.midi)} ${sgn(cv)}c`, tc, 7, 'right');
+      } else T(234, py + 6, `TUNER (${LCD_RG[(st.ch[sc].voc.octave + 1) % 3] || 'ALT'})`, dim, 7, 'right');
+    } else if (eKm === 2) {
+      T(234, py + 2, isSmk ? 'PARA:PG' : 'EDIT:PG', dim, 6.5, 'right');
+      T(234, py + 10, 'HOLD:RST', dim, 6.5, 'right');
+    } else if (eKm === 0) {
+      T(234, py + 2, isSmk ? 'PAD:FX' : 'KEY:FX', dim, 6.5, 'right');
+      T(234, py + 10, isSmk ? 'PATCH+P:SC' : 'EDIT:CFG', dim, 6.5, 'right');
+    } else {
+      T(234, py + 6, isSmk ? 'HOLD PAD:RST' : 'HOLD KEY:RST', dim, 6.5, 'right');
+    }
 
     if (eKm === 3) {
       const vc = st.ch[vch].voc;

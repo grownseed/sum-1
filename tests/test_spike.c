@@ -986,10 +986,10 @@ static void test_ui_controls_leds_and_screens(void) {
     assert(mix.ch[0].level == 208u && mix.ch[2].level == 176u && mix.ch[3].level == 248u);
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 50u);
     assert(fb[220 * S1_FB_W + 20] != 0u);
-    assert(fb[24 * S1_FB_W + 6] == s1_rgb(56, 255, 196));
-    assert(fb[47 * S1_FB_W + 6] == s1_rgb(56, 255, 196));
-    assert(fb[48 * S1_FB_W + 6] == s1_rgb(0, 0, 0));
-    assert(fb[50 * S1_FB_W + 6] == s1_rgb(72, 148, 152));
+    assert(fb[24 * S1_FB_W + 2] == s1_rgb(56, 255, 196));
+    assert(fb[47 * S1_FB_W + 2] == s1_rgb(56, 255, 196));
+    assert(fb[48 * S1_FB_W + 2] == s1_rgb(0, 0, 0));
+    assert(fb[49 * S1_FB_W + 2] == s1_rgb(72, 148, 152));
 
     /* 2. Master FX workflow: press W9 (ECHO) -> auto-switches to FX mode, stays at 0% until K1 turns */
     memset(&in, 0, sizeof(in));
@@ -1092,8 +1092,8 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_compute_leds(&ui, &mix, 0u, &leds);
     assert(leds.key[s1_fx_white_keys[S1_FX_AFB]] == 2u);
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1340u); /* MIXER with CH1 AFB active */
-    assert(fb[24 * S1_FB_W + 6] == s1_rgb(72, 148, 152));
-    assert(fb[50 * S1_FB_W + 6] == s1_rgb(255, 208, 64));
+    assert(fb[24 * S1_FB_W + 2] == s1_rgb(72, 148, 152));
+    assert(fb[49 * S1_FB_W + 2] == s1_rgb(255, 208, 64));
 
     /* Long-press W16 resets CH1 Anti-FB, and Master guard blocks AFB on Master */
     memset(&in, 0, sizeof(in));
@@ -1482,8 +1482,8 @@ static void test_ui_controls_leds_and_screens(void) {
     mix.master_eq.hi_db = 2;
     ui.selected_ch = 0;
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1755u);
-    assert(fb[76 * S1_FB_W + 6] == s1_rgb(48, 58, 66)); /* CH2 dimmed border */
-    assert(fb[63 * S1_FB_W + 9] == s1_rgb(156, 126, 68)); /* CH1 bypassed LP tag dimmed */
+    assert(fb[74 * S1_FB_W + 2] == s1_rgb(48, 58, 66)); /* CH2 dimmed border */
+    assert(fb[62 * S1_FB_W + 9] == s1_rgb(156, 126, 68)); /* CH1 bypassed LP tag dimmed */
     /* Verify smooth warm-thermal FX intensity gradient when not bypassed */
     mix.ch[0].fx_bypass = 0u;
     mix.ch[0].fx[S1_FX_LPF].p[0]   = 10u;
@@ -1491,10 +1491,10 @@ static void test_ui_controls_leds_and_screens(void) {
     mix.ch[0].fx[S1_FX_CRUSH].p[0] = 255u;
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1756u);
     {
-        uint16_t c_lo = fb[63 * S1_FB_W + 9];
-        uint16_t c_md = fb[63 * S1_FB_W + 23];
+        uint16_t c_lo = fb[62 * S1_FB_W + 9];
+        uint16_t c_md = fb[62 * S1_FB_W + 23];
         uint16_t c_hi = 0u;
-        for (int y = 63; y < 70 && !c_hi; y++) {
+        for (int y = 62; y < 69 && !c_hi; y++) {
             for (int x = 37; x < 48; x++) {
                 uint16_t px = fb[y * S1_FB_W + x];
                 if (px != s1_rgb(10, 14, 18)) { c_hi = px; break; }
@@ -1506,16 +1506,16 @@ static void test_ui_controls_leds_and_screens(void) {
     }
     mix.ch[0].fx_bypass = 1u;
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 1757u);
-    assert(fb[63 * S1_FB_W + 9] == s1_rgb(156, 126, 68));
-    assert(fb[63 * S1_FB_W + 23] == s1_rgb(156, 126, 68));
+    assert(fb[62 * S1_FB_W + 9] == s1_rgb(156, 126, 68));
+    assert(fb[62 * S1_FB_W + 23] == s1_rgb(156, 126, 68));
     mix.ch[0].fx[S1_FX_HPF].p[0]   = 0u;
     mix.ch[0].fx[S1_FX_CRUSH].p[0] = 0u;
     mix.ch[0].fx[S1_FX_LPF].p[0]   = 128u;
     assert(fb[26 * S1_FB_W + 55] != s1_rgb(0, 0, 0));     /* Master badges drawn */
     {
         bool found_icon = false;
-        for (int y = 52; y < 61 && !found_icon; y++) {
-            for (int x = 24; x < 37; x++) {
+        for (int y = 51; y < 60 && !found_icon; y++) {
+            for (int x = 20; x < 33; x++) {
                 uint16_t px = fb[y * S1_FB_W + x];
                 if (px == s1_rgb(96, 232, 255) || px == s1_rgb(80, 255, 152) || px == s1_rgb(255, 208, 64)) {
                     found_icon = true;
@@ -1527,7 +1527,7 @@ static void test_ui_controls_leds_and_screens(void) {
     }
     if (!mix.ch[2].active) {
         for (int x = 9; x < 220; x++) {
-            assert(fb[(102 + 13) * S1_FB_W + x] == s1_rgb(4, 6, 8)); /* Unplugged CH3 has no FX row */
+            assert(fb[(99 + 13) * S1_FB_W + x] == s1_rgb(4, 6, 8)); /* Unplugged CH3 has no FX row */
         }
     }
     mix.ch[0].solo = 0u;
@@ -4143,8 +4143,8 @@ static void test_store_scene_persistence_and_tuner(void) {
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 120u);
     {
         bool found_needle = false;
-        for (int x = 64; x < 108; x++) {
-            if (fb[160 * S1_FB_W + x] == s1_rgb(56, 255, 196)) { found_needle = true; break; }
+        for (int x = 154; x < 234; x++) {
+            if (fb[153 * S1_FB_W + x] == s1_rgb(56, 255, 196)) { found_needle = true; break; }
         }
         assert(found_needle);
     }

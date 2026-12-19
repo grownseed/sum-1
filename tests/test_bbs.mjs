@@ -669,9 +669,9 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
     st.ch[0].fxBypass = false;
     ops.length = 0;
     renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
-    const fxLo = ops.find((o) => o[0] === 'txt' && o[1] === 'LP' && o[3] === 63);
-    const fxMd = ops.find((o) => o[0] === 'txt' && o[1] === 'HP' && o[3] === 63);
-    const fxHi = ops.find((o) => o[0] === 'txt' && o[1] === 'CR' && o[3] === 63);
+    const fxLo = ops.find((o) => o[0] === 'txt' && o[1] === 'LP' && o[3] === 62);
+    const fxMd = ops.find((o) => o[0] === 'txt' && o[1] === 'HP' && o[3] === 62);
+    const fxHi = ops.find((o) => o[0] === 'txt' && o[1] === 'CR' && o[3] === 62);
     assert.ok(fxLo && fxMd && fxHi);
     assert.ok(fxLo[4].startsWith('rgb(255,') && fxMd[4].startsWith('rgb(255,') && fxHi[4].startsWith('rgb(255,'));
     assert.notEqual(fxLo[4], fxMd[4]);
@@ -682,7 +682,7 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
     ops.length = 0;
     renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
     for (const tag of ['LP', 'HP', 'CR']) {
-      const hit = ops.find((o) => o[0] === 'txt' && o[1] === tag && o[3] === 63);
+      const hit = ops.find((o) => o[0] === 'txt' && o[1] === tag && o[3] === 62);
       assert.ok(hit && hit[4] === '#9c7e44', `Expected bypassed ${tag} tag to be #9c7e44`);
     }
     st.ch[0].fxBypass = false;

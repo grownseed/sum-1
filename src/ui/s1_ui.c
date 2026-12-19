@@ -186,14 +186,14 @@ typedef struct {
 } s1_kcard_t;
 
 static void draw_k_card(uint16_t *fb, uint8_t p, const s1_kcard_t *c) {
-    int cx = 10 + (int)(p & 1u) * 112;
-    int cy = 172 + (int)(p >> 1) * 32;
+    int cx = 5 + (int)(p & 1u) * 116;
+    int cy = 171 + (int)(p >> 1) * 34;
     uint16_t bg_c = s1_rgb(14, 20, 26);
     uint16_t m_bg = s1_rgb(22, 28, 34);
     uint16_t dim  = s1_rgb(176, 198, 210);
 
-    s1_fill(fb, cx, cy, 108, 30, bg_c);
-    s1_rect(fb, cx, cy, 108, 30, c->brd_col);
+    s1_fill(fb, cx, cy, 114, 31, bg_c);
+    s1_rect(fb, cx, cy, 114, 31, c->brd_col);
 
     char ktag[4];
     ktag[0] = 'K';
@@ -202,32 +202,32 @@ static void draw_k_card(uint16_t *fb, uint8_t p, const s1_kcard_t *c) {
     s1_text(fb, cx + 4, cy + 3, ktag, dim, 1);
     if (c->badge_num > 0u) {
         char bn[2] = { (char)('0' + c->badge_num), '\0' };
-        s1_fill(fb, cx + 4, cy + 11, 12, 9, c->lbl_col);
-        s1_text(fb, cx + 7, cy + 12, bn, c->badge_fg, 1);
+        s1_fill(fb, cx + 4, cy + 12, 12, 9, c->lbl_col);
+        s1_text(fb, cx + 7, cy + 13, bn, c->badge_fg, 1);
     } else {
         s1_text(fb, cx + 4, cy + 12, c->lbl, c->lbl_col, 1);
     }
 
-    int vx = cx + 104 - (int)strlen(c->val) * 12;
+    int vx = cx + 110 - (int)strlen(c->val) * 12;
     if (vx < cx + 28) vx = cx + 28;
     s1_text(fb, vx, cy + 4, c->val, c->val_col, 2);
 
     if (c->bar_max <= c->bar_min) {
-        s1_fill(fb, cx + 4, cy + 22, 100, 5, m_bg);
+        s1_fill(fb, cx + 4, cy + 23, 106, 5, m_bg);
         return;
     }
     int v = clamp_i(c->bar_val, c->bar_min, c->bar_max);
     int span = c->bar_max - c->bar_min;
     if (c->bar_min < 0 && c->bar_max > 0) {
-        int zx = cx + 4 + ((-c->bar_min) * 100) / span;
-        int vx_px = cx + 4 + ((v - c->bar_min) * 100) / span;
-        s1_fill(fb, cx + 4, cy + 22, 100, 5, m_bg);
-        if (vx_px > zx)      s1_fill(fb, zx, cy + 22, vx_px - zx, 5, c->bar_col);
-        else if (vx_px < zx) s1_fill(fb, vx_px, cy + 22, zx - vx_px, 5, c->bar_col);
-        s1_fill(fb, zx, cy + 21, 1, 7, dim);
+        int zx = cx + 4 + ((-c->bar_min) * 106) / span;
+        int vx_px = cx + 4 + ((v - c->bar_min) * 106) / span;
+        s1_fill(fb, cx + 4, cy + 23, 106, 5, m_bg);
+        if (vx_px > zx)      s1_fill(fb, zx, cy + 23, vx_px - zx, 5, c->bar_col);
+        else if (vx_px < zx) s1_fill(fb, vx_px, cy + 23, zx - vx_px, 5, c->bar_col);
+        s1_fill(fb, zx, cy + 22, 1, 7, dim);
     } else {
         uint16_t bv = (uint16_t)(((int32_t)(v - c->bar_min) * 32767) / span);
-        s1_bar(fb, cx + 4, cy + 22, 100, 5, bv, c->bar_col, m_bg);
+        s1_bar(fb, cx + 4, cy + 23, 106, 5, bv, c->bar_col, m_bg);
     }
 }
 
@@ -2681,6 +2681,12 @@ static void draw_pill(uint16_t *fb, int *bx, int y, int bmax, int w,
     *bx += w + 2;
 }
 
+static void draw_rtext(uint16_t *fb, int y, const char *s, uint16_t col) {
+    int x = 234 - (int)strlen(s) * 6;
+    if (x < 6) x = 6;
+    s1_text(fb, x, y, s, col, 1);
+}
+
 static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t *mix,
                                 const s1_sched_t *sched, const s1_sys_status_t *sys,
                                 uint32_t now_ms) {
@@ -2712,26 +2718,26 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         bool mst_scope = (scope < 0);
         bool mst_muted = (mix->master_mute != 0u || !mix->dac_enabled);
 
-        s1_fill(fb, 6, my, 228, 24, mst_muted ? card_mute : card_on);
+        s1_fill(fb, 2, my, 236, 24, mst_muted ? card_mute : card_on);
         uint16_t m_brd = mst_muted ? red : (mst_scope ? acc : brd_on);
-        s1_rect(fb, 6, my, 228, 24, m_brd);
+        s1_rect(fb, 2, my, 236, 24, m_brd);
         if (mst_scope) {
-            s1_rect(fb, 7, my + 1, 226, 22, m_brd);
+            s1_rect(fb, 3, my + 1, 234, 22, m_brd);
         }
 
         uint16_t mst_bg = mst_muted ? red : (mst_scope ? acc : s1_rgb(36, 84, 88));
         uint16_t mst_fg = (mst_muted || mst_scope) ? bg : fg;
-        s1_fill(fb, 10, my + 2, 24, 9, mst_bg);
-        s1_text(fb, 13, my + 3, "MST", mst_fg, 1);
+        s1_fill(fb, 6, my + 2, 24, 9, mst_bg);
+        s1_text(fb, 9, my + 3, "MST", mst_fg, 1);
 
         char pbuf[8], rbuf[16];
         fmt_pan(mix->master_pan, pbuf, sizeof(pbuf));
         snprintf(rbuf, sizeof(rbuf), "%s %3u%%", pbuf, (unsigned)(((int)mix->master_vol * 100 + 127) / 255));
-        int mrx = 230 - (int)strlen(rbuf) * 6;
-        if (mrx < 172) mrx = 172;
+        int mrx = 234 - (int)strlen(rbuf) * 6;
+        if (mrx < 176) mrx = 176;
         s1_text(fb, mrx, my + 3, rbuf, mst_scope ? acc : fg, 1);
 
-        int mbx = 40;
+        int mbx = 36;
         int mbmax = mrx - 36;
         if (mst_muted) {
             draw_pill(fb, &mbx, my, mbmax, 34, "MUTED", red, bg);
@@ -2784,23 +2790,23 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                           true, mix->master_fx_bypass != 0u);
     }
 
-    /* ---- 4 Input Channel Strips (y = 50, 76, 102, 128; each 24 px tall) ---- */
+    /* ---- 4 Input Channel Strips (y = 49, 74, 99, 124; each 24 px tall) ---- */
     bool any_solo = false;
     for (uint8_t ch = 0; ch < S1_MAX_CH; ch++) {
         if (mix->ch[ch].active && mix->ch[ch].solo) any_solo = true;
     }
     for (uint8_t ch = 0; ch < S1_MAX_CH; ch++) {
-        int cy = 50 + (int)ch * 26;
+        int cy = 49 + (int)ch * 25;
         const s1_mix_ch_t *mc = &mix->ch[ch];
         bool active = (mc->active != 0u);
         bool sel    = (scope == (int8_t)ch);
         bool solo_dimmed = (active && any_solo && !mc->solo);
 
-        s1_fill(fb, 6, cy, 228, 24, !active ? card_off : (mc->mute ? card_mute : card_on));
+        s1_fill(fb, 2, cy, 236, 24, !active ? card_off : (mc->mute ? card_mute : card_on));
         uint16_t brd = sel ? amber : (active ? (solo_dimmed ? brd_off : brd_on) : brd_off);
-        s1_rect(fb, 6, cy, 228, 24, brd);
+        s1_rect(fb, 2, cy, 236, 24, brd);
         if (sel) {
-            s1_rect(fb, 7, cy + 1, 226, 22, amber);
+            s1_rect(fb, 3, cy + 1, 234, 22, amber);
         }
 
         /* Channel badge 1..4 */
@@ -2810,38 +2816,38 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                             mc->solo    ? cyan :
                             solo_dimmed ? s1_rgb(64, 82, 92) : acc;
         uint16_t badge_fg = !active ? s1_rgb(156, 172, 184) : (solo_dimmed && !sel && !mc->mute ? fg : bg);
-        s1_fill(fb, 10, cy + 2, 12, 9, badge_bg);
+        s1_fill(fb, 6, cy + 2, 12, 9, badge_bg);
         char cnum[2] = { (char)('1' + ch), '\0' };
-        s1_text(fb, 13, cy + 3, cnum, badge_fg, 1);
+        s1_text(fb, 9, cy + 3, cnum, badge_fg, 1);
 
         if (!active) {
             if (sys->midi_ports[ch].connected) {
                 char mhdr[24];
                 const char *nm = sys->midi_ports[ch].name[0] ? sys->midi_ports[ch].name : "DEV";
                 snprintf(mhdr, sizeof(mhdr), "MIDI: %.10s", nm);
-                s1_text(fb, 26, cy + 3, mhdr, cyan, 1);
-                s1_text(fb, 168, cy + 3, "SEQ:CTRL", dim, 1);
+                s1_text(fb, 22, cy + 3, mhdr, cyan, 1);
+                s1_text(fb, 172, cy + 3, "SEQ:CTRL", dim, 1);
             } else {
-                s1_text(fb, 26, cy + 3, "UNPLUGGED", grey, 1);
-                s1_fill(fb, 92, cy + 2, 98, 4, s1_rgb(18, 22, 26));
-                s1_fill(fb, 92, cy + 7, 98, 4, s1_rgb(18, 22, 26));
+                s1_text(fb, 22, cy + 3, "UNPLUGGED", grey, 1);
+                s1_fill(fb, 88, cy + 2, 104, 4, s1_rgb(18, 22, 26));
+                s1_fill(fb, 88, cy + 7, 104, 4, s1_rgb(18, 22, 26));
             }
             continue;
         }
 
         /* Active header: mono/stereo ring icon + badges + inline L/R meters + pan & level % */
         uint8_t nch = sched->occupied[ch] ? sched->cfg[ch].channels : 2u;
-        draw_ch_icon(fb, 24, cy + 2, nch, mc->src_rate, solo_dimmed);
+        draw_ch_icon(fb, 20, cy + 2, nch, mc->src_rate, solo_dimmed);
 
         char pbuf[8], rbuf[16];
         fmt_pan(mc->pan, pbuf, sizeof(pbuf));
         unsigned pct = (unsigned)(((int)mc->level * 100 + 100) / 200);
         snprintf(rbuf, sizeof(rbuf), "%s %3u%%", pbuf, pct);
-        int rx = 230 - (int)strlen(rbuf) * 6;
-        if (rx < 172) rx = 172;
+        int rx = 234 - (int)strlen(rbuf) * 6;
+        if (rx < 176) rx = 176;
         s1_text(fb, rx, cy + 3, rbuf, sel ? amber : (solo_dimmed ? dim : fg), 1);
 
-        int bx = 40;
+        int bx = 36;
         int bmax = rx - 36;
         if (mc->mute) {
             draw_pill(fb, &bx, cy, bmax, 11, "M", red, bg);
@@ -2876,129 +2882,137 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                           false, mc->fx_bypass != 0u);
     }
 
-    /* ---- Expanded Bottom 2x2 Parameter Panel (y = 154..238, h = 85) ---- */
+    /* ---- Expanded Bottom 2x2 Parameter Panel (y = 149..238, h = 90) ---- */
     {
-        int py = 154;
+        int py = 149;
         bool hud_on = (ui->hud_msg[0] != '\0' && (int32_t)(ui->hud_until_ms - now_ms) > 0);
         uint16_t mag = s1_rgb(232, 148, 255);
         uint16_t strip_brd = (km == S1_KMODE_VOC) ? mag :
                              (km == S1_KMODE_EDIT) ? cyan :
                              (km == S1_KMODE_EQ) ? amber :
                              (km == S1_KMODE_LEVELS || hud_on) ? acc : brd_on;
-        s1_fill(fb, 6, py, 228, 85, card_on);
-        s1_rect(fb, 6, py, 228, 85, strip_brd);
-        s1_fill(fb, 7, py + 15, 226, 1, brd_off);
+        s1_fill(fb, 2, py, 236, 90, card_on);
+        s1_rect(fb, 2, py, 236, 90, strip_brd);
+        s1_fill(fb, 3, py + 19, 234, 1, brd_off);
 
         int8_t vch = (mix->voc_ch >= 0 && mix->voc_ch < (int8_t)S1_MAX_CH) ? mix->voc_ch : 0;
         uint8_t disp_fx = (scope < 0 && fx_is_ch_only(ui->focused_fx))
                               ? (uint8_t)S1_FX_LPF : ui->focused_fx;
-        char title[24];
-        uint16_t title_col = amber;
-        if (km == S1_KMODE_VOC) {
-            snprintf(title, sizeof(title), "CH%d VOC", (int)vch + 1);
-            title_col = mag;
-        } else if (km == S1_KMODE_LEVELS) {
-            snprintf(title, sizeof(title),
-                     (ui->env_held && ui->k_mode != S1_KMODE_LEVELS) ? "LEVELS (HOLD)" : "MIX LEVELS");
-            title_col = acc;
-        } else if (km == S1_KMODE_EQ) {
-            if (scope < 0) snprintf(title, sizeof(title), "MST EQ");
-            else           snprintf(title, sizeof(title), "CH%d EQ", (int)scope + 1);
-            title_col = amber;
-        } else if (km == S1_KMODE_EDIT) {
-            if (scope < 0) {
-                snprintf(title, sizeof(title), "MST EDIT %u/2", (unsigned)((ui->edit_page & 1u) + 1u));
-            } else {
-                snprintf(title, sizeof(title), "CH%d EDIT %u/2",
-                         (int)scope + 1, (unsigned)((ui->edit_page & 1u) + 1u));
-            }
-            title_col = cyan;
-        } else if (scope >= 0) {
-            snprintf(title, sizeof(title), "CH%d %s", (int)scope + 1, s1_fx_name(disp_fx));
-        } else {
-            snprintf(title, sizeof(title), "MST %s", s1_fx_name(disp_fx));
-        }
-        s1_text(fb, 10, py + 4, title, title_col, 1);
-
         if (hud_on) {
-            int hx = 230 - (int)strlen(ui->hud_msg) * 6;
-            if (hx < 94) hx = 94;
-            s1_text(fb, hx, py + 4, ui->hud_msg, fg, 1);
-        } else if (km == S1_KMODE_VOC) {
-            s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)vch);
-            char vinfo[28];
-            unsigned mpct = (unsigned)(((int)eff.mix * 100 + 127) / 255);
-            if (eff.octave != 0) {
-                snprintf(vinfo, sizeof(vinfo), "%s %s %+d %s:%u%%",
-                         s1_voc_root_name(eff.root), s1_voc_scale_name(eff.scale),
-                         (int)eff.octave, ui->voc_hold ? "HLD" : "MIX", mpct);
+            int hlen = (int)strlen(ui->hud_msg);
+            if (hlen <= 18) {
+                int hx = 120 - hlen * 6;
+                if (hx < 6) hx = 6;
+                s1_text(fb, hx, py + 3, ui->hud_msg, fg, 2);
             } else {
-                snprintf(vinfo, sizeof(vinfo), "%s %s %s:%u%%",
-                         s1_voc_root_name(eff.root), s1_voc_scale_name(eff.scale),
-                         ui->voc_hold ? "HLD" : "MIX", mpct);
+                int hx = 120 - hlen * 3;
+                if (hx < 6) hx = 6;
+                s1_text(fb, hx, py + 6, ui->hud_msg, fg, 1);
             }
-            s1_text(fb, 114, py + 4, vinfo, ui->voc_hold ? amber : dim, 1);
-        } else if (km == S1_KMODE_FX && scope >= 0 && disp_fx == S1_FX_TUNE) {
-            const s1_mix_ch_t *mc = &mix->ch[scope];
-            s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)scope);
-            const char *rname = s1_voc_root_name(eff.root);
-            const char *sname = s1_voc_scale_name(eff.scale);
-            char tinfo[28];
-            uint16_t tcol = dim;
-            bool voiced = (mc->at_st.voiced && mc->at_st.last_target_midi > 0u);
-            int tx = 118;
-            if (voiced) {
-                int cents = clamp_i((int)mc->at_st.last_cents, -50, 50);
-                s1_fill(fb, 64, py + 5, 44, 5, m_bg);
-                s1_fill(fb, 86, py + 4, 1, 7, dim);
-                int nx = 64 + ((cents + 50) * 41) / 100;
-                uint16_t ncol = (cents >= -5 && cents <= 5) ? acc : amber;
-                s1_fill(fb, nx, py + 5, 3, 5, ncol);
-                tx = 114;
+        } else {
+            char title[24];
+            uint16_t title_col = amber;
+            if (km == S1_KMODE_VOC) {
+                snprintf(title, sizeof(title), "CH%d VOC", (int)vch + 1);
+                title_col = mag;
+            } else if (km == S1_KMODE_LEVELS) {
+                snprintf(title, sizeof(title),
+                         (ui->env_held && ui->k_mode != S1_KMODE_LEVELS) ? "LEVELS (HOLD)" : "MIX LEVELS");
+                title_col = acc;
+            } else if (km == S1_KMODE_EQ) {
+                if (scope < 0) snprintf(title, sizeof(title), "MST EQ");
+                else           snprintf(title, sizeof(title), "CH%d EQ", (int)scope + 1);
+                title_col = amber;
+            } else if (km == S1_KMODE_EDIT) {
+                if (scope < 0) {
+                    snprintf(title, sizeof(title), "MST EDIT %u/2", (unsigned)((ui->edit_page & 1u) + 1u));
+                } else {
+                    snprintf(title, sizeof(title), "CH%d EDIT %u/2",
+                             (int)scope + 1, (unsigned)((ui->edit_page & 1u) + 1u));
+                }
+                title_col = cyan;
+            } else if (scope >= 0) {
+                snprintf(title, sizeof(title), "CH%d %s", (int)scope + 1, s1_fx_name(disp_fx));
+            } else {
+                snprintf(title, sizeof(title), "MST %s", s1_fx_name(disp_fx));
             }
-            if (mc->fx[S1_FX_TUNE].p[0] > 0u) {
+            s1_text(fb, 6, py + 3, title, title_col, 2);
+
+            if (km == S1_KMODE_VOC) {
+                s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)vch);
+                char vinfo[28];
+                unsigned mpct = (unsigned)(((int)eff.mix * 100 + 127) / 255);
+                if (eff.octave != 0) {
+                    snprintf(vinfo, sizeof(vinfo), "%s %s %+d %s:%u%%",
+                             s1_voc_root_name(eff.root), s1_voc_scale_name(eff.scale),
+                             (int)eff.octave, ui->voc_hold ? "HLD" : "MIX", mpct);
+                } else {
+                    snprintf(vinfo, sizeof(vinfo), "%s %s %s:%u%%",
+                             s1_voc_root_name(eff.root), s1_voc_scale_name(eff.scale),
+                             ui->voc_hold ? "HLD" : "MIX", mpct);
+                }
+                draw_rtext(fb, py + 6, vinfo, ui->voc_hold ? amber : dim);
+            } else if (km == S1_KMODE_FX && scope >= 0 && disp_fx == S1_FX_TUNE) {
+                const s1_mix_ch_t *mc = &mix->ch[scope];
+                s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)scope);
+                const char *rname = s1_voc_root_name(eff.root);
+                const char *sname = s1_voc_scale_name(eff.scale);
+                char tinfo[28];
+                uint16_t tcol = dim;
+                bool voiced = (mc->at_st.voiced && mc->at_st.last_target_midi > 0u);
                 if (voiced) {
+                    int cents = clamp_i((int)mc->at_st.last_cents, -50, 50);
+                    s1_fill(fb, 154, py + 2, 80, 5, m_bg);
+                    s1_fill(fb, 194, py + 1, 1, 7, dim);
+                    int nx = 154 + ((cents + 50) * 77) / 100;
+                    uint16_t ncol = (cents >= -5 && cents <= 5) ? acc : amber;
+                    s1_fill(fb, nx, py + 2, 3, 5, ncol);
+                }
+                if (mc->fx[S1_FX_TUNE].p[0] > 0u) {
+                    if (voiced) {
+                        char nbuf[8];
+                        s1_at_format_note(mc->at_st.last_target_midi, nbuf, sizeof(nbuf));
+                        int cents = (int)mc->at_st.last_cents;
+                        snprintf(tinfo, sizeof(tinfo), "%s %s %s%+dc", rname, sname, nbuf, cents);
+                        tcol = (cents >= -10 && cents <= 10) ? acc : amber;
+                    } else {
+                        snprintf(tinfo, sizeof(tinfo), "%s %s %s",
+                                 rname, sname, s1_at_range_name(eff.octave));
+                    }
+                } else if (voiced) {
                     char nbuf[8];
                     s1_at_format_note(mc->at_st.last_target_midi, nbuf, sizeof(nbuf));
                     int cents = (int)mc->at_st.last_cents;
-                    snprintf(tinfo, sizeof(tinfo), "%s %s %s%+dc", rname, sname, nbuf, cents);
-                    tcol = (cents >= -10 && cents <= 10) ? acc : amber;
+                    snprintf(tinfo, sizeof(tinfo), "TUNER %s %+dc", nbuf, cents);
+                    tcol = (cents >= -5 && cents <= 5) ? acc : amber;
                 } else {
-                    snprintf(tinfo, sizeof(tinfo), "%s %s %s (%s)",
-                             rname, sname, s1_at_range_name(eff.octave),
-                             (S1_KNOB_LABEL_BASE > 1u) ? "PAR" : "EDT");
+                    snprintf(tinfo, sizeof(tinfo), "TUNER (%s)", s1_at_range_name(eff.octave));
                 }
-            } else if (voiced) {
-                char nbuf[8];
-                s1_at_format_note(mc->at_st.last_target_midi, nbuf, sizeof(nbuf));
-                int cents = (int)mc->at_st.last_cents;
-                snprintf(tinfo, sizeof(tinfo), "TUNER %s %+dc", nbuf, cents);
-                tcol = (cents >= -5 && cents <= 5) ? acc : amber;
+                draw_rtext(fb, voiced ? (py + 10) : (py + 6), tinfo, tcol);
+            } else if (km == S1_KMODE_FX && scope >= 0 && disp_fx == S1_FX_CHOIR) {
+                const s1_mix_ch_t *mc = &mix->ch[scope];
+                s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)scope);
+                const char *rname = s1_voc_root_name(eff.root);
+                const char *sname = s1_voc_scale_name(eff.scale);
+                const char *vname = s1_cho_voicing_name((uint8_t)(mc->fx[S1_FX_CHOIR].p[1] >> 5));
+                char cinfo[28];
+                snprintf(cinfo, sizeof(cinfo), "%s %s %s", rname, sname, vname);
+                draw_rtext(fb, py + 6, cinfo, (mc->fx[S1_FX_CHOIR].p[0] > 0u) ? acc : dim);
+            } else if (km == S1_KMODE_EQ) {
+                draw_rtext(fb, py + 6,
+                           (S1_KNOB_LABEL_BASE > 1u) ? "KBK:OUT HOLD:RST" : "F#5:OUT HOLD:RST", dim);
+            } else if (km == S1_KMODE_EDIT) {
+                draw_rtext(fb, py + 2, (S1_KNOB_LABEL_BASE > 1u) ? "PARA:PG" : "EDIT:PG", dim);
+                draw_rtext(fb, py + 10, "HOLD:RST", dim);
+            } else if (km == S1_KMODE_LEVELS) {
+                if (!(ui->env_held && ui->k_mode != S1_KMODE_LEVELS)) {
+                    draw_rtext(fb, py + 2, (S1_KNOB_LABEL_BASE > 1u) ? "PAD:FX" : "KEY:FX", dim);
+                    draw_rtext(fb, py + 10, (S1_KNOB_LABEL_BASE > 1u) ? "PATCH+P:SC" : "EDIT:CFG", dim);
+                }
             } else {
-                snprintf(tinfo, sizeof(tinfo), "TUNER READY (%s)", s1_at_range_name(eff.octave));
+                draw_rtext(fb, py + 6,
+                           (S1_KNOB_LABEL_BASE > 1u) ? "HOLD PAD:RST" : "HOLD KEY:RST", dim);
             }
-            s1_text(fb, tx, py + 4, tinfo, tcol, 1);
-        } else if (km == S1_KMODE_FX && scope >= 0 && disp_fx == S1_FX_CHOIR) {
-            const s1_mix_ch_t *mc = &mix->ch[scope];
-            s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)scope);
-            const char *rname = s1_voc_root_name(eff.root);
-            const char *sname = s1_voc_scale_name(eff.scale);
-            const char *vname = s1_cho_voicing_name((uint8_t)(mc->fx[S1_FX_CHOIR].p[1] >> 5));
-            char cinfo[28];
-            snprintf(cinfo, sizeof(cinfo), "%s %s %s (%s)", rname, sname, vname,
-                     (S1_KNOB_LABEL_BASE > 1u) ? "PAR" : "EDT");
-            s1_text(fb, 118, py + 4, cinfo, (mc->fx[S1_FX_CHOIR].p[0] > 0u) ? acc : dim, 1);
-        } else if (km == S1_KMODE_EQ) {
-            s1_text(fb, 118, py + 4,
-                    (S1_KNOB_LABEL_BASE > 1u) ? "KBK:OUT HOLD:RST" : "F#5:OUT HOLD:RST", dim, 1);
-        } else if (km == S1_KMODE_EDIT) {
-            s1_text(fb, 118, py + 4,
-                    (S1_KNOB_LABEL_BASE > 1u) ? "PARA:PG HOLD:RST" : "EDIT:PG HOLD:RST", dim, 1);
-        } else {
-            const char *hint = (S1_KNOB_LABEL_BASE > 1u)
-                                   ? ((km == S1_KMODE_LEVELS) ? "PAD:FX  PATCH+P:SC" : "HOLD PAD:RST")
-                                   : ((km == S1_KMODE_LEVELS) ? "FX/KEY:FX EDIT" : "HOLD KEY:RST");
-            s1_text(fb, 118, py + 4, hint, dim, 1);
         }
 
         /* 4 large 2x2 parameter cards */
