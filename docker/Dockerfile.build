@@ -8,8 +8,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
         git \
+        pigz \
         python3 \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install -g esbuild \
+    && npm cache clean --force
 
 WORKDIR /work
 CMD ["make", "all"]

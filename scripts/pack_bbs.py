@@ -681,6 +681,30 @@ def write_site_bbs(version: str, site_dir: str | None = None) -> dict:
     return {"bytes": len(html_bytes), "cache": cache_name, "minifier": minifier_used}
 
 
+def compress_gzip(raw_bytes: bytes) -> tuple[bytes, str]:
+    """Compress deterministically with Zopfli-grade gzip (pigz -11 / zopfli), else stdlib gzip."""
+    gz_bytes = None
+    gz_tool = "gzip"
+    pigz = shutil.which("pigz")
+    zopfli = shutil.which("zopfli")
+    if pigz:
+        p = subprocess.run([pigz, "-11", "-n", "-c"], input=raw_bytes, capture_output=True)
+        if p.returncode == 0 and p.stdout:
+            gz_bytes = p.stdout
+            gz_tool = "pigz"
+    elif zopfli:
+        p = subprocess.run([zopfli, "--gzip", "-c"], input=raw_bytes, capture_output=True)
+        if p.returncode == 0 and p.stdout:
+            gz_bytes = p.stdout
+            gz_tool = "zopfli"
+    if gz_bytes is None:
+        gz_bytes = gzip.compress(raw_bytes, compresslevel=9, mtime=0)
+    gz_bytes = gz_bytes[:4] + b"\x00\x00\x00\x00" + gz_bytes[8:9] + b"\xff" + gz_bytes[10:]
+    if gzip.decompress(gz_bytes) != raw_bytes:
+        raise RuntimeError(f"Gzip round-trip mismatch with {gz_tool}!")
+    return gz_bytes, gz_tool
+
+
 def write_firmware_bbs(version: str) -> int:
     packed_html, minifier_used = build_packed_html(version, hosted=False)
 
@@ -691,8 +715,7 @@ def write_firmware_bbs(version: str) -> int:
     with open(OUT_HTML, "wb") as f:
         f.write(raw_bytes)
 
-    gz_bytes = gzip.compress(raw_bytes, compresslevel=9, mtime=0)
-    gz_bytes = gz_bytes[:9] + b"\xff" + gz_bytes[10:]
+    gz_bytes, gz_tool = compress_gzip(raw_bytes)
     with open(OUT_GZ, "wb") as f:
         f.write(gz_bytes)
 
@@ -716,7 +739,7 @@ def write_firmware_bbs(version: str) -> int:
     with open(OUT_H, "w", encoding="utf-8") as f:
         f.write(header)
 
-    print(f"Packed BBS (+User Guide, {minifier_used}): {len(raw_bytes)} B raw -> {len(gz_bytes)} B gzipped ({len(gz_bytes)/1024:.1f} kB)")
+    print(f"Packed BBS (+User Guide, {minifier_used}+{gz_tool}): {len(raw_bytes)} B raw -> {len(gz_bytes)} B gzipped ({len(gz_bytes)/1024:.1f} kB)")
     if len(gz_bytes) > 64 * 1024:
         print("ERROR: Gzipped BBS exceeds 64 kB target!", file=sys.stderr)
         return 1

@@ -64,5 +64,11 @@ RUN set -e; \
       fetch_sdk "https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git" "d179b4484759423312073f5fbb232501aa491047"; \
     fi
 
+# 4. Install BBS minification & Zopfli-level gzip tools (esbuild + pigz -11)
+RUN apt-get update && apt-get install -y --no-install-recommends pigz \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install -g esbuild \
+    && npm cache clean --force
+
 WORKDIR /work
 CMD ["make", "firmware"]
