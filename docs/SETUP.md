@@ -164,9 +164,8 @@ Next stop: the [User Guide](USER_GUIDE.md).
 
 SUM-1's Wi-Fi powers the **Browser-Based "Sister" (BBS)** web mixer (with **View: BBS | Both | LCD** layouts, or `http://sum1.local/?view=lcd` for a standalone live hardware LCD mirror), live telemetry, and wireless firmware updates:
 
-- If your FM-1 or SMK-37 already has a saved Wi-Fi network, SUM-1 connects automatically and shows the IP address on **GLO** (**`GLOBE`** on SMK-37).
-- Otherwise it can open its own hotspot **`SUM-1`** (password `SUM1DEBUG`, address `192.168.4.1`).
-- On the **GLO** screen, the **WIFI** item cycles *off / hotspot / join network*. Turning Wi-Fi off saves power and lowers RF noise.
+- **First-time Wi-Fi setup:** connect to BBS over any initial transport — the built-in **`SUM-1`** hotspot (password `SUM1DEBUG`, `http://192.168.4.1`), **USB-C Network** (`http://192.168.8.1` when plugged directly into a computer), or **`https://sum-1.io/bbs/`** over **BLE-MIDI** / **USB WebMIDI** — click **Setup** in the BBS top bar, enter your Wi-Fi **SSID** and **password**, and click **Save to SUM-1**. SUM-1 saves the credentials to flash and joins your network automatically (`http://sum1.local` or the IP shown on **GLO** / **`GLOBE`**).
+- **Switching modes:** on **GLO** (**`GLOBE`** on SMK-37), **WIFI** cycles `OFF` / `SOFTAP` / `STA` (turning Wi-Fi off saves power and lowers RF noise).
 
 With Wi-Fi on you can update either board without unplugging anything:
 

@@ -361,7 +361,7 @@ Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: o
 - **What gets saved:** tempo (**BPM**), Master controls (**trim**, **balance**,
   **mute**, **song key/scale**, **limiter**, **mono**, **Master EQ**, **Talkover
   Ducker**, **Master FX**), **Quick Mix Scenes 1 & 2** (`C♯5`/`D♯5`), **BLE MIDI**
-  enable/disable preference, and up to **16 remembered USB devices** (each
+  enable/disable preference, **SMK-37 `PAD LED` brightness**, and up to **16 remembered USB devices** (each
   device's **volume**, **pan**, **mute**, **solo**, **input strip**
   `PRE`/`IN`/`PHS`/`LC`, **3-band EQ**, **per-channel key override**, **16 effects**, and
   **vocoder** `CAR`/`FMT`/`REL`/`CH`/`MIX`/`OCT` settings), plus up to
@@ -394,6 +394,8 @@ SUM-1 includes a full-screen web mixer (**BBS**, controls and meters only — no
 - **Offline PWA install:** install `https://sum-1.io/bbs/` (Add to Home Screen / Install App) once so BLE-MIDI and USB WebMIDI keep working even with no Wi-Fi or internet connection.
 
 Unavailable transport buttons are greyed out with a hover/tap info bubble explaining why (browsers require HTTPS for BLE-MIDI and WebMIDI SysEx, and block LAN WebSockets from HTTPS pages).
+
+**First-time Wi-Fi setup (joining your router):** connect to BBS via any initial transport above (Hotspot `192.168.4.1`, USB-C Network `192.168.8.1`, BLE-MIDI, or USB WebMIDI), click **Setup** in the BBS top bar, enter your Wi-Fi **SSID** and **password**, and click **Save to SUM-1**. SUM-1 writes the credentials to flash and joins your network automatically in `STA` mode (`http://sum1.local` or the IP shown on **GLO** / **`GLOBE`**).
 
 The top-bar Bluetooth icon shows **dim grey** when BLE is off, **blue** when
 advertising, and **cyan** when a BLE-MIDI client is connected.
@@ -443,10 +445,11 @@ endpoints.
 | **USB ROLE** | `AUTO (HOST)` / `HOST ONLY` / `DEVICE (PC)` | AUTO = host on its own, switches to PC mode when plugged into a computer. Use `DEVICE (PC)` to force flash mode. |
 | **USB POLL** | `BULK-EMU` / `ISO` | Advanced capture method — leave on `BULK-EMU` (see [DESIGN](DESIGN.md#42-multi-device-capture-sof-paced-bulk-emu)). |
 | **USB RESCAN** | action | Restart device detection. |
-| **WIFI** | `OFF` / `SOFTAP` / `STA` | Hotspot, join saved network, or off. Shows the IP address and `sum1.local`. |
+| **WIFI** | `OFF` / `SOFTAP` / `STA` | Hotspot, join saved network, or off. Shows the IP address and `sum1.local`. Configure your router SSID/password once via BBS **Setup**. |
 | **BLE MIDI** | `OFF` / `ADV` / `CONNECTED` | Turn Bluetooth LE MIDI radio on/off (`SUM-1 XXXX`). Saved with **SAVE**. |
 | **DAC OUT** | `ON (3.5MM)` / `MUTED` | Master switch for the 3.5 mm output. |
 | **MIDI CLK** | `MASTER (TX)` / `EXT SYNC` / `OFF` | Master 24 PPQN clock out (default), sync BPM/transport to external BLE/USB-Device MIDI clock, or off. |
+| **PAD LED** *(SMK-37)* | `HIGH` / `MED (50%)` / `LOW (25%)` / `OFF` | RGB pad brightness (reduces battery/charger draw). Saved with **SAVE**. |
 
 The header shows `SUM-1 v<version>` so you can always see which firmware is running. When connected in STA mode, a **4-bar Wi-Fi signal meter** appears next to `RSSI`.
 

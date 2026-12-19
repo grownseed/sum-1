@@ -369,7 +369,7 @@
           <ul>
             <li><strong>Port mapping:</strong> Hub port 1 &rarr; <code>CH1</code> &hellip; port 4 &rarr; <code>CH4</code>. Unplugging mutes only that channel; plugging in resumes automatically after a ~0.1 s one-time hub port reset.</li>
             <li><strong>Manual save (<kbd>SAVE</kbd>):</strong> Settings persist only when you press <kbd>SAVE</kbd> (bright amber LED when unsaved changes exist), so flash writes never interrupt audio.</li>
-            <li><strong>What is saved:</strong> BPM, Master controls/EQ/Ducker/FX, Quick Mix Scenes 1 &amp; 2, BLE-MIDI toggle, and up to <strong>16 remembered USB device profiles</strong> (volume, pan, mute, solo, Input Strip, 3-band EQ, channel key override, 16 FX, and vocoder settings), recognized by USB ID even across different ports.</li>
+            <li><strong>What is saved:</strong> BPM, Master controls/EQ/Ducker/FX, Quick Mix Scenes 1 &amp; 2, BLE-MIDI toggle, SMK-37 <code>PAD LED</code> brightness, and up to <strong>16 remembered USB device profiles</strong> (volume, pan, mute, solo, Input Strip, 3-band EQ, channel key override, 16 FX, and vocoder settings), recognized by USB ID even across different ports.</li>
           </ul>
         </section>
 
@@ -382,6 +382,7 @@
             <li><strong>Hosted PWA (<a href="bbs/">sum-1.io/bbs/</a>) — BLE-MIDI (<code>SUM-1 XXXX</code>):</strong> Open <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> in Chrome/Edge (with Web Bluetooth enabled) and click <strong>BLE</strong> while keeping live USB Host audio active.</li>
             <li><strong>Hosted PWA (<a href="bbs/">sum-1.io/bbs/</a>) — USB WebMIDI:</strong> In <code>DEVICE (PC)</code> mode, open <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> in Chrome/Edge and click <strong>USB MIDI</strong> for standard 7-bit SysEx sync.</li>
             <li><strong>Offline PWA install:</strong> Install <a href="bbs/"><code>https://sum-1.io/bbs/</code></a> (Add to Home Screen / Install App) once so BLE-MIDI and USB WebMIDI keep working without Wi-Fi or internet. Unavailable transport buttons are greyed out with a hover/tap explanation bubble.</li>
+            <li><strong>First-time Wi-Fi setup:</strong> Connect via any transport above (Hotspot <code>192.168.4.1</code>, USB-C <code>192.168.8.1</code>, BLE-MIDI, or USB WebMIDI), click <strong>Setup</strong> in the BBS top bar, enter your router SSID &amp; password, and click <strong>Save to SUM-1</strong> to save credentials to flash and join in <code>STA</code> mode.</li>
           </ul>
           <h3>Workspace Views &amp; Live Hardware LCD Mirror</h3>
           <p>Switch cleanly between three non-overlapping views from the top bar (or press <kbd>L</kbd>) without any overlay behind the screen:</p>
@@ -412,10 +413,11 @@
                 <tr><td><strong>USB ROLE</strong></td><td><code>AUTO (HOST)</code> / <code>HOST ONLY</code> / <code>DEVICE (PC)</code></td><td>AUTO acts as host on battery/hub and drops to PC Device mode when plugged into a computer.</td></tr>
                 <tr><td><strong>USB POLL</strong></td><td><code>BULK-EMU</code> / <code>ISO</code></td><td>Capture scheduling method &mdash; leave on <code>BULK-EMU</code>.</td></tr>
                 <tr><td><strong>USB RESCAN</strong></td><td>action</td><td>Manual fallback to restart USB device detection.</td></tr>
-                <tr><td><strong>WIFI</strong></td><td><code>OFF</code> / <code>SOFTAP</code> / <code>STA</code></td><td>Off, local hotspot, or join saved Wi-Fi network (<code>sum1.local</code>).</td></tr>
+                <tr><td><strong>WIFI</strong></td><td><code>OFF</code> / <code>SOFTAP</code> / <code>STA</code></td><td>Off, local hotspot, or join saved Wi-Fi network (<code>sum1.local</code>). Configure credentials once via BBS <strong>Setup</strong>.</td></tr>
                 <tr><td><strong>BLE MIDI</strong></td><td><code>OFF</code> / <code>ADV</code> / <code>CONNECTED</code></td><td>Bluetooth LE MIDI radio (<code>SUM-1 XXXX</code>). Persisted with <kbd>SAVE</kbd>.</td></tr>
                 <tr><td><strong>DAC OUT</strong></td><td><code>ON (3.5MM)</code> / <code>MUTED</code></td><td>Master switch for the 3.5 mm headphone/line output.</td></tr>
                 <tr><td><strong>MIDI CLK</strong></td><td><code>MASTER (TX)</code> / <code>EXT SYNC</code> / <code>OFF</code></td><td>Master 24 PPQN clock out (default), sync to external BLE/USB-Device MIDI clock, or off.</td></tr>
+                <tr><td><strong>PAD LED</strong> <small>(SMK-37)</small></td><td><code>HIGH</code> / <code>MED (50%)</code> / <code>LOW (25%)</code> / <code>OFF</code></td><td>RGB pad brightness to reduce power draw. Persisted with <kbd>SAVE</kbd>.</td></tr>
               </tbody>
             </table>
           </div>
