@@ -780,31 +780,18 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->home_held           = 0u;
             ui->home_used_for_scene = 0u;
             ui->screen              = S1_SCR_MIXER;
-        } else if (in->ext_keys_valid) {
-            ui->home_held           = 1u;
-            ui->home_used_for_scene = (in->pads & ((1u << 8) | (1u << 9))) ? 1u : 0u;
         } else {
-            /* Pressing HOME on Mixer returns scope cleanly to Master and K1-4 to Mix Levels */
-            if (ui->k_mode == S1_KMODE_VOC) voc_exit(ui, mix, S1_KMODE_LEVELS);
-            ui->selected_ch = -1;
-            if (fx_is_ch_only(ui->focused_fx)) ui->focused_fx = S1_FX_LPF;
-            ui->k_mode            = S1_KMODE_LEVELS;
-            ui->edit_page         = 0u;
-            ui->edit_held         = 0u;
-            ui->edit_just_entered = 0u;
-            ui->eq_held           = 0u;
-            ui->eq_was_focused    = 0u;
-            ui->eq_reset_fired    = 0u;
-            ui->env_held          = 0u;
-            s1_ui_hud(ui, "SCOPE: MASTER", now_ms);
+            ui->home_held           = 1u;
+            ui->home_down_ms        = now_ms;
+            ui->home_used_for_scene = (in->ext_keys_valid && (in->pads & ((1u << 8) | (1u << 9)))) ? 1u : 0u;
         }
     } else if (ui->home_held && ui->screen == S1_SCR_MIXER) {
-        if (in->pads & ((1u << 8) | (1u << 9))) {
+        if (in->ext_keys_valid && (in->pads & ((1u << 8) | (1u << 9)))) {
             ui->home_used_for_scene = 1u;
         }
         if (!(in->buttons & (1u << S1_BTN_HOME))) {
             ui->home_held = 0u;
-            if (!ui->home_used_for_scene) {
+            if (!ui->home_used_for_scene && (now_ms - ui->home_down_ms) < S1_BK_HOLD_MS) {
                 if (ui->k_mode == S1_KMODE_VOC) voc_exit(ui, mix, S1_KMODE_LEVELS);
                 ui->selected_ch = -1;
                 if (fx_is_ch_only(ui->focused_fx)) ui->focused_fx = S1_FX_LPF;
@@ -2687,6 +2674,12 @@ static void draw_rtext(uint16_t *fb, int y, const char *s, uint16_t col) {
     s1_text(fb, x, y, s, col, 1);
 }
 
+static const char *ch_dev_name(const s1_sched_t *sched, const s1_sys_status_t *sys, uint8_t ch) {
+    if (sched && sched->occupied[ch] && sched->cfg[ch].name[0]) return sched->cfg[ch].name;
+    if (sys && sys->midi_ports[ch].connected && sys->midi_ports[ch].name[0]) return sys->midi_ports[ch].name;
+    return "USB AUDIO";
+}
+
 static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t *mix,
                                 const s1_sched_t *sched, const s1_sys_status_t *sys,
                                 uint32_t now_ms) {
@@ -2739,6 +2732,9 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
 
         int mbx = 36;
         int mbmax = mrx - 36;
+        if (ui->home_held) {
+            draw_pill(fb, &mbx, my, mbmax, 34, "NAMES", cyan, bg);
+        }
         if (mst_muted) {
             draw_pill(fb, &mbx, my, mbmax, 34, "MUTED", red, bg);
         } else if (!sys->usb_in_host && mbx + 36 <= mbmax) {
@@ -2847,35 +2843,40 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         if (rx < 176) rx = 176;
         s1_text(fb, rx, cy + 3, rbuf, sel ? amber : (solo_dimmed ? dim : fg), 1);
 
-        int bx = 36;
-        int bmax = rx - 36;
-        if (mc->mute) {
-            draw_pill(fb, &bx, cy, bmax, 11, "M", red, bg);
-        }
-        if (mc->solo) {
-            draw_pill(fb, &bx, cy, bmax, 11, "S", cyan, bg);
-        }
-        if (mix->voc_ch == (int8_t)ch) {
-            draw_pill(fb, &bx, cy, bmax, 23, "VOC", s1_rgb(156, 68, 220), fg);
-        }
-        if (mc->clip > 0u) {
-            draw_pill(fb, &bx, cy, bmax, 11, "C", red, bg);
-        }
-        if (mc->fx_bypass) {
-            draw_pill(fb, &bx, cy, bmax, 22, "BYP", amber, bg);
-        }
-        if (eq_is_active(&mc->eq) || (km == S1_KMODE_EQ && sel)) {
-            draw_pill(fb, &bx, cy, bmax, 15, "EQ",
-                      (km == S1_KMODE_EQ && sel) ? amber : acc, bg);
-        }
-        if (mc->in_cfg.pre_db != 0 || mc->in_cfg.in_mode != 0u ||
-            mc->in_cfg.phase_inv != 0u || mc->in_cfg.low_cut != 0u) {
-            draw_pill(fb, &bx, cy, bmax, 15, "IN", cyan, bg);
-        }
+        if (ui->home_held) {
+            s1_text(fb, 38, cy + 3, ch_dev_name(sched, sys, ch),
+                    sel ? amber : (solo_dimmed ? dim : cyan), 1);
+        } else {
+            int bx = 36;
+            int bmax = rx - 36;
+            if (mc->mute) {
+                draw_pill(fb, &bx, cy, bmax, 11, "M", red, bg);
+            }
+            if (mc->solo) {
+                draw_pill(fb, &bx, cy, bmax, 11, "S", cyan, bg);
+            }
+            if (mix->voc_ch == (int8_t)ch) {
+                draw_pill(fb, &bx, cy, bmax, 23, "VOC", s1_rgb(156, 68, 220), fg);
+            }
+            if (mc->clip > 0u) {
+                draw_pill(fb, &bx, cy, bmax, 11, "C", red, bg);
+            }
+            if (mc->fx_bypass) {
+                draw_pill(fb, &bx, cy, bmax, 22, "BYP", amber, bg);
+            }
+            if (eq_is_active(&mc->eq) || (km == S1_KMODE_EQ && sel)) {
+                draw_pill(fb, &bx, cy, bmax, 15, "EQ",
+                          (km == S1_KMODE_EQ && sel) ? amber : acc, bg);
+            }
+            if (mc->in_cfg.pre_db != 0 || mc->in_cfg.in_mode != 0u ||
+                mc->in_cfg.phase_inv != 0u || mc->in_cfg.low_cut != 0u) {
+                draw_pill(fb, &bx, cy, bmax, 15, "IN", cyan, bg);
+            }
 
-        draw_inline_meters(fb, bx + 2, cy + 2, (rx - 4) - (bx + 2),
-                           mc->peak_l, mc->peak_hold_l,
-                           mc->peak_r, mc->peak_hold_r, m_bg);
+            draw_inline_meters(fb, bx + 2, cy + 2, (rx - 4) - (bx + 2),
+                               mc->peak_l, mc->peak_hold_l,
+                               mc->peak_r, mc->peak_hold_r, m_bg);
+        }
 
         /* 16-FX enabled row underneath inline header */
         render_fx_tag_row(fb, cy + 13, mc->fx, true, sel, ui->focused_fx, hide_fx_focus,
@@ -3169,58 +3170,66 @@ static void render_usb_tech_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mix
     render_top_status_bar(ui, fb, mix, sched, sys, now_ms);
 
     char line[48];
+    uint16_t cyan  = s1_rgb(96, 232, 255);
     const char *mname = (sched->mode == S1_POLL_BULK_EMU) ? "BULK-EMU" : "ISO";
     snprintf(line, sizeof(line), "USB %s  POLL:%s  MIDI:%u",
              sys->usb_in_host ? "HOST" : "DEV", mname, (unsigned)sys->midi_out_cnt);
-    s1_text(fb, 8, 28, line, acc, 1);
+    s1_text(fb, 4, 26, line, acc, 1);
 
     snprintf(line, sizeof(line), "HUB:%uP PRB:%u TXN:%u/S LOAD:%u%%",
              (unsigned)sys->hub_ports, (unsigned)sys->probed,
              (unsigned)sched->txns_per_s, (unsigned)s1_bus_load_pct(sched));
-    s1_text(fb, 8, 40, line, fg, 1);
+    s1_text(fb, 4, 38, line, fg, 1);
 
     for (uint8_t i = 0; i < S1_MAX_CH; i++) {
-        int y = 54 + (int)i * 34;
-        s1_fill(fb, 6, y, 228, 30, card);
-        s1_rect(fb, 6, y, 228, 30, sched->occupied[i] ? s1_rgb(72, 148, 152) : s1_rgb(48, 58, 66));
+        int y = 50 + (int)i * 35;
+        s1_fill(fb, 2, y, 236, 33, card);
+        s1_rect(fb, 2, y, 236, 33, sched->occupied[i] ? s1_rgb(72, 148, 152) : s1_rgb(48, 58, 66));
         if (sched->occupied[i]) {
             const s1_ch_cfg_t *c = &sched->cfg[i];
             const s1_ch_stats_t *st = &sched->st[i];
             uint32_t dpct = s1_delivery_pct(sched, i);
-            snprintf(line, sizeof(line), "C%u P%u A%u %u.%uK %ux%u",
-                     (unsigned)(i + 1u), (unsigned)c->hub_port, (unsigned)c->addr,
+            char fbuf[24];
+            snprintf(line, sizeof(line), "C%u P%u", (unsigned)(i + 1u), (unsigned)c->hub_port);
+            s1_text(fb, 6, y + 4, line, fg, 1);
+            s1_text(fb, 42, y + 4, ch_dev_name(sched, sys, i), cyan, 1);
+            snprintf(fbuf, sizeof(fbuf), "%u.%uK %ux%u",
                      (unsigned)(c->rate / 1000u), (unsigned)((c->rate % 1000u) / 100u),
                      (unsigned)c->channels, (unsigned)(c->subframe * 8u));
-            s1_text(fb, 10, y + 4, line, fg, 1);
+            draw_rtext(fb, y + 4, fbuf, fg);
 
-            snprintf(line, sizeof(line), "%u%% E:%u U:%u O:%u",
-                     (unsigned)dpct, (unsigned)st->errs,
+            snprintf(line, sizeof(line), "A%u %u%% E:%u U:%u O:%u",
+                     (unsigned)c->addr, (unsigned)dpct, (unsigned)st->errs,
                      (unsigned)mix->ch[i].underruns, (unsigned)mix->ch[i].overruns);
-            s1_text(fb, 10, y + 16, line, (dpct >= 95u && st->errs == 0u) ? acc : amber, 1);
+            s1_text(fb, 6, y + 18, line, (dpct >= 95u && st->errs == 0u) ? acc : amber, 1);
+        } else if (sys->midi_ports[i].connected) {
+            const char *nm = sys->midi_ports[i].name[0] ? sys->midi_ports[i].name : "DEV";
+            snprintf(line, sizeof(line), "C%u  MIDI: %.15s", (unsigned)(i + 1u), nm);
+            s1_text(fb, 6, y + 12, line, cyan, 1);
         } else {
             snprintf(line, sizeof(line), "C%u  -- EMPTY --", (unsigned)(i + 1u));
-            s1_text(fb, 10, y + 11, line, dim, 1);
+            s1_text(fb, 6, y + 12, line, dim, 1);
         }
     }
 
     snprintf(line, sizeof(line), "ISR:%uUS AUD:%uUS ERR:%s",
              (unsigned)sys->isr_max_us, (unsigned)sys->alnk_max_us,
              sys->usb_err ? sys->usb_err : "OK");
-    s1_text(fb, 8, 194, line, (sys->isr_overruns > 0u) ? red : dim, 1);
+    s1_text(fb, 4, 193, line, (sys->isr_overruns > 0u) ? red : dim, 1);
 
     snprintf(line, sizeof(line), "WIFI:%s  FW:%s",
              sys->wifi_ip_str ? sys->wifi_ip_str : "OFF",
              sys->version ? sys->version : "SUM1");
-    s1_text(fb, 8, 206, line, dim, 1);
+    s1_text(fb, 4, 205, line, dim, 1);
 
     bool hud_on = (ui->hud_msg[0] != '\0' && (int32_t)(ui->hud_until_ms - now_ms) > 0);
-    s1_fill(fb, 6, 219, 228, 17, s1_rgb(16, 46, 44));
+    s1_fill(fb, 2, 220, 236, 18, s1_rgb(16, 46, 44));
     if (hud_on) {
         int hx = (S1_FB_W - (int)strlen(ui->hud_msg) * 6) / 2;
-        if (hx < 10) hx = 10;
-        s1_text(fb, hx, 224, ui->hud_msg, amber, 1);
+        if (hx < 6) hx = 6;
+        s1_text(fb, hx, 225, ui->hud_msg, amber, 1);
     } else {
-        s1_text(fb, 36, 224, "GLO / HOME: RETURN TO MIXER", acc, 1);
+        s1_text(fb, 36, 225, "GLO / HOME: RETURN TO MIXER", acc, 1);
     }
 }
 
@@ -3258,51 +3267,51 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
     s1_text(fb, 176, 8, bat, acc, 1);
 
     /* ---- Always-Visible Reachable Endpoints Strip ---- */
-    s1_fill(fb, 7, 25, 226, 48, card);
-    s1_rect(fb, 7, 25, 226, 48, s1_rgb(72, 148, 152));
+    s1_fill(fb, 4, 25, 232, 46, card);
+    s1_rect(fb, 4, 25, 232, 46, s1_rgb(72, 148, 152));
 
     char line[48];
     if (sys->usb_in_host) {
         snprintf(line, sizeof(line), "USB:  HOST (%uCH %uMIDI)",
                  (unsigned)sched->n, (unsigned)sys->midi_out_cnt);
-        s1_text(fb, 12, 30, line, (sched->n > 0u) ? acc : fg, 1);
-        s1_text(fb, 194, 30, (sched->n > 0u) ? "[ON]" : "[--]", (sched->n > 0u) ? acc : dim, 1);
+        s1_text(fb, 8, 29, line, (sched->n > 0u) ? acc : fg, 1);
+        draw_rtext(fb, 29, (sched->n > 0u) ? "[ON]" : "[--]", (sched->n > 0u) ? acc : dim);
     } else if (sys->ncm_ready) {
-        s1_text(fb, 12, 30, "USB:  192.168.8.1 (NCM)", cyan, 1);
-        s1_text(fb, 194, 30, "[PC]", cyan, 1);
+        s1_text(fb, 8, 29, "USB:  192.168.8.1 (NCM)", cyan, 1);
+        draw_rtext(fb, 29, "[PC]", cyan);
     } else {
-        s1_text(fb, 12, 30, "USB:  DEVICE (PC/MIDI)", sys->usb_dev_conn ? cyan : fg, 1);
-        s1_text(fb, 194, 30, sys->usb_dev_conn ? "[PC]" : "[--]", sys->usb_dev_conn ? cyan : dim, 1);
+        s1_text(fb, 8, 29, "USB:  DEVICE (PC/MIDI)", sys->usb_dev_conn ? cyan : fg, 1);
+        draw_rtext(fb, 29, sys->usb_dev_conn ? "[PC]" : "[--]", sys->usb_dev_conn ? cyan : dim);
     }
 
     if (sys->wifi_mode == S1_WIFI_OFF) {
-        s1_text(fb, 12, 44, "WIFI: OFF (RF SAVING)", dim, 1);
+        s1_text(fb, 8, 42, "WIFI: OFF (RF SAVING)", dim, 1);
     } else if (sys->wifi_mode == S1_WIFI_STA && sys->wifi_link == S1_WST_FAILED) {
         snprintf(line, sizeof(line), "WIFI: ERR: %.22s",
                  (sys->wifi_err_str && sys->wifi_err_str[0]) ? sys->wifi_err_str : "CONNECT FAIL");
-        s1_text(fb, 12, 44, line, red, 1);
+        s1_text(fb, 8, 42, line, red, 1);
     } else if (sys->wifi_mode == S1_WIFI_STA && sys->wifi_link == S1_WST_JOINING) {
         snprintf(line, sizeof(line), "WIFI: %.24s",
                  (sys->wifi_err_str && sys->wifi_err_str[0]) ? sys->wifi_err_str : "JOINING...");
-        s1_text(fb, 12, 44, line, amber, 1);
+        s1_text(fb, 8, 42, line, amber, 1);
     } else if (sys->wifi_link == S1_WST_AP_ACTIVE || sys->wifi_link == S1_WST_CONNECTED) {
         snprintf(line, sizeof(line), "WIFI: %.16s sum1.local",
                  (sys->wifi_ip_str && sys->wifi_ip_str[0]) ? sys->wifi_ip_str : "192.168.4.1");
-        s1_text(fb, 12, 44, line, acc, 1);
+        s1_text(fb, 8, 42, line, acc, 1);
     } else {
         snprintf(line, sizeof(line), "WIFI: %.24s",
                  (sys->wifi_ip_str && sys->wifi_ip_str[0]) ? sys->wifi_ip_str : "STARTING...");
-        s1_text(fb, 12, 44, line, amber, 1);
+        s1_text(fb, 8, 42, line, amber, 1);
     }
 
     if (!sys->ble_enabled) {
-        s1_text(fb, 12, 58, "BLE:  OFF (RF SAVING)", dim, 1);
-        s1_text(fb, 194, 58, "[--]", dim, 1);
+        s1_text(fb, 8, 55, "BLE:  OFF (RF SAVING)", dim, 1);
+        draw_rtext(fb, 55, "[--]", dim);
     } else {
         const char *bname = (sys->ble_name && sys->ble_name[0]) ? sys->ble_name : "SUM-1";
         snprintf(line, sizeof(line), "BLE:  %.18s", bname);
-        s1_text(fb, 12, 58, line, sys->ble_connected ? cyan : fg, 1);
-        s1_text(fb, 194, 58, sys->ble_connected ? "[ON]" : "[ADV]", sys->ble_connected ? cyan : acc, 1);
+        s1_text(fb, 8, 55, line, sys->ble_connected ? cyan : fg, 1);
+        draw_rtext(fb, 55, sys->ble_connected ? "[ON]" : "[ADV]", sys->ble_connected ? cyan : acc);
     }
 
     /* ---- 7 Navigable Settings Rows ---- */
@@ -3328,14 +3337,14 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
     };
 
     for (uint8_t i = 0; i < S1_GLO_COUNT; i++) {
-        int ry = 75 + (int)i * 15;
+        int ry = 74 + (int)i * 15;
         bool is_sel = (i == ui->glo_sel);
         if (is_sel) {
-            s1_fill(fb, 7, ry, 226, 14, selbg);
-            s1_fill(fb, 7, ry, 3, 14, acc);
-            s1_text(fb, 13, ry + 3, ">", amber, 1);
+            s1_fill(fb, 4, ry, 232, 14, selbg);
+            s1_fill(fb, 4, ry, 3, 14, acc);
+            s1_text(fb, 10, ry + 3, ">", amber, 1);
         }
-        s1_text(fb, 22, ry + 3, labels[i], is_sel ? fg : dim, 1);
+        s1_text(fb, 19, ry + 3, labels[i], is_sel ? fg : dim, 1);
         uint16_t vc = is_sel ? amber : fg;
         if (i == S1_GLO_WIFI && sys->wifi_mode == S1_WIFI_STA && sys->wifi_link == S1_WST_FAILED) {
             vc = red;
@@ -3350,28 +3359,28 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
                                (i == S1_GLO_MIDI_CLK && sys->midi_clk_on == S1_MCLK_OFF))) {
             vc = dim;
         }
-        s1_text(fb, 108, ry + 3, vals[i], vc, 1);
+        s1_text(fb, 104, ry + 3, vals[i], vc, 1);
     }
 
     /* ---- Live Diagnostic Footer ---- */
     snprintf(line, sizeof(line), "HUB:%uP CH:%u BPM:%u ISR:%uUS",
              (unsigned)sys->hub_ports, (unsigned)sched->n,
              (unsigned)mix->bpm, (unsigned)sys->isr_max_us);
-    s1_text(fb, 10, 183, line, fg, 1);
+    s1_text(fb, 6, 183, line, fg, 1);
 
     snprintf(line, sizeof(line), "FW:%s  RSSI:%ddBm",
              sys->version ? sys->version : "SUM1", (int)sys->wifi_rssi);
-    s1_text(fb, 10, 195, line, dim, 1);
+    s1_text(fb, 6, 195, line, dim, 1);
 
     /* ---- Bottom Control Hint Bar (or active HUD banner) ---- */
     bool hud_on = (ui->hud_msg[0] != '\0' && (int32_t)(ui->hud_until_ms - now_ms) > 0);
-    s1_fill(fb, 3, 214, 234, 22, s1_rgb(16, 46, 44));
+    s1_fill(fb, 3, 214, 234, 23, s1_rgb(16, 46, 44));
     if (hud_on) {
         int hx = (S1_FB_W - (int)strlen(ui->hud_msg) * 6) / 2;
         if (hx < 8) hx = 8;
-        s1_text(fb, hx, 221, ui->hud_msg, amber, 1);
+        s1_text(fb, hx, 222, ui->hud_msg, amber, 1);
     } else {
-        s1_text(fb, 12, 221,
+        s1_text(fb, 12, 222,
                 (S1_KNOB_LABEL_BASE > 1u) ? "K4/K5:NAV K2/OCT:SET GLB:USB" : "PRE/K1:NAV SEL/OCT:SET GLO:USB",
                 acc, 1);
     }
@@ -3401,38 +3410,38 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
 
     /* ---- 1. 4 Hub Port Tabs (y=24..38) ---- */
     for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
-        int tx = 6 + (int)p * 58;
+        int tx = 2 + (int)p * 59;
         bool conn = (sys->midi_ports[p].connected != 0u);
         bool is_ap = (p == ap);
         bool is_lyr = (!is_ap && (mc->target_mask & (1u << p)) != 0u);
         uint16_t tbg = is_ap ? cyan : (is_lyr ? s1_rgb(64, 34, 102) : (conn ? s1_rgb(18, 44, 52) : s1_rgb(8, 12, 16)));
         uint16_t tbd = is_ap ? cyan : (is_lyr ? violet : (conn ? brd : s1_rgb(48, 58, 66)));
         uint16_t tfg = is_ap ? bg : (is_lyr ? fg : (conn ? cyan : grey));
-        s1_fill(fb, tx, 24, 54, 14, tbg);
-        s1_rect(fb, tx, 24, 54, 14, tbd);
+        s1_fill(fb, tx, 24, 58, 14, tbg);
+        s1_rect(fb, tx, 24, 58, 14, tbd);
 
         char tlbl[12];
         if (conn) {
             const char *nm = sys->midi_ports[p].name[0] ? sys->midi_ports[p].name : "MIDI";
-            snprintf(tlbl, sizeof(tlbl), "%u%c%.6s", (unsigned)(p + 1u), is_lyr ? '*' : ':', nm);
+            snprintf(tlbl, sizeof(tlbl), "%u%c%.7s", (unsigned)(p + 1u), is_lyr ? '*' : ':', nm);
         } else {
             snprintf(tlbl, sizeof(tlbl), "%u:---", (unsigned)(p + 1u));
         }
-        s1_text(fb, tx + 3, 28, tlbl, tfg, 1);
+        s1_text(fb, tx + 2, 28, tlbl, tfg, 1);
     }
 
     /* ---- 2. Target Summary Strip (y=40..53) ---- */
-    s1_fill(fb, 6, 40, 228, 13, card);
-    s1_rect(fb, 6, 40, 228, 13, brd);
+    s1_fill(fb, 2, 40, 236, 13, card);
+    s1_rect(fb, 2, 40, 236, 13, brd);
     {
         char pgb[8], sum[36];
         if (mp->cfg.pgm >= 128u) snprintf(pgb, sizeof(pgb), "---");
         else snprintf(pgb, sizeof(pgb), "%03u%c", (unsigned)mp->cfg.pgm, mp->pgm_pending ? '*' : ' ');
         snprintf(sum, sizeof(sum), "CH%02u P:%s O:%+d V:%u",
                  (unsigned)(mp->cfg.ch + 1u), pgb, (int)mp->cfg.oct, (unsigned)mp->cfg.vel);
-        s1_text(fb, 10, 43, sum, fg, 1);
+        s1_text(fb, 6, 43, sum, fg, 1);
 
-        int bx = 231;
+        int bx = 236;
         if (!mp->cfg.clk_en) {
             bx -= 17;
             s1_fill(fb, bx, 42, 15, 9, s1_rgb(112, 34, 34));
@@ -3464,13 +3473,13 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
         }
     }
 
-    /* ---- 3. 2x2 Control Cards (y=56..160) ---- */
+    /* ---- 3. 2x2 Control Cards (y=55..159) ---- */
     for (uint8_t k = 0u; k < S1_MIDI_CC_PER_BANK; k++) {
-        int cx = 6 + (int)(k & 1u) * 116;
-        int cy = 56 + (int)(k >> 1) * 53;
+        int cx = 2 + (int)(k & 1u) * 119;
+        int cy = 55 + (int)(k >> 1) * 53;
         uint16_t cbrd = ui->env_held ? acc : (mc->edit_open ? amber : brd);
-        s1_fill(fb, cx, cy, 112, 50, card);
-        s1_rect(fb, cx, cy, 112, 50, cbrd);
+        s1_fill(fb, cx, cy, 117, 51, card);
+        s1_rect(fb, cx, cy, 117, 51, cbrd);
 
         char top_l[14], top_r[10], big[12];
         uint16_t bar_val = 0u;
@@ -3544,15 +3553,15 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
         }
 
         s1_text(fb, cx + 5, cy + 4, top_l, ui->env_held ? acc : (mc->edit_open ? amber : cyan), 1);
-        int rx = cx + 107 - (int)strlen(top_r) * 6;
+        int rx = cx + 113 - (int)strlen(top_r) * 6;
         s1_text(fb, rx, cy + 4, top_r, dim, 1);
         s1_text(fb, cx + 6, cy + 16, big, fg, 2);
-        s1_bar(fb, cx + 6, cy + 38, 100, 7, bar_val, bar_col, s1_rgb(22, 28, 34));
+        s1_bar(fb, cx + 6, cy + 39, 105, 7, bar_val, bar_col, s1_rgb(22, 28, 34));
     }
 
-    /* ---- 4. Mini 27-Key Strip + Active Notes + Master Mini Meter (y=163..206) ---- */
-    s1_fill(fb, 6, 163, 228, 43, card);
-    s1_rect(fb, 6, 163, 228, 43, brd);
+    /* ---- 4. Mini 27-Key Strip + Active Notes + Master Mini Meter (y=161..206) ---- */
+    s1_fill(fb, 2, 161, 236, 45, card);
+    s1_rect(fb, 2, 161, 236, 45, brd);
     {
         uint32_t act_k = s1_midi_ctrl_active_key_mask(mc, ui->prev_keys, mix->song_root, mix->song_scale);
         s1_voc_cfg_t tmp_v;
@@ -3609,20 +3618,20 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
                 }
             }
         }
-        s1_text(fb, 10, 193, shown ? notes_str : "READY", shown ? cyan : dim, 1);
+        s1_text(fb, 6, 192, shown ? notes_str : "READY", shown ? cyan : dim, 1);
 
-        s1_text(fb, 118, 193, "MST", dim, 1);
-        s1_meter(fb, 140, 192, 90, 3, mix->master_peak_l, s1_rgb(22, 28, 34));
-        s1_meter(fb, 140, 197, 90, 3, mix->master_peak_r, s1_rgb(22, 28, 34));
+        s1_text(fb, 114, 192, "MST", dim, 1);
+        s1_meter(fb, 136, 191, 98, 3, mix->master_peak_l, s1_rgb(22, 28, 34));
+        s1_meter(fb, 136, 196, 98, 3, mix->master_peak_r, s1_rgb(22, 28, 34));
     }
 
-    /* ---- 5. Bottom Status Strip (y=209..238) ---- */
+    /* ---- 5. Bottom Status Strip (y=207..238) ---- */
     {
-        int py = 209;
+        int py = 207;
         bool hud_on = (ui->hud_msg[0] != '\0' && (int32_t)(ui->hud_until_ms - now_ms) > 0);
         uint16_t sbrd = ui->env_held ? acc : (mc->edit_open ? amber : cyan);
-        s1_fill(fb, 6, py, 228, 29, card);
-        s1_rect(fb, 6, py, 228, 29, sbrd);
+        s1_fill(fb, 2, py, 236, 32, card);
+        s1_rect(fb, 2, py, 236, 32, sbrd);
 
         char title[24];
         if (ui->env_held) {
@@ -3632,15 +3641,13 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
         } else {
             snprintf(title, sizeof(title), "%u/4 %s", (unsigned)(mc->bank + 1u), s1_midi_bank_name(mc->bank));
         }
-        s1_text(fb, 10, py + 4, title, sbrd, 1);
+        s1_text(fb, 6, py + 4, title, sbrd, 1);
 
         if (hud_on) {
-            int hx = 230 - (int)strlen(ui->hud_msg) * 6;
-            if (hx < 96) hx = 96;
-            s1_text(fb, hx, py + 4, ui->hud_msg, fg, 1);
+            draw_rtext(fb, py + 4, ui->hud_msg, fg);
         } else {
-            s1_text(fb, 96, py + 4,
-                    (S1_KNOB_LABEL_BASE > 1u) ? "KBK:BNK PAD:TGT PARA:MAP" : "FX:BNK SEL:TGT EDT:MAP", dim, 1);
+            draw_rtext(fb, py + 4,
+                       (S1_KNOB_LABEL_BASE > 1u) ? "KBK:BNK PAD:TGT PARA:MAP" : "FX:BNK SEL:TGT EDT:MAP", dim);
         }
 
         char foot[40];
@@ -3653,7 +3660,7 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
             snprintf(foot, sizeof(foot),
                      (S1_KNOB_LABEL_BASE > 1u) ? "K2:MST TRIM  K3:PGM  PLAY:HLD" : "SEL:MST TRIM  ALG:PGM  PLAY:HLD");
         }
-        s1_text(fb, 10, py + 17, foot, dim, 1);
+        s1_text(fb, 6, py + 19, foot, dim, 1);
     }
 }
 

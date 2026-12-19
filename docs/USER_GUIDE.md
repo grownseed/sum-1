@@ -97,9 +97,10 @@ Selected scope is always shown as a pill in the **top bar** (`MST` or `CH2`…).
 ### USB Tech screen
 
 Press **GLO** twice (first press opens Settings, second press opens USB Tech) to
-view the technical monitor (hub state, packets per second, error counts, delivery
-percentage per channel). Handy for diagnosing a problematic device. Press **GLO**
-again (or **HOME**) to go back to Home.
+view the technical monitor (hub state, USB device name, port, format, packets per
+second, error counts, and delivery percentage per channel). Audio-empty slots
+with a USB-MIDI device show `MIDI: <name>`. Press **GLO** again (or **HOME**) to
+go back to Home.
 
 ### GLO (settings)
 
@@ -131,7 +132,7 @@ See [Settings (GLO screen)](#settings-glo-screen).
 | **SAVE** | Save BPM, Master, Quick Mix Scenes, and connected USB profiles to flash immediately | Same |
 | **OCT− / OCT+** | **OCT−:** FX Bypass (tap latch / hold ≥ 350 ms A-B peek); **OCT+:** Smooth Master Fade-Out/In | Same (or **Vocoder octave** `−1..+1` in `LFO` mode) |
 | **GLO** | Cycle Settings → USB Tech → Home (press twice for USB Tech) | Same |
-| **HOME** | Leaves USB Tech / GLO; pressed on Home it returns to Master scope and Mix Levels | Same |
+| **HOME** | Leaves USB Tech / GLO; on Home, **tap** to return to Master scope and Mix Levels, or **hold** (`≥ 350 ms`) to peek USB device names across `CH1–CH4` without resetting scope | Same |
 
 > [!TIP]
 > The **SELECT** knob is an *endless* encoder, so volume changes never "jump"

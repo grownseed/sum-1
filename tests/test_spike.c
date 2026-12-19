@@ -1173,13 +1173,14 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1396u, &act);
     assert(s1_ui_active_kmode(&ui) == S1_KMODE_FX);
 
-    /* Pressing HOME while on Mixer resets scope to Master and K1-K4 back to LEVELS */
+    /* Tapping HOME while on Mixer resets scope to Master and K1-K4 back to LEVELS */
     memset(&in, 0, sizeof(in));
     in.buttons = (1u << S1_BTN_HOME);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1398u, &act);
-    assert(s1_ui_active_scope(&ui) == -1 && s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
+    assert(ui.home_held == 1u);
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1399u, &act);
+    assert(s1_ui_active_scope(&ui) == -1 && s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
 
     /* 5. BPM control via PRESETS encoder (+1 single step, accelerated on fast turns) + ARP hold start/stop */
     memset(&in, 0, sizeof(in));
@@ -1603,7 +1604,49 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1835u, &act);
     in.buttons = (1u << S1_BTN_HOME);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1840u, &act);
-    assert(ui.screen == S1_SCR_MIXER);
+    /* Hold HOME (>= 350ms) on MIXER peeks USB device names without resetting scope */
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1841u, &act);
+    snprintf(sched.cfg[0].name, sizeof(sched.cfg[0].name), "OP-1");
+    ui.selected_ch = 0;
+    in.buttons = (1u << S1_BTN_HOME);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1842u, &act);
+    assert(ui.home_held == 1u);
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 1845u);
+    {
+        bool found_name = false;
+        for (int y = 52; y < 59 && !found_name; y++) {
+            for (int x = 38; x < 170; x++) {
+                if (fb[y * S1_FB_W + x] == s1_rgb(96, 232, 255) || fb[y * S1_FB_W + x] == s1_rgb(255, 208, 64)) {
+                    found_name = true;
+                    break;
+                }
+            }
+        }
+        assert(found_name);
+    }
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2200u, &act);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2210u, &act);
+    assert(ui.home_held == 0u && ui.selected_ch == 0);
+
+    /* USB TECH displays channel USB device name in cyan */
+    ui.screen = S1_SCR_USB_TECH;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 2215u);
+    {
+        bool found_tech_name = false;
+        for (int y = 54; y < 61 && !found_tech_name; y++) {
+            for (int x = 42; x < 120; x++) {
+                if (fb[y * S1_FB_W + x] == s1_rgb(96, 232, 255)) {
+                    found_tech_name = true;
+                    break;
+                }
+            }
+        }
+        assert(found_tech_name);
+    }
+    ui.screen = S1_SCR_MIXER;
+    ui.selected_ch = -1;
 }
 
 typedef struct {
@@ -2595,6 +2638,8 @@ static void test_autotune_dsp_and_ui(void) {
     memset(&in, 0, sizeof(in));
     in.buttons = (1u << S1_BTN_HOME);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 200u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 210u, &act);
     assert(s1_ui_active_scope(&ui) == -1 && ui.focused_fx != S1_FX_TUNE);
     assert((s1_mixer_bus_fx_mask(&mix, -1) & S1_FX_BIT(S1_FX_TUNE)) == 0u);
     s1_ui_compute_leds(&ui, &mix, 0u, &leds);
@@ -2757,6 +2802,8 @@ static void test_choir_dsp_and_ui(void) {
     memset(&in, 0, sizeof(in));
     in.buttons = (1u << S1_BTN_HOME);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 200u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 210u, &act);
     assert(s1_ui_active_scope(&ui) == -1 && ui.focused_fx != S1_FX_CHOIR);
     assert((s1_mixer_bus_fx_mask(&mix, -1) & S1_FX_BIT(S1_FX_CHOIR)) == 0u);
     s1_ui_compute_leds(&ui, &mix, 0u, &leds);

@@ -103,28 +103,34 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
 
   if (scr === 1) {
     top();
-    T(8, 27, `USB ${sys.usbInHost ? 'HOST' : 'DEV'}  POLL:${sys.pollMode ? 'BULK-EMU' : 'ISO'}  MIDI:${mN}`, acc, 7);
-    T(8, 39, `HUB:${dg ? dg.hubPorts : 4}P PRB:${dg ? dg.probed : 0} TXN:${dg ? dg.txnsPerS : 0}/S LOAD:${dg ? dg.busLoadPct : 0}%`, fg, 7);
+    T(4, 26, `USB ${sys.usbInHost ? 'HOST' : 'DEV'}  POLL:${sys.pollMode ? 'BULK-EMU' : 'ISO'}  MIDI:${mN}`, acc, 7);
+    T(4, 38, `HUB:${dg ? dg.hubPorts : 4}P PRB:${dg ? dg.probed : 0} TXN:${dg ? dg.txnsPerS : 0}/S LOAD:${dg ? dg.busLoadPct : 0}%`, fg, 7);
     st.ch.forEach((c, i) => {
-      const y = 54 + i * 34, dc = dg && dg.channels ? dg.channels[i] : null;
-      B(6, y, 228, 30, crd, c.active ? bOn : bOff);
+      const y = 50 + i * 35, dc = dg && dg.channels ? dg.channels[i] : null, mp = st.midi.ports[i];
+      B(2, y, 236, 33, crd, c.active ? bOn : bOff);
       if (c.active) {
         const del = dc ? dc.deliveryPct : 100, er = dc ? dc.errsPerS : 0;
-        T(10, y + 4, `C${i + 1} P${c.hubPort || i + 1} ${((c.srcRate || 44100) / 1e3).toFixed(1)}K ${c.srcChannels || 2}x${(c.srcSubframe || 2) * 8}`, fg, 7);
-        T(10, y + 16, `${del}% E:${er} U:${dc ? dc.underruns : 0}`, (del >= 95 && !er) ? acc : amb, 7);
-      } else T(10, y + 11, `C${i + 1}  -- EMPTY --`, dim, 7);
+        const nm = (mp && mp.connected && mp.name) ? mp.name : 'USB AUDIO';
+        T(6, y + 4, `C${i + 1} P${c.hubPort || i + 1}`, fg, 7);
+        T(42, y + 4, nm, cyn, 7);
+        T(234, y + 4, `${((c.srcRate || 44100) / 1e3).toFixed(1)}K ${c.srcChannels || 2}x${(c.srcSubframe || 2) * 8}`, fg, 7, 'right');
+        T(6, y + 18, `${del}% E:${er} U:${dc ? dc.underruns : 0}`, (del >= 95 && !er) ? acc : amb, 7);
+      } else if (mp && mp.connected) T(6, y + 12, `C${i + 1}  MIDI: ${(mp.name || 'DEV').slice(0, 15)}`, cyn, 7);
+      else T(6, y + 12, `C${i + 1}  -- EMPTY --`, dim, 7);
     });
-    T(8, 194, `ISR:${dg ? dg.isrMaxUs : 0}US AUD:${dg ? dg.alnkMaxUs : 0}US OVR:${dg ? dg.isrOverruns : 0}`, (dg && dg.isrOverruns > 0) ? red : dim, 7);
-    T(8, 206, `WIFI:${dg && dg.wifiIp ? dg.wifiIp : '--'}  FW:${dg && dg.version ? dg.version : '--'}`, dim, 7);
-    F(6, 219, 228, 17, '#102e2c'); T(120, 224, 'USB TECH MONITOR', acc, 7, 'center');
+    T(4, 193, `ISR:${dg ? dg.isrMaxUs : 0}US AUD:${dg ? dg.alnkMaxUs : 0}US OVR:${dg ? dg.isrOverruns : 0}`, (dg && dg.isrOverruns > 0) ? red : dim, 7);
+    T(4, 205, `WIFI:${dg && dg.wifiIp ? dg.wifiIp : '--'}  FW:${dg && dg.version ? dg.version : '--'}`, dim, 7);
+    F(2, 220, 236, 18, '#102e2c'); T(120, 225, 'USB TECH MONITOR', acc, 7, 'center');
   } else if (scr === 2) {
     R(2, 2, 236, 236, acc); F(2, 2, 236, 20, '#14443e');
     T(10, 8, 'SUM', fg); T(26, 8, '-1', amb); T(44, 8, `v${dg && dg.version ? dg.version : '0.10'} SETTINGS`, cyn);
     T(230, 8, `BAT ${sys.batteryPct}%`, acc, 7.5, 'right');
-    B(7, 25, 226, 48, crd, brd);
-    T(12, 30, sys.usbInHost ? `USB:  HOST (${actN}CH ${mN}MIDI)` : 'USB:  DEVICE (PC/MIDI)', actN ? acc : fg, 7);
-    T(12, 44, sys.wifiMode ? `WIFI: ${dg && dg.wifiIp ? dg.wifiIp : '192.168.4.1'} sum1.local` : 'WIFI: OFF', sys.wifiMode ? acc : dim, 7);
-    T(12, 58, sys.bleEnabled ? `BLE:  ${sys.bleConnected ? 'CONNECTED' : 'ADV'}` : 'BLE:  OFF', sys.bleConnected ? cyn : sys.bleEnabled ? fg : dim, 7);
+    B(4, 25, 232, 46, crd, brd);
+    T(8, 29, sys.usbInHost ? `USB:  HOST (${actN}CH ${mN}MIDI)` : 'USB:  DEVICE (PC/MIDI)', actN ? acc : fg, 7);
+    T(234, 29, sys.usbInHost ? (actN ? '[ON]' : '[--]') : (sys.usbDevConn ? '[PC]' : '[--]'), actN ? acc : dim, 7, 'right');
+    T(8, 42, sys.wifiMode ? `WIFI: ${dg && dg.wifiIp ? dg.wifiIp : '192.168.4.1'} sum1.local` : 'WIFI: OFF', sys.wifiMode ? acc : dim, 7);
+    T(8, 55, sys.bleEnabled ? `BLE:  ${sys.bleConnected ? 'CONNECTED' : 'ADV'}` : 'BLE:  OFF', sys.bleConnected ? cyn : sys.bleEnabled ? fg : dim, 7);
+    T(234, 55, !sys.bleEnabled ? '[--]' : sys.bleConnected ? '[ON]' : '[ADV]', !sys.bleEnabled ? dim : sys.bleConnected ? cyn : acc, 7, 'right');
     const wfs = ['OFF', 'SOFTAP', sys.wifiLink === 2 ? 'STA (OK)' : sys.wifiLink === 1 ? 'STA (JOIN)' : 'STA'];
     [
       ['USB ROLE', ['AUTO (HOST)', 'HOST ONLY', 'DEVICE (PC)'][sys.usbRole] || 'AUTO', fg],
@@ -133,47 +139,47 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       ['BLE MIDI', !sys.bleEnabled ? 'OFF' : sys.bleConnected ? 'CONNECTED' : 'ADV', !sys.bleEnabled ? dim : sys.bleConnected ? cyn : acc],
       ['DAC OUT', m.dacEnabled ? 'ON (3.5MM)' : 'MUTED', m.dacEnabled ? fg : dim],
       ['MIDI CLK', ['OFF', 'MASTER (TX)', 'EXT SYNC'][sys.midiClkMode] || 'OFF', sys.midiClkMode === 2 ? cyn : sys.midiClkMode ? fg : dim],
-    ].forEach((r, i) => { T(16, 79 + i * 15, r[0], dim, 7); T(108, 79 + i * 15, r[1], r[2], 7); });
-    T(10, 184, `HUB:${dg ? dg.hubPorts : 4}P CH:${actN} BPM:${m.bpm} ISR:${dg ? dg.isrMaxUs : 0}US`, fg, 7);
-    T(10, 196, `RSSI:${sys.wifiRssi}dBm`, dim, 7);
-    F(3, 214, 234, 22, '#102e2c');
-    T(120, 221, isSmk ? 'K4/K5:NAV K2/OCT:SET GLB:USB' : 'PRE/K1:NAV SEL/OCT:SET GLO:USB', acc, 7, 'center');
+    ].forEach((r, i) => { T(19, 77 + i * 15, r[0], dim, 7); T(104, 77 + i * 15, r[1], r[2], 7); });
+    T(6, 183, `HUB:${dg ? dg.hubPorts : 4}P CH:${actN} BPM:${m.bpm} ISR:${dg ? dg.isrMaxUs : 0}US`, fg, 7);
+    T(6, 195, `RSSI:${sys.wifiRssi}dBm`, dim, 7);
+    F(3, 214, 234, 23, '#102e2c');
+    T(120, 222, isSmk ? 'K4/K5:NAV K2/OCT:SET GLB:USB' : 'PRE/K1:NAV SEL/OCT:SET GLO:USB', acc, 7, 'center');
   } else if (scr === 3) {
     top();
     const mc = st.midi, ap = mc.activePort & 3, mp = mc.ports[ap];
     mc.ports.forEach((pt, p) => {
-      const tx = 6 + p * 58, isAp = p === ap, isL = !isAp && (mc.layerAll || pt.armed);
-      B(tx, 24, 54, 14, isAp ? cyn : isL ? '#2e1a48' : pt.connected ? cOn : cOff, isAp ? cyn : isL ? vio : pt.connected ? bOn : bOff);
-      T(tx + 3, 27, pt.connected ? `${p + 1}${isL ? '*' : ':'}${(pt.name || 'MIDI').slice(0, 6)}` : `${p + 1}:---`, isAp ? drk : isL ? fg : pt.connected ? cyn : gry, 7);
+      const tx = 2 + p * 59, isAp = p === ap, isL = !isAp && (mc.layerAll || pt.armed);
+      B(tx, 24, 58, 14, isAp ? cyn : isL ? '#2e1a48' : pt.connected ? cOn : cOff, isAp ? cyn : isL ? vio : pt.connected ? bOn : bOff);
+      T(tx + 2, 27, pt.connected ? `${p + 1}${isL ? '*' : ':'}${(pt.name || 'MIDI').slice(0, 7)}` : `${p + 1}:---`, isAp ? drk : isL ? fg : pt.connected ? cyn : gry, 7);
     });
-    B(6, 40, 228, 13, crd, brd);
-    T(10, 43, `CH${pad(mp.ch + 1, 2, '0')} P:${mp.pgm >= 128 ? '---' : pad(mp.pgm, 3, '0')} O:${sgn(mp.oct)} V:${mp.vel}`, fg, 7);
-    let bx = 231; const mB = (t, b, f, w) => { bx -= w + 2; P(bx + 2, 42, w, 9, b, f, t); };
+    B(2, 40, 236, 13, crd, brd);
+    T(6, 43, `CH${pad(mp.ch + 1, 2, '0')} P:${mp.pgm >= 128 ? '---' : pad(mp.pgm, 3, '0')} O:${sgn(mp.oct)} V:${mp.vel}`, fg, 7);
+    let bx = 236; const mB = (t, b, f, w) => { bx -= w + 2; P(bx + 2, 42, w, 9, b, f, t); };
     if (!mp.clkEn) mB('NC', red, drk, 15);
     mB(mp.keyMode ? 'SCL' : 'CHR', mp.keyMode ? bOff : mBg, mp.keyMode ? amb : dim, 21);
     if (mc.layerAll || mc.ports.some((pt, i) => i !== ap && pt.armed)) mB('LYR', vio, drk, 21);
     if (mp.holdOn) mB('HLD', grn, drk, 21);
     for (let k = 0; k < 4; k++) {
-      const cx = 6 + (k & 1) * 116, cy = 56 + (k >> 1) * 53, isM = mc.bank === 3;
+      const cx = 2 + (k & 1) * 119, cy = 55 + (k >> 1) * 53, isM = mc.bank === 3;
       const tp = isM ? mc.ports[k] : mp, idx = isM ? Math.min(11, tp.multiCcIdx || 0) : mc.bank * 4 + k, val = tp.ccVal[idx] || 0;
-      B(cx, cy, 112, 50, crd, bOn);
+      B(cx, cy, 117, 51, crd, bOn);
       T(cx + 5, cy + 4, `${isM ? `P${k + 1}` : `K${k + kB}`} ${tp.ccLbl[idx] || 'CC'}`, cyn, 7);
-      T(cx + 107, cy + 4, `C${pad(tp.ccNum[idx], 3, '0')}`, dim, 7, 'right');
+      T(cx + 113, cy + 4, `C${pad(tp.ccNum[idx], 3, '0')}`, dim, 7, 'right');
       T(cx + 6, cy + 16, pad(val), fg, 14);
-      F(cx + 6, cy + 38, 100, 7, mBg);
-      F(cx + 6, cy + 38, Math.round((val * 100) / 127), 7, isM ? (tp.connected ? vio : gry) : k ? acc : cyn);
+      F(cx + 6, cy + 39, 105, 7, mBg);
+      F(cx + 6, cy + 39, Math.round((val * 105) / 127), 7, isM ? (tp.connected ? vio : gry) : k ? acc : cyn);
     }
-    B(6, 163, 228, 43, crd, brd);
+    B(2, 161, 236, 45, crd, brd);
     for (let w = 0; w < 16; w++) F(8 + w * 14, 165, 13, 22, (w === 4 || w === 11) ? '#4898a4' : '#e0eaee');
     for (const bp of [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14]) B(18 + bp * 14, 165, 8, 13, mp.keyMode ? '#283038' : '#080c10', '#485c68');
-    T(10, 193, mp.holdOn ? 'HOLD LATCHED' : (mp.connected ? (mp.name || 'USB MIDI') : 'READY'), mp.holdOn ? grn : dim, 7);
-    T(118, 193, 'MST', dim, 7);
-    M(140, 192, 90, 3, pk.mstL, pk.mstHoldL); M(140, 197, 90, 3, pk.mstR, pk.mstHoldR);
-    B(6, 209, 228, 29, cOn, cyn);
-    T(10, 213, `${mc.bank + 1}/4 ${MIDI_BANK_NAMES[mc.bank] || 'SYNTH'}`, cyn, 7);
-    T(230, 213, isSmk ? 'KBK:BNK PAD:TGT PARA:MAP' : 'FX:BNK SEL:TGT EDT:MAP', dim, 6.5, 'right');
+    T(6, 192, mp.holdOn ? 'HOLD LATCHED' : (mp.connected ? (mp.name || 'USB MIDI') : 'READY'), mp.holdOn ? grn : dim, 7);
+    T(114, 192, 'MST', dim, 7);
+    M(136, 191, 98, 3, pk.mstL, pk.mstHoldL); M(136, 196, 98, 3, pk.mstR, pk.mstHoldR);
+    B(2, 207, 236, 32, cOn, cyn);
+    T(6, 211, `${mc.bank + 1}/4 ${MIDI_BANK_NAMES[mc.bank] || 'SYNTH'}`, cyn, 7);
+    T(234, 211, isSmk ? 'KBK:BNK PAD:TGT PARA:MAP' : 'FX:BNK SEL:TGT EDT:MAP', dim, 6.5, 'right');
     const apC = st.ch[ap];
-    T(10, 226, `${isSmk ? 'K2' : 'SEL'}:${apC.active ? `CH${ap + 1} ${pct(apC.level, 200)}%` : 'MST TRIM'}  ${isSmk ? 'K3' : 'ALG'}:PGM  PLAY:HLD`, dim, 6.5);
+    T(6, 226, `${isSmk ? 'K2' : 'SEL'}:${apC.active ? `CH${ap + 1} ${pct(apC.level, 200)}%` : 'MST TRIM'}  ${isSmk ? 'K3' : 'ALG'}:PGM  PLAY:HLD`, dim, 6.5);
   } else {
     top();
     const eKm = st.vocCh >= 0 ? 3 : km;

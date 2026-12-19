@@ -400,12 +400,13 @@ static void s1h_remove_midi_port(uint8_t port) {
     s1h.midi_tx_resume = 0u;
 }
 
-static void s1h_decode_usb_name(const uint8_t *utf16, uint8_t len, char out[10]) {
-    memset(out, 0, 10u);
+static void s1h_decode_usb_name(const uint8_t *utf16, uint8_t len, char *out, uint8_t cap) {
+    if (!out || cap == 0u) return;
+    memset(out, 0, cap);
     if (!utf16 || len < 2u) return;
     uint8_t w = 0u;
     bool leading = true;
-    for (uint8_t i = 0u; i + 1u < len && w < 8u; i += 2u) {
+    for (uint8_t i = 0u; i + 1u < len && w + 1u < cap; i += 2u) {
         uint8_t lo = utf16[i];
         uint8_t hi = utf16[i + 1u];
         if (hi != 0u || lo < 0x20u || lo > 0x7Eu) continue;
@@ -588,8 +589,9 @@ static uint8_t s1h_get_str(uint8_t addr, uint8_t mps, uint8_t idx, uint8_t *out,
 /* Enumerate one device at address 0 -> new address; returns 1 = audio ready, 2 = hub, 3 = midi-only, 0 = skip */
 static int s1h_probe_one(uint8_t depth, uint8_t port, vuh_dev_t *dev,
                          uint8_t *addr_out, uint8_t *mps_out, uint8_t *cfgval_out,
-                         uint64_t *dev_id_out) {
+                         uint64_t *dev_id_out, char name_out[16]) {
     if (dev_id_out) *dev_id_out = 0ULL;
+    if (name_out) name_out[0] = '\0';
     uint8_t d8[8];
     uint8_t addr = s1h.next_addr++;
     int r = s1h_ctl(0u, 0x80u, 6u, 0x0100u, 0u, 8u, d8, 8u);   /* GET_DESCRIPTOR(device, 8) */
@@ -629,9 +631,9 @@ static int s1h_probe_one(uint8_t depth, uint8_t port, vuh_dev_t *dev,
     if (s1h_ctl(addr, 0x00u, 9u, dev->cfg, 0u, 0u, NULL, mps) < 0) return 0;                 /* SET_CONFIGURATION */
 
     uint64_t comp_id = 0ULL;
-    char short_name[10];
-    short_name[0] = '\0';
-    if (dev_id_out || (dev->midi_found && dev->midi_out_ep)) {
+    char full_name[16];
+    full_name[0] = '\0';
+    if (dev_id_out || name_out || (dev->midi_found && dev->midi_out_ep)) {
         uint8_t d18[18];
         memset(d18, 0, sizeof(d18));
         int dr = s1h_ctl(addr, 0x80u, 6u, 0x0100u, 0u, 18u, d18, mps);
@@ -644,7 +646,8 @@ static int s1h_probe_one(uint8_t depth, uint8_t port, vuh_dev_t *dev,
             bcd = (uint16_t)(d18[12] | ((uint16_t)d18[13] << 8));
             prod_len = s1h_get_str(addr, mps, d18[15], prod_buf, sizeof(prod_buf));
             ser_len  = s1h_get_str(addr, mps, d18[16], ser_buf,  sizeof(ser_buf));
-            s1h_decode_usb_name(prod_buf, prod_len, short_name);
+            s1h_decode_usb_name(prod_buf, prod_len, full_name, sizeof(full_name));
+            if (name_out) memcpy(name_out, full_name, sizeof(full_name));
         }
         uint32_t rate = dev->uac_found ? (dev->uac_rate ? dev->uac_rate : 44100u) : 0u;
         uint8_t  chs  = dev->uac_found ? (dev->uac_channels ? dev->uac_channels : 2u) : 0u;
@@ -659,7 +662,7 @@ static int s1h_probe_one(uint8_t depth, uint8_t port, vuh_dev_t *dev,
 
     if (dev->midi_found && dev->midi_out_ep) {
         bool was_run = s1h_bus_lock();
-        s1h_add_midi_out(dev, addr, port, comp_id, short_name);
+        s1h_add_midi_out(dev, addr, port, comp_id, full_name);
         s1h_bus_unlock(was_run);
     }
     if (!dev->uac_found) return 3;
@@ -674,8 +677,10 @@ static int s1h_probe_one(uint8_t depth, uint8_t port, vuh_dev_t *dev,
     return 1;
 }
 
-static int s1h_add_channel(const vuh_dev_t *dev, uint8_t addr, uint8_t port, uint64_t dev_id) {
+static int s1h_add_channel(const vuh_dev_t *dev, uint8_t addr, uint8_t port,
+                           uint64_t dev_id, const char *name) {
     s1_ch_cfg_t c;
+    memset(&c, 0, sizeof(c));
     c.addr     = addr;
     c.ep       = dev->uac_in_ep;
     c.interval = dev->uac_interval ? dev->uac_interval : 1u;
@@ -685,6 +690,7 @@ static int s1h_add_channel(const vuh_dev_t *dev, uint8_t addr, uint8_t port, uin
     c.rate     = dev->uac_rate ? dev->uac_rate : 44100u;
     c.hub_port = port;
     c.dev_id   = dev_id;
+    if (name && name[0]) snprintf(c.name, sizeof(c.name), "%s", name);
     /* Option 1: 1:1 hub-port mapping (Port 1..4 -> CH1..CH4), preserving existing FX/levels */
     bool was_run = s1h_bus_lock();
     int slot = s1_sched_pick_slot(&s1h_sched, port);
@@ -771,14 +777,15 @@ static int s1h_hub_port(uint8_t p) {
         vuh_dev_t dev;
         uint8_t daddr = 0u, dmps = 8u, dcfg = 1u;
         uint64_t dev_id = 0ULL;
-        int pr = s1h_probe_one(1u, p, &dev, &daddr, &dmps, &dcfg, &dev_id);
+        char dev_name[16];
+        int pr = s1h_probe_one(1u, p, &dev, &daddr, &dmps, &dcfg, &dev_id, dev_name);
         if (pr == 1) {
             if (p < 8u) {
                 s1h.port_rej_mask    &= (uint8_t)~(1u << p);
                 s1h.port_retry_cnt[p] = 0u;
                 s1h.port_retry_ms[p]  = 0u;
             }
-            return s1h_add_channel(&dev, daddr, p, dev_id);
+            return s1h_add_channel(&dev, daddr, p, dev_id, dev_name);
         }
         if (pr == 3) {
             if (p < 8u) {
@@ -1571,13 +1578,14 @@ static void s1h_enumerate_all(void) {
         vuh_dev_t dev;
         uint8_t addr = 0u, mps = 8u, cfgval = 1u;
         uint64_t dev_id = 0ULL;
-        int r = s1h_probe_one(0u, 0u, &dev, &addr, &mps, &cfgval, &dev_id);
+        char dev_name[16];
+        int r = s1h_probe_one(0u, 0u, &dev, &addr, &mps, &cfgval, &dev_id, dev_name);
         if (r == 2) {
             s1h_hub_enumerate(addr, mps, cfgval);
             break;
         }
         if (r == 1) {
-            s1h_add_channel(&dev, addr, 0u, dev_id);
+            s1h_add_channel(&dev, addr, 0u, dev_id, dev_name);
             break;
         }
         if (s1h.answered) break;
