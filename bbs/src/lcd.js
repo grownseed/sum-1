@@ -42,10 +42,18 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       T(x, y, FX_META[i].tag, !act ? '#303a42' : on ? (byp ? '#9c7e44' : '#ffd440') : foc ? fg : '#6c7e8a', 6.5);
     }
   };
-  const kC = (p, lbl, val, bv, lo, hi, lc, vc, bc) => {
+  const chI = (x, y, nch, rate, d) => {
+    const col = d ? dim : rate >= 48000 ? cyn : rate >= 40000 ? grn : amb;
+    const rg = (ox) => [0x3c, 0x66, 0xc3, 0x81, 0x81, 0x81, 0xc3, 0x66, 0x3c].forEach((b, r) => {
+      for (let c = 0; c < 8; c++) if (b & (0x80 >> c)) F(ox + c, y + r, 1, 1, col);
+    });
+    if (nch <= 1) rg(x + 2); else { rg(x); rg(x + 5); }
+  };
+  const kC = (p, lbl, val, bv, lo, hi, lc, vc, bc, bd = bOff, bn = 0, bf = drk) => {
     const cx = 10 + (p & 1) * 112, cy = 172 + (p >> 1) * 32;
-    B(cx, cy, 108, 30, '#0e141a', bOff);
-    T(cx + 4, cy + 3, `K${kB + p}`, dim, 6.5); T(cx + 4, cy + 12, lbl, lc, 6.5);
+    B(cx, cy, 108, 30, '#0e141a', bd);
+    T(cx + 4, cy + 3, `K${kB + p}`, dim, 6.5);
+    if (bn) P(cx + 4, cy + 11, 12, 9, lc, bf, String(bn)); else T(cx + 4, cy + 12, lbl, lc, 6.5);
     T(cx + 104, cy + 4, String(val), vc, 13, 'right');
     F(cx + 4, cy + 22, 100, 5, mBg);
     if (hi > lo) {
@@ -165,8 +173,11 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     const mBrd = mstMuted ? red : sc < 0 ? acc : bOn;
     B(6, 24, 228, 24, mstMuted ? cMute : cOn, mBrd);
     if (sc < 0) R(7, 25, 226, 22, mBrd);
-    T(10, 27, 'MASTER', sc < 0 ? acc : fg);
-    let mbx = 50; const mB = (t, b, f, w) => { if (mbx + w <= 156) { P(mbx, 26, w, 9, b, f, t); mbx += w + 2; } };
+    P(10, 26, 24, 9, mstMuted ? red : sc < 0 ? acc : '#245458', (mstMuted || sc < 0) ? bg : fg, 'MST');
+    const mrtxt = `${formatPan(m.pan || 0)} ${pad(pct(m.vol))}%`, mrx = Math.max(172, 230 - mrtxt.length * 6);
+    T(230, 27, mrtxt, sc < 0 ? acc : fg, 7, 'right');
+    let mbx = 40; const mbmax = mrx - 36;
+    const mB = (t, b, f, w) => { if (mbx + w <= mbmax) { P(mbx, 26, w, 9, b, f, t); mbx += w + 2; } };
     if (mstMuted) mB('MUTED', red, bg, 32);
     if (m.fxBypass) mB('BYP', amb, bg, 20);
     if (m.duck && m.duck.src > 0) {
@@ -179,8 +190,7 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     if (m.lim > 0) mB('LIM', acc, bg, 20);
     if ((m.eq && (m.eq.low || m.eq.mid || m.eq.hi)) || (eKm === 4 && sc < 0)) mB('EQ', (eKm === 4 && sc < 0) ? amb : acc, bg, 16);
     if (isSmk) mB(`F:${FADER_BANKS[sys.faderBank || 0]}`, sys.faderBank ? amb : '#1c4852', sys.faderBank ? bg : fg, 30);
-    T(230, 27, `${pct(m.vol)}%`, fg, 7.5, 'right');
-    const mmx = mbx + 2, mmw = 200 - mmx;
+    const mmx = mbx + 2, mmw = (mrx - 4) - mmx;
     if (mmw >= 16) { M(mmx, 26, mmw, 4, pk.mstL, pk.mstHoldL); M(mmx, 31, mmw, 4, pk.mstR, pk.mstHoldR); }
     fxR(37, m.fx, true, sc < 0, st.focusedFx, km !== 1, true, m.fxBypass);
 
@@ -193,14 +203,13 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       if (!c.active) {
         const mp = st.midi.ports[i];
         if (mp && mp.connected) { T(26, cy + 3, `MIDI: ${(mp.name || 'DEV').slice(0, 10)}`, cyn, 7); T(168, cy + 3, 'SEQ:CTRL', dim, 7); }
-        else { T(26, cy + 3, 'UNPLUGGED', gry, 7); F(92, cy + 2, 100, 4, '#12161a'); F(92, cy + 7, 100, 4, '#12161a'); }
-        fxR(cy + 13, c.fx, false, sel, st.focusedFx, km !== 1, false, false);
+        else { T(26, cy + 3, 'UNPLUGGED', gry, 7); F(92, cy + 2, 98, 4, '#12161a'); F(92, cy + 7, 98, 4, '#12161a'); }
         return;
       }
-      T(25, cy + 3, `${((c.srcRate || 44100) / 1e3).toFixed(1)}K ${c.srcChannels || 2}C`, sDim ? dim : fg, 7);
+      chI(24, cy + 2, c.srcChannels || 2, c.srcRate || 44100, sDim);
       const rtxt = `${formatPan(c.pan)} ${pad(pct(c.level, 200))}%`, rx = Math.max(172, 230 - rtxt.length * 6);
       T(230, cy + 3, rtxt, sel ? amb : sDim ? dim : fg, 7, 'right');
-      let bx = 76; const bmax = rx - 36;
+      let bx = 40; const bmax = rx - 36;
       const cB = (t, b, f, w) => { if (bx + w <= bmax) { P(bx, cy + 2, w, 9, b, f, t); bx += w + 2; } };
       if (c.mute) cB('M', red, bg, 11);
       if (c.solo) cB('S', cyn, bg, 11);
@@ -243,10 +252,11 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       kC(3, 'CH', VOC_CHORDS[vc.chord] || 'OFF', vc.chord, 0, VOC_CHORDS.length - 1, mag, fg, mag);
     } else if (eKm === 4) {
       const q = sc < 0 ? m.eq : st.ch[sc].eq;
-      kC(0, 'LO', sgn(q.low), q.low, -12, 12, amb, q.low ? acc : fg, amb);
-      kC(1, 'MD', sgn(q.mid), q.mid, -12, 12, amb, q.mid ? acc : fg, amb);
+      const dbS = (v) => v ? `${sgn(v)}dB` : '0dB';
+      kC(0, 'LO', dbS(q.low), q.low, -12, 12, amb, q.low ? acc : fg, amb);
+      kC(1, 'MD', dbS(q.mid), q.mid, -12, 12, amb, q.mid ? acc : fg, amb);
       kC(2, 'FQ', formatEqFrq(q.frq), q.frq, 0, 255, amb, fg, cyn);
-      kC(3, 'HI', sgn(q.hi), q.hi, -12, 12, amb, q.hi ? acc : fg, amb);
+      kC(3, 'HI', dbS(q.hi), q.hi, -12, 12, amb, q.hi ? acc : fg, amb);
     } else if (eKm === 2) {
       if (sc < 0) {
         if (ep === 0) {
@@ -269,21 +279,22 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
         kC(3, 'RNG', LCD_RG[cl((ch.voc.octave | 0) + 1, 0, 2)], (ch.voc.octave | 0) + 1, 0, 2, cyn, fg, cyn);
       } else {
         const ch = st.ch[sc];
-        kC(0, 'PRE', sgn(ch.preDb), ch.preDb, -12, 18, cyn, ch.preDb ? acc : fg, acc);
+        kC(0, 'PRE', ch.preDb ? `${sgn(ch.preDb)}dB` : '0dB', ch.preDb, -12, 18, cyn, ch.preDb ? acc : fg, acc);
         kC(1, 'IN', IN_MODES[ch.inMode] || 'ST', ch.inMode, 0, IN_MODES.length - 1, cyn, fg, cyn);
         kC(2, 'PHS', ch.phaseInv ? 'INV' : 'NRM', ch.phaseInv ? 1 : 0, 0, 1, cyn, fg, amb);
         kC(3, 'LC', LOW_CUTS[ch.lowCut] || 'OFF', ch.lowCut, 0, 3, cyn, fg, cyn);
       }
     } else if (eKm === 0) {
       st.ch.forEach((ch, p) => {
-        const lc = ch.mute ? red : ch.active ? acc : gry;
-        kC(p, `C${p + 1}`, `${pct(ch.level, 200)}%`, ch.level, 0, 255, lc, lc, lc);
+        const bc = ch.mute ? red : ch.active ? (sc === p ? amb : acc) : '#242c34';
+        const lc = ch.mute ? red : ch.active ? (sc === p ? amb : acc) : gry;
+        kC(p, '', `${pct(ch.level, 200)}%`, ch.level, 0, 255, bc, lc, lc, bOff, p + 1, ch.active ? drk : '#9cacb8');
       });
     } else {
       const arr = sc >= 0 ? st.ch[sc].fx : m.fx;
       [0, 1, 2, 3].forEach((p) => {
-        const v = arr[dFx][p];
-        kC(p, FX_META[dFx].params[p], formatFxParam(dFx, p, v), v, 0, 255, p ? dim : amb, p ? fg : (v > 0 ? acc : amb), p ? cyn : acc);
+        const v = arr[dFx][p], p0 = v > 0 ? acc : amb;
+        kC(p, FX_META[dFx].params[p], formatFxParam(dFx, p, v), v, 0, 255, p ? dim : amb, p ? fg : p0, p ? cyn : acc, p ? bOff : p0);
       });
     }
   }

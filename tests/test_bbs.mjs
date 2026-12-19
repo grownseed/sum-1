@@ -655,14 +655,21 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
       renderLcdCanvas(mockCanvas, st, pk, { mode: scr, connected: true }, 1200);
       assert.ok(ops.length > 20, `Expected draw ops on board=${boardId} screen=${scr}`);
     }
-    // Verify EQ mode (kMode=4) and 2-page EDIT (kMode=2, editPage=0/1) on both Master & CH1
+    // Verify MIX LEVELS (kMode=0), EQ mode (kMode=4), and 2-page EDIT (kMode=2, editPage=0/1) on both Master & CH1
     st.vocCh = -1;
+    st.kMode = 0;
+    st.selectedScope = -1;
+    ops.length = 0;
+    renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
+    assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === 'MST'));
     for (const sc of [-1, 0]) {
       st.selectedScope = sc;
       st.kMode = 4;
+      st.master.eq.low = 4;
       ops.length = 0;
       renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
       assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === (sc < 0 ? 'MST EQ' : 'CH1 EQ')));
+      assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === (sc < 0 ? '+4dB' : '0dB')));
       assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === (boardId > 0 ? 'KBK:OUT HOLD:RST' : 'F#5:OUT HOLD:RST')));
       for (const ep of [0, 1]) {
         st.kMode = 2;

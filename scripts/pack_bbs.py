@@ -484,51 +484,23 @@ HOSTED_SW_SCRIPT = (
 )
 
 COMPACT_GUIDE_MD = """# SUM-1 Quick Reference
-
-Full manual: `https://sum-1.io/docs.html` · Hosted BBS (BLE / USB WebMIDI): `https://sum-1.io/bbs/`
+Docs: `https://sum-1.io/docs.html` · PWA: `https://sum-1.io/bbs/`
 
 ## Scopes & Controls
-- **Scopes (`MST` / `CH1–CH4`):** Hold FM-1 black keys 1–4 (or SMK-37 blue pads 9–12) to peek, tap to lock, tap again or press **HOME** (`PATCH`) for **Master**.
-- **FM-1 Keys & Knobs:** Black 5–8 = direct `CH1–CH4` mutes; Black 9–10 = Quick Mix Scenes 1–2 (hold save, tap recall, `REC`+tap clear); White 1–16 = FX focus (re-tap unselects, hold resets). **K1–K4** = Levels (`ENV`), FX (`FX`), setup (`EDIT`), or Vocoder (`LFO`). `SELECT` = channel/Master vol, `ALGORITHM` = pan/balance, `MASTER` = 3.5 mm output, `PRESETS` = BPM, `ARP` = tap tempo / hold clock play-stop, `OCT-` = FX bypass, `OCT+` = Master fade, `GLO` = Settings → USB Tech → Home, `SAVE` = save to flash.
-- **SMK-37:** `K1` = Master, `K2` = `SELECT`, `K3` = `ALGORITHM`, `K4` = `PRESETS`, `K5–K8` = `K1–K4`; `FADER BANK` cycles `LVL`/`PAN`/`ECH`/`RVB`; Top pads 1–8 = FX (`<`/`>` pages), 9–12 = `CH1–4` (`PATCH`+9/10 = Scenes 1–2), 13–16 = `CH1–4` mute; 37 velocity keys play `SEQ` MIDI on `MIXER`/`SEQ`; Pitch/Mod wheels scrub FX or send Pitch/Mod; Pedal = CC#64 / Vocoder Hold.
+- **Scopes (`MST`/`CH1–4`):** FM-1 black 1–4 (SMK-37 blue pads 9–12): hold peek, tap lock, re-tap or **HOME** (`PATCH`) = Master.
+- **FM-1:** Black 5–8 = `CH1–4` mute; 9–10 = Scenes 1–2 (hold save, tap recall, `REC`+tap clear); 11 (`F♯5`) = EQ; White 1–16 = FX (re-tap exit, hold reset). `K1–4` = active mode (`ENV`/`FX`/`EQ`/`EDIT`/`LFO`). `SELECT` vol, `ALGORITHM` pan, `MASTER` out, `PRESETS` BPM, `ARP` tap/hold clk, `OCT-` bypass, `OCT+` fade, `GLO` nav, `SAVE` flash.
+- **SMK-37:** `K1` Master, `K2` `SELECT`, `K3` `ALGORITHM`, `K4` `PRESETS`, `K5–8` = `K1–4`; `FADER BANK` = `LVL`/`PAN`/`ECH`/`RVB`; Top pads = FX (`<`/`>` pages), 9–12 = `CH1–4` (`PATCH`+9/10 Scenes), 13–16 = mute; 37 keys = `SEQ` MIDI; Wheels = FX/Pitch/Mod; Pedal = CC#64/Voc Hold.
 
 ## 16 Effects (White Keys F3–G5)
-| Key | Tag | Effect | K1..K4 | Notes |
-| --- | --- | --- | --- | --- |
-| F3 | **LP** | LPF | `AMT RES DRV MIX` | Low-pass filter |
-| G3 | **HP** | HPF | `AMT SLP AIR MIX` | High-pass filter |
-| A3 | **CR** | CRUSH | `AMT BIT DEC TON` | Bit/rate crush |
-| B3 | **DR** | DRIVE | `AMT TON ASY MIX` | Overdrive |
-| C4 | **GT** | GATE | `AMT DIV DTY SMH` | Tempo gate |
-| D4 | **TR** | TREM | `AMT DIV PAN SHP` | Tremolo / auto-pan |
-| E4 | **MN** | MONO | `AMT BAS BAL SID` | Stereo width |
-| F4 | **KL** | KILL | `AMT MOD FRQ MIX` | Band kill |
-| G4 | **EC** | ECHO | `SND DIV FBK TON` | Tempo dub echo |
-| A4 | **RV** | REVERB | `SND DEC DMP PRE` | Stereo reverb |
-| B4 | **CP** | COMP | `AMT THR PMP MUP` | Compressor / pump |
-| C5 | **PH** | PHASER | `AMT RAT FBK CLR` | 4-stage phaser |
-| D5 | **ST** | STUT | `AMT DIV PIT DEC` | Beat stutter |
-| E5 | **TN** | TUNE | `MIX SPD HUM FLX` | CH only; 0% = chromatic tuner |
-| F5 | **CH** | CHOIR | `MIX VOI SPR MOD` | CH only; 4-voice harmony |
-| G5 | **FB** | ANTI-FB | `AMT GAT SHF HPF` | CH only; Anti-Feedback |
+- `F3` **LP** LPF (`AMT RES DRV MIX`) · `G3` **HP** HPF (`AMT SLP AIR MIX`) · `A3` **CR** CRUSH (`AMT BIT DEC TON`) · `B3` **DR** DRIVE (`AMT TON ASY MIX`)
+- `C4` **GT** GATE (`AMT DIV DTY SMH`) · `D4` **TR** TREM (`AMT DIV PAN SHP`) · `E4` **MN** MONO (`AMT BAS BAL SID`) · `F4` **KL** KILL (`AMT MOD FRQ MIX`)
+- `G4` **EC** ECHO (`SND DIV FBK TON`) · `A4` **RV** REVERB (`SND DEC DMP PRE`) · `B4` **CP** COMP (`AMT THR PMP MUP`) · `C5` **PH** PHASER (`AMT RAT FBK CLR`)
+- `D5` **ST** STUT (`AMT DIV PIT DEC`) · `E5` **TN** TUNE* (`MIX SPD HUM FLX`) · `F5` **CH** CHOIR* (`MIX VOI SPR MOD`) · `G5` **FB** Anti-Feedback* (`AMT GAT SHF HPF`) (*CH only)
 
-## EDIT, Vocoder (`LFO`) & USB-MIDI (`SEQ`)
-- **EQ (`F♯5` / `KNOB BANK`):** Direct 3-band EQ (`LO`/`MD`/`FQ`/`HI`) for active scope (`MST`/`CH1–4`). Re-tap exits; hold resets flat.
-- **EDIT:** Master = `1/2 KEY` (`RT`/`SC`/`LIM`/`OUT`), `2/2 DUCK`; Channel = `1/2 KEY` (`LNK`/`RT`/`SC`/`RNG`), `2/2 IN` (`PRE`/`IN`/`PHS`/`LC`). Hold resets page.
-- **Vocoder (`LFO`):** 12-band polyphonic vocoder (`CAR`/`FMT`/`REL`/`CH`, `OCT-/+`, `SELECT` mix, Hold = rightmost black key or pedal).
-- **SEQ (USB-MIDI):** 4 hub targets (`P1–P4`), `SEL` cycle / hold Layer All, `PLAY` Hold, `FX` banks (`1–3` CC + `4/4 MULTI`), `REC` Panic, `EDIT` (`1/2 ROUT` CH/Vel/Map/Clk, `2/2 MAP` CC#).
-
-## BLE/USB-Device MIDI & 3-Way MIDI CLK
-- **MIDI Out:** `SEQ` notes, CCs, wheels, CC#64, PC, and clock mirror to BLE-MIDI (`SUM-1 XXXX`) and USB-Device MIDI (BBS SysEx auto-mutes unless BBS connects).
-- **Ch 1–15 In:** Bridges to matching hub port(s) (`P1–P4`) + TRS Out, or plays Vocoder if no hub synth matches.
-- **Ch 16 In (Remote):** Notes + CC#64 = Vocoder; `PC 0/1` = Scenes 1–2; `CC 20–23` = CH1–4 Vol, `24–27` = Pan, `28–31` = Mute, `102–105` = Solo, `106–109` = FX Bypass; `CC 7/10/11/12/14/15` = Master Vol/Pan/Trim/Bypass/Mute/Fade; `CC 9` = Tap Tempo.
-- **GLO → MIDI CLK:** `MASTER (TX)` (default 24 PPQN out), `EXT SYNC` (lock to BLE/USB-Device clock), or `OFF`.
-
-## Connectivity & GLO
-- **Direct HTTP (WS):** SoftAP `SUM-1` / `SUM1DEBUG` (`http://192.168.4.1`), STA (`http://sum1.local`), or USB-C NCM (`http://192.168.8.1`).
-- **BLE-MIDI & USB WebMIDI:** Use HTTPS PWA at `https://sum-1.io/bbs/` (install once for offline use).
-- **Views (`L`):** Switch **BBS** / **Both** / **LCD** (live hardware screen mirror with `AUTO` following, `Full`, `Clean`, or `?view=lcd&clean=1&bg=0`).
-- **GLO:** `USB ROLE` (`AUTO`/`HOST`/`DEVICE`), `USB POLL` (`BULK-EMU`/`ISO`), `USB RESCAN`, `WIFI`, `BLE MIDI` (saved), `DAC OUT`, `MIDI CLK`.
+## Modes & MIDI
+- **EQ (`F♯5`/`KNOB BANK`):** `LO`/`MD`/`FQ`/`HI`; re-tap exit, hold flat. **EDIT:** MST `KEY`/`DUCK`, CH `KEY`/`IN`. **LFO:** Vocoder (`CAR`/`FMT`/`REL`/`CH`). **SEQ:** `P1–4` USB-MIDI (`SEL` cycle/layer, `PLAY` hold, `FX` banks, `REC` panic, `EDIT` route/map).
+- **MIDI:** Out mirrors to BLE (`SUM-1 XXXX`) & USB-Dev. Ch 1–15 bridges to hub/TRS (or Voc). Ch 16: Voc, `PC 0/1` Scenes, `CC 20–23` Vol, `24–27` Pan, `28–31` Mute, `102–105` Solo, `106–109` Byp, `7/10/11/12/14/15` MST, `9` Tap. **CLK:** `MASTER`/`EXT`/`OFF`.
+- **Links & GLO:** SoftAP `SUM-1`/`SUM1DEBUG` (`192.168.4.1`), `sum1.local`, NCM `192.168.8.1`. Views (`L`): **BBS**/**Both**/**LCD**. GLO: `USB ROLE`, `USB POLL`, `RESCAN`, `WIFI`, `BLE MIDI`, `DAC OUT`, `MIDI CLK`.
 """
 
 
