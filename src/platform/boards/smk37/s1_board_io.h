@@ -95,6 +95,19 @@ static inline uint8_t s1_board_battery_pct(void) {
     return g_smk_batt_pct;
 }
 
+static inline uint16_t s1_board_battery_raw(void) {
+    return smk37_in.batt_raw;
+}
+
+static inline uint8_t s1_board_usb_charging(void) {
+    /* PB1 is SMK-37's active-low open-drain charger-status pin (CHRG).
+     * Strictly read-only (never write DIR/OUT/PD; 8 s low resets WL82!). */
+    uint32_t die = (FM1_PR(FM1_PB, FM1_DIE) >> 1) & 1u;
+    uint32_t dir = (FM1_PR(FM1_PB, FM1_DIR) >> 1) & 1u;
+    uint32_t in  = (FM1_PR(FM1_PB, FM1_IN)  >> 1) & 1u;
+    return (uint8_t)(die && dir && !in);
+}
+
 static void s1_board_poll_splash_keys(uint16_t *btns, uint32_t *keys) {
     uint32_t raw_btns;
     uint64_t keys64;

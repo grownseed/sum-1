@@ -10,6 +10,7 @@
 
 /* Battery EMA + Master pot ADC cache */
 static int32_t  g_batt_ema_x16;
+static uint16_t g_batt_raw;
 static uint8_t  g_batt_pct = 85u;
 static uint32_t g_last_batt_ms;
 static int32_t  g_cached_pot = 800; /* ~200/255 (~0 dB) until first ADC read */
@@ -26,6 +27,7 @@ static void s1_update_adc(uint32_t now_ms) {
     g_last_batt_ms = now_ms;
     int32_t b = fm1_adc_read(FM1_ADC_BATT);
     if (b <= 0) return;
+    g_batt_raw = (uint16_t)b;
     int32_t b16 = b * 16;
     if (g_batt_ema_x16 == 0) {
         g_batt_ema_x16 = b16;
@@ -78,6 +80,15 @@ static inline void s1_board_tick_10khz(void) {
 
 static inline uint8_t s1_board_battery_pct(void) {
     return g_batt_pct;
+}
+
+static inline uint16_t s1_board_battery_raw(void) {
+    return g_batt_raw;
+}
+
+static inline uint8_t s1_board_usb_charging(void) {
+    /* FM-1 uses PB1 as the analog battery ADC divider (DIE=0). */
+    return 0u;
 }
 
 static inline void s1_board_poll_splash_keys(uint16_t *btns, uint32_t *keys) {

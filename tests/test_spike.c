@@ -400,7 +400,9 @@ static void test_diag_rpc_and_ota(void) {
 
     /* Diag + descriptor + logs */
     n = s1_rpc_handle(&rpc, (const uint8_t *)"0005 diag", 9u, rep, sizeof(rep));
-    assert(n > 0u && strstr((char *)rep, "\"jedec\":\"856014\"") != NULL);
+    assert(n > 0u && strstr((char *)rep, "\"jedec\":\"856014\"") != NULL &&
+           strstr((char *)rep, "\"batt_raw\":") != NULL &&
+           strstr((char *)rep, "\"ldo5v\":") != NULL);
     n = s1_rpc_handle(&rpc, (const uint8_t *)"0006 desc 0 0", 13u, rep, sizeof(rep));
     assert(n > 0u && strstr((char *)rep, "\"hex\":\"09022000\"") != NULL);
     n = s1_rpc_handle(&rpc, (const uint8_t *)"0007 logs 0", 11u, rep, sizeof(rep));

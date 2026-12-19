@@ -61,6 +61,7 @@ static uint32_t g_flash_jedec;
 
 #include "fm1_time.h"
 #include "fm1_sys.h"
+#include "fm1_gpio.h"
 #include "fm1_irq.h"
 #include "fm1_guard.h"
 #include "fm1_timer.h"
@@ -1222,8 +1223,41 @@ static int s1_commit_store(uint32_t now_ms) {
     }
     return rc;
 }
+#define S1_P3_CHG_READ   0x19u
+#define S1_P3_LDO5V_CON  0xA1u
+static uint8_t  g_p3_ldo5v_con;
+static uint8_t  g_p3_chg_read;
+static uint32_t g_p3_pwr_ms;
+static uint8_t  g_p3_pwr_init;
+
+static void s1_poll_pwr_regs(uint32_t now_ms) {
+    if (g_p3_pwr_init && (uint32_t)(now_ms - g_p3_pwr_ms) < 250u) return;
+    g_p3_pwr_ms    = now_ms;
+    g_p3_pwr_init  = 1u;
+    g_p3_ldo5v_con = fm1_p33_read(S1_P3_LDO5V_CON);
+    g_p3_chg_read  = fm1_p33_read(S1_P3_CHG_READ);
+}
+
+static uint8_t s1_read_pb1_state(void) {
+    /* Strictly read-only inspection of PB1 (never touch DIR/OUT/PD; 8 s low resets WL82!) */
+    uint8_t s = 0u;
+    if ((FM1_PR(FM1_PB, FM1_IN)  >> 1) & 1u) s |= 0x01u;
+    if ((FM1_PR(FM1_PB, FM1_DIR) >> 1) & 1u) s |= 0x02u;
+    if ((FM1_PR(FM1_PB, FM1_DIE) >> 1) & 1u) s |= 0x04u;
+    if ((FM1_PR(FM1_PB, FM1_PU)  >> 1) & 1u) s |= 0x08u;
+    if ((FM1_PR(FM1_PB, FM1_PD)  >> 1) & 1u) s |= 0x10u;
+    return s;
+}
+
+static uint8_t s1_detect_usb_vbus(void) {
+    return (uint8_t)((usb.config != 0u) ||
+                     ((g_p3_ldo5v_con & 0x20u) != 0u) ||
+                     (s1_board_usb_charging() != 0u));
+}
+
 static void rpc_get_hw(void *ctx, s1_hw_info_t *out) {
     (void)ctx;
+    s1_poll_pwr_regs(fm1_ms);
     out->host_on     = s1h.on;
     out->run         = s1h.run;
     out->hub_found   = s1h.hub_found;
@@ -1237,6 +1271,12 @@ static void rpc_get_hw(void *ctx, s1_hw_info_t *out) {
     out->wifi_state  = s1_wifi_status_str();
     out->last_err    = s1h.last_err;
     out->version     = S1_VERSION;
+    out->batt_raw    = s1_board_battery_raw();
+    out->batt_pct    = s1_board_battery_pct();
+    out->ldo5v_con   = g_p3_ldo5v_con;
+    out->chg_read    = g_p3_chg_read;
+    out->pb1_state   = s1_read_pb1_state();
+    out->usb_vbus    = s1_detect_usb_vbus();
     if (s1h.on && !s1h.run) {
         out->sie_devctl = (uint8_t)sie_rd(S1H_S_DEVCTL);
         out->sie_power  = (uint8_t)sie_rd(S_POWER);
@@ -1312,10 +1352,11 @@ static void fm1_fault(const fm1_crash_t *c) { s1_fault(c); }
 
 static void s1_fill_sys_status(s1_sys_status_t *sys) {
     memset(sys, 0, sizeof(*sys));
+    s1_poll_pwr_regs(fm1_ms);
     sys->usb_role     = s1h.role;
     sys->usb_in_host  = s1h.on;
     sys->usb_dev_conn = (uint8_t)(!s1h.on && usb.config != 0u);
-    sys->usb_vbus     = (uint8_t)(usb.config != 0u);
+    sys->usb_vbus     = s1_detect_usb_vbus();
     sys->ncm_ready    = (uint8_t)(!s1h_active() && usb_ncm_ready() != 0);
     sys->hub_found    = s1h.hub_found;
     sys->hub_ports    = s1h.hub_ports;

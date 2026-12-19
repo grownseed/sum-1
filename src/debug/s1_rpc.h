@@ -59,6 +59,12 @@ typedef struct {
     uint8_t     sie_devctl;
     uint8_t     sie_power;
     uint8_t     sie_rxcsr1;
+    uint16_t    batt_raw;
+    uint8_t     batt_pct;
+    uint8_t     ldo5v_con;
+    uint8_t     chg_read;
+    uint8_t     pb1_state;
+    uint8_t     usb_vbus;
     int8_t      wifi_rssi;
     uint32_t    wifi_ip;
     uint32_t    flash_jedec;

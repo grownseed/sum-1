@@ -504,7 +504,13 @@ size_t s1_rpc_handle(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
                 pos = append_fmt(out, cap, pos, "\"}");
             }
         }
-        pos = append_fmt(out, cap, pos, "],\"log_seq\":%u}\n", d ? (unsigned)d->log_seq : 0u);
+        pos = append_fmt(out, cap, pos,
+            "],\"batt_raw\":%u,\"batt_pct\":%u,\"ldo5v\":\"%02x\",\"chg\":\"%02x\","
+            "\"pb1\":\"%02x\",\"vbus\":%u,\"log_seq\":%u}\n",
+            (unsigned)hw.batt_raw, (unsigned)hw.batt_pct,
+            (unsigned)hw.ldo5v_con, (unsigned)hw.chg_read,
+            (unsigned)hw.pb1_state, (unsigned)hw.usb_vbus,
+            d ? (unsigned)d->log_seq : 0u);
     } else if (strcmp(cmd, "desc") == 0) {
         char itok[16], otok[16];
         uint32_t idx = 0u, off = 0u;

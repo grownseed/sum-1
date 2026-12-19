@@ -572,6 +572,15 @@ def main() -> int:
             d = client.call("diag")
             print(f"Flash JEDEC: 0x{d['jedec']} (ok={d['flash_ok']})")
             print(f"SIE: DEVCTL=0x{d['devctl']} POWER=0x{d['power']} RXCSR1=0x{d['rxcsr1']} LAST_ERR_CSR=0x{d['last_csr']}")
+            if "batt_raw" in d:
+                ldo5v = int(d.get("ldo5v", "00"), 16)
+                pb1 = int(d.get("pb1", "00"), 16)
+                print(
+                    f"Power: batt={d['batt_pct']}% (raw={d['batt_raw']}) vbus={d.get('vbus', 0)} "
+                    f"LDO5V=0x{d['ldo5v']} (det={(ldo5v >> 5) & 1}) CHG=0x{d.get('chg', '00')} "
+                    f"PB1=0x{d.get('pb1', '00')} (IN={pb1 & 1} DIR={(pb1 >> 1) & 1} DIE={(pb1 >> 2) & 1} "
+                    f"PU={(pb1 >> 3) & 1} PD={(pb1 >> 4) & 1})"
+                )
             print(f"Hub desc: {d['hub_desc'] or '(none)'}")
             for i, ps in enumerate(d["ports"], 1):
                 if ps != "00000000":
