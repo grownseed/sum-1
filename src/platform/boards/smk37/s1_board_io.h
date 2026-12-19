@@ -245,6 +245,10 @@ static void s1_board_apply_leds(const s1_leds_t *leds) {
     s_pad_init = 1u;
 }
 
+static inline void s1_board_set_pad_brightness(uint8_t level) {
+    smk37_padled_set_brightness(level);
+}
+
 static inline void s1_board_flush_post_lcd(void) {
     smk37_padled_flush();
 }

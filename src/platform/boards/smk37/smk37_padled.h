@@ -27,6 +27,7 @@ static const uint8_t k_smk37_pad_chain[SMK37_PAD_COUNT] = {
 static uint8_t smk37_pad_dma[SMK37_PAD_FRAME_LEN] __attribute__((aligned(4)));
 static uint8_t smk37_pad_rgb_cur[SMK37_PAD_COUNT][3];
 static uint8_t smk37_pad_dirty;
+static uint8_t smk37_pad_bright_level; /* 0=HIGH 100%, 1=MED 50%, 2=LOW 25%, 3=OFF 0% */
 
 static void smk37_padled_init(void)
 {
@@ -50,6 +51,35 @@ static void smk37_padled_encode_byte(uint8_t *dst, uint8_t val)
     }
 }
 
+static uint8_t smk37_padled_scale(uint8_t v)
+{
+    if (smk37_pad_bright_level == 0u) return v;
+    if (smk37_pad_bright_level >= 3u || v == 0u) return 0u;
+    uint8_t s = (uint8_t)(v >> smk37_pad_bright_level);
+    return (s == 0u) ? 1u : s;
+}
+
+static void smk37_padled_encode_pad(uint8_t pad)
+{
+    uint32_t slot = k_smk37_pad_chain[pad];
+    uint8_t *dst = &smk37_pad_dma[SMK37_PAD_RST_BYTES + slot * 24u];
+    /* WS2812 GRB byte order */
+    smk37_padled_encode_byte(dst + 0u,  smk37_padled_scale(smk37_pad_rgb_cur[pad][1]));
+    smk37_padled_encode_byte(dst + 8u,  smk37_padled_scale(smk37_pad_rgb_cur[pad][0]));
+    smk37_padled_encode_byte(dst + 16u, smk37_padled_scale(smk37_pad_rgb_cur[pad][2]));
+}
+
+static void smk37_padled_set_brightness(uint8_t level)
+{
+    level &= 3u;
+    if (smk37_pad_bright_level == level) return;
+    smk37_pad_bright_level = level;
+    for (uint8_t p = 0u; p < SMK37_PAD_COUNT; p++) {
+        smk37_padled_encode_pad(p);
+    }
+    smk37_pad_dirty = 1u;
+}
+
 static void smk37_padled_set(uint8_t pad, uint8_t r, uint8_t g, uint8_t b)
 {
     if (pad >= SMK37_PAD_COUNT) return;
@@ -62,12 +92,7 @@ static void smk37_padled_set(uint8_t pad, uint8_t r, uint8_t g, uint8_t b)
     smk37_pad_rgb_cur[pad][1] = g;
     smk37_pad_rgb_cur[pad][2] = b;
 
-    uint32_t slot = k_smk37_pad_chain[pad];
-    uint8_t *dst = &smk37_pad_dma[SMK37_PAD_RST_BYTES + slot * 24u];
-    /* WS2812 GRB byte order */
-    smk37_padled_encode_byte(dst + 0u, g);
-    smk37_padled_encode_byte(dst + 8u, r);
-    smk37_padled_encode_byte(dst + 16u, b);
+    smk37_padled_encode_pad(pad);
     smk37_pad_dirty = 1u;
 }
 

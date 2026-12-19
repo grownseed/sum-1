@@ -640,6 +640,10 @@ static void s1_exec_ui_actions(const s1_ui_actions_t *act, uint32_t now) {
         s1h.midi_clk_on = nm;
     }
     if (act->set_ble_enable)   s1_ble_apply_enable(act->new_ble_enable != 0u);
+    if (act->set_pad_led) {
+        g_s1_store.pad_led_level = act->new_pad_led & 3u;
+        s1_board_set_pad_brightness(g_s1_store.pad_led_level);
+    }
     if (s1h.midi_clk_on == S1_MCLK_MASTER && (act->midi_transport == 1u || act->midi_transport == 2u)) {
         uint8_t rt = (act->midi_transport == 1u) ? 0xFAu : 0xFCu;
         s1h_midi_queue_rt(rt);
@@ -1377,6 +1381,7 @@ static void s1_fill_sys_status(s1_sys_status_t *sys) {
     sys->ble_enabled   = g_ble_boot_started ? (uint8_t)(s1_ble_is_enabled() ? 1u : 0u)
                                             : g_s1_store.ble_enabled;
     sys->ble_connected = (uint8_t)(s1_ble_is_connected() ? 1u : 0u);
+    sys->pad_led_level = g_s1_store.pad_led_level;
     sys->ble_name      = s1_ble_name();
 
     sys->battery_pct  = s1_board_battery_pct();
@@ -1469,6 +1474,7 @@ static void s1_main(void) {
     s1_store_init(&g_s1_store, &k_store_io);
     if (g_flash_ok && s1_store_load(&g_s1_store)) {
         s1_store_apply_master(&g_s1_store, &g_s1_mixer);
+        s1_board_set_pad_brightness(g_s1_store.pad_led_level);
     }
     if (g_flash_ok) {
         (void)s1_store_load_scenes(&g_s1_store, g_s1_ui.scenes);
@@ -1601,6 +1607,15 @@ static void s1_main(void) {
     uint32_t last_stats_ms    = 0u;
     uint32_t last_meters_ms   = 0u;
     uint32_t last_diag_ms     = 0u;
+    uint32_t last_wdt_ms      = fm1_ms;
+    uint32_t last_ui_act_ms   = fm1_ms;
+    uint16_t prev_act_btns    = 0u;
+    uint16_t prev_act_pads    = 0u;
+    uint8_t  prev_act_ebtns   = 0u;
+    uint32_t prev_act_keys    = 0u;
+    uint64_t prev_act_ekeys   = 0ULL;
+    uint8_t  prev_act_mp      = 0u;
+    uint8_t  prev_act_fad[S1_MAX_CH] = { 0u };
     uint32_t last_trs_clk_seq = s1h.trs_clk_seq;
     uint32_t last_clk_ms      = fm1_ms;
     uint32_t dev_clk_acc      = 0u;
@@ -1608,7 +1623,10 @@ static void s1_main(void) {
 
     for (;;) {
         uint32_t now = fm1_ms;
-        fm1_wdt_feed();
+        if ((uint32_t)(now - last_wdt_ms) >= 50u) {
+            last_wdt_ms = now;
+            fm1_wdt_feed();
+        }
         s1h_task(now);
 
         uint32_t dt_clk_ms = now - last_clk_ms;
@@ -1726,6 +1744,43 @@ static void s1_main(void) {
 
             s1_input_t in;
             s1_board_poll_input(&in, now, g_s1_mixer.master_vol, g_s1_ui.screen != S1_SCR_MIDI);
+            {
+                bool ui_act = (in.buttons != prev_act_btns) ||
+                              (in.ext_btns != prev_act_ebtns) ||
+                              (in.pads != prev_act_pads) ||
+                              (in.keys != prev_act_keys) ||
+                              (in.ext_keys != prev_act_ekeys);
+                for (uint32_t e = 0u; e < S1_ENC_COUNT; e++) {
+                    if (in.enc[e] != 0) ui_act = true;
+                }
+                if (in.master_pot_valid) {
+                    int32_t dm = (int32_t)in.master_pot - (int32_t)prev_act_mp;
+                    if (dm >= 2 || dm <= -2) {
+                        prev_act_mp = in.master_pot;
+                        ui_act = true;
+                    }
+                }
+                for (uint32_t c = 0u; c < S1_MAX_CH; c++) {
+                    if (in.fader_valid_mask & (1u << c)) {
+                        int32_t df = (int32_t)in.faders[c] - (int32_t)prev_act_fad[c];
+                        if (df >= 2 || df <= -2) {
+                            prev_act_fad[c] = in.faders[c];
+                            ui_act = true;
+                        }
+                    }
+                }
+                prev_act_btns  = in.buttons;
+                prev_act_ebtns = in.ext_btns;
+                prev_act_pads  = in.pads;
+                prev_act_keys  = in.keys;
+                prev_act_ekeys = in.ext_keys;
+                if (ui_act) {
+                    last_ui_act_ms = now;
+                    if ((uint32_t)(now - last_draw_ms) >= 33u) {
+                        last_draw_ms = now - 250u;
+                    }
+                }
+            }
 
             s1_sys_status_t sys;
             s1_fill_sys_status(&sys);
@@ -1868,11 +1923,23 @@ static void s1_main(void) {
             }
         }
 
-        /* ~30 Hz boot splash / ~15 Hz (10 Hz heavy DSP, 4 Hz HTML stream) TFT render */
+        /* ~30 Hz boot splash / ~15 Hz (10 Hz heavy DSP, 5 Hz static UI, 4 Hz HTML stream) TFT render */
         bool http_streaming = s1_mini_tcp_is_streaming(&g_s1w.tcp) ||
                               (!s1h_active() && s1_usb_ncm_is_streaming(&g_s1_ncm));
+        bool meters_quiet = (g_s1_mixer.master_peak_l < 64u && g_s1_mixer.master_peak_r < 64u);
+        for (uint32_t c = 0u; c < S1_MAX_CH && meters_quiet; c++) {
+            if (g_s1_mixer.ch[c].peak_l >= 64u || g_s1_mixer.ch[c].peak_r >= 64u) {
+                meters_quiet = false;
+            }
+        }
+        bool hud_on = (g_s1_ui.hud_msg[0] != '\0' && (int32_t)(g_s1_ui.hud_until_ms - now) > 0);
+        bool ui_static = !splash_active && !http_streaming && meters_quiet && !hud_on &&
+                         (g_s1_mixer.tuner_ch < 0) && !g_s1_mixer.bpm_running &&
+                         ((uint32_t)(now - last_ui_act_ms) >= 500u);
         uint32_t draw_period = splash_active ? 33u :
-                               (http_streaming ? 250u : (g_s1_diag.alnk_last_us > 3500u ? 100u : 66u));
+                               (http_streaming ? 250u :
+                                (ui_static ? 200u :
+                                 (g_s1_diag.alnk_last_us > 3500u ? 100u : 66u)));
         if ((uint32_t)(now - last_draw_ms) >= draw_period) {
             last_draw_ms = now;
             if (splash_active) {
@@ -1888,6 +1955,9 @@ static void s1_main(void) {
             s1_flush_bands(true, false);
         }
         s1_board_flush_post_lcd();
+        if (!http_streaming && g_defer_act == S1_ACT_NONE) {
+            __asm__ volatile("idle" ::: "memory");
+        }
     }
 }
 

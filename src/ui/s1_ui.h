@@ -117,7 +117,8 @@ enum {
     S1_GLO_BLE        = 4,
     S1_GLO_DAC_OUT    = 5,
     S1_GLO_MIDI_CLK   = 6,
-    S1_GLO_COUNT      = 7
+    S1_GLO_PAD_LED    = 7,
+    S1_GLO_COUNT      = 8
 };
 
 typedef enum {
@@ -151,6 +152,7 @@ typedef struct {
 
     uint8_t        ble_enabled;      /* 1 = BLE-MIDI radio/advertising enabled */
     uint8_t        ble_connected;    /* 1 = BLE-MIDI central subscribed & ready */
+    uint8_t        pad_led_level;    /* 0=HIGH, 1=MED, 2=LOW, 3=OFF (SMK-37 pads) */
     const char    *ble_name;         /* e.g. "SUM-1 A1B2" */
 
     uint8_t        battery_pct;      /* 0..100 */
@@ -202,6 +204,8 @@ typedef struct {
     uint8_t        new_midi_clk;
     uint8_t        set_ble_enable;
     uint8_t        new_ble_enable;
+    uint8_t        set_pad_led;
+    uint8_t        new_pad_led;
     uint8_t        midi_transport;   /* 0=none, 1=START (0xFA), 2=STOP (0xFC) */
     uint8_t        trigger_save;     /* 1 = manual flash save requested (SAVE button) */
     uint8_t        set_midi_clk_mask;

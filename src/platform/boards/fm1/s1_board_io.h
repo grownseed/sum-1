@@ -134,6 +134,7 @@ static void s1_board_apply_leds(const s1_leds_t *leds) {
     }
 }
 
+static inline void s1_board_set_pad_brightness(uint8_t level) { (void)level; }
 static inline void s1_board_flush_post_lcd(void) {}
 static inline void s1_board_trs_midi_ump(uint32_t ump) { (void)ump; }
 static inline void s1_board_trs_midi_rt(uint8_t byte) { (void)byte; }

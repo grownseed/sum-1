@@ -628,6 +628,10 @@ static int8_t pick_first_active_ch(const s1_mixer_t *mix) {
     return 0;
 }
 
+static inline uint8_t glo_row_count(const s1_sys_status_t *sys) {
+    return (sys && sys->board_id != 0u) ? (uint8_t)S1_GLO_COUNT : (uint8_t)S1_GLO_PAD_LED;
+}
+
 static void glo_activate_item(s1_ui_t *ui, s1_mixer_t *mix, const s1_sched_t *sched,
                               const s1_sys_status_t *sys, int dir, uint32_t now_ms,
                               s1_ui_actions_t *act) {
@@ -683,6 +687,17 @@ static void glo_activate_item(s1_ui_t *ui, s1_mixer_t *mix, const s1_sched_t *sc
                          (nxt == (int)S1_MCLK_EXT)    ? "MIDI CLK: EXT SYNC" :
                                                         "MIDI CLK: OFF";
         s1_ui_hud(ui, cn, now_ms);
+        break;
+    }
+    case S1_GLO_PAD_LED: {
+        int cur = (int)(sys->pad_led_level & 3u);
+        int nxt = (cur + (dir >= 0 ? 1 : 3)) % 4;
+        act->set_pad_led = 1u;
+        act->new_pad_led = (uint8_t)nxt;
+        static const char *const k_pad_hud[4] = {
+            "PAD LED: HIGH", "PAD LED: MED", "PAD LED: LOW", "PAD LED: OFF"
+        };
+        s1_ui_hud(ui, k_pad_hud[nxt], now_ms);
         break;
     }
     default:
@@ -880,12 +895,14 @@ void s1_ui_process_input(s1_ui_t *ui,
 
     /* ---- GLO Settings Screen Navigation (PRE/K1:NAV, SEL/OCT:SET) ---- */
     if (ui->screen == S1_SCR_GLO) {
+        int n = (int)glo_row_count(sys);
+        if (ui->glo_sel >= (uint8_t)n) ui->glo_sel = 0u;
         int nav = (int)in->enc[S1_ENC_PRESETS] + (int)in->enc[S1_ENC_K1];
         if (ext_pressed & (1u << S1_EXT_BTN_PREV)) nav -= 1;
         if (ext_pressed & (1u << S1_EXT_BTN_NEXT)) nav += 1;
         if (nav != 0) {
-            int sel = ((int)ui->glo_sel + nav) % S1_GLO_COUNT;
-            if (sel < 0) sel += S1_GLO_COUNT;
+            int sel = ((int)ui->glo_sel + nav) % n;
+            if (sel < 0) sel += n;
             ui->glo_sel = (uint8_t)sel;
         }
         int set_dir = 0;
@@ -3267,23 +3284,29 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
     const char *dac_val  = mix->dac_enabled ? "ON (3.5MM)" : "MUTED";
     const char *mclk_val = (sys->midi_clk_on == S1_MCLK_MASTER) ? "MASTER (TX)" :
                            (sys->midi_clk_on == S1_MCLK_EXT)    ? "EXT SYNC" : "OFF";
+    static const char *const k_pad_vals[4] = { "HIGH", "MED (50%)", "LOW (25%)", "OFF" };
+    const char *pad_val  = k_pad_vals[sys->pad_led_level & 3u];
 
     const char *labels[S1_GLO_COUNT] = {
-        "USB ROLE", "USB POLL", "USB RESCAN", "WIFI", "BLE MIDI", "DAC OUT", "MIDI CLK"
+        "USB ROLE", "USB POLL", "USB RESCAN", "WIFI", "BLE MIDI", "DAC OUT", "MIDI CLK", "PAD LED"
     };
     const char *vals[S1_GLO_COUNT] = {
-        role_val, poll_val, "PRESS SEL >", wifi_val, ble_val, dac_val, mclk_val
+        role_val, poll_val, "PRESS SEL >", wifi_val, ble_val, dac_val, mclk_val, pad_val
     };
 
-    for (uint8_t i = 0; i < S1_GLO_COUNT; i++) {
-        int ry = 74 + (int)i * 15;
+    uint8_t nrows = glo_row_count(sys);
+    int step = (nrows > 7u) ? 13 : 15;
+    int rh   = (nrows > 7u) ? 12 : 14;
+    int ty   = (nrows > 7u) ? 2 : 3;
+    for (uint8_t i = 0; i < nrows; i++) {
+        int ry = 74 + (int)i * step;
         bool is_sel = (i == ui->glo_sel);
         if (is_sel) {
-            s1_fill(fb, 4, ry, 232, 14, selbg);
-            s1_fill(fb, 4, ry, 3, 14, acc);
-            s1_text(fb, 10, ry + 3, ">", amber, 1);
+            s1_fill(fb, 4, ry, 232, rh, selbg);
+            s1_fill(fb, 4, ry, 3, rh, acc);
+            s1_text(fb, 10, ry + ty, ">", amber, 1);
         }
-        s1_text(fb, 19, ry + 3, labels[i], is_sel ? fg : dim, 1);
+        s1_text(fb, 19, ry + ty, labels[i], is_sel ? fg : dim, 1);
         uint16_t vc = is_sel ? amber : fg;
         if (i == S1_GLO_WIFI && sys->wifi_mode == S1_WIFI_STA && sys->wifi_link == S1_WST_FAILED) {
             vc = red;
@@ -3295,10 +3318,11 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
             vc = cyan;
         } else if (!is_sel && ((i == S1_GLO_WIFI && sys->wifi_mode == S1_WIFI_OFF) ||
                                (i == S1_GLO_DAC_OUT && !mix->dac_enabled) ||
-                               (i == S1_GLO_MIDI_CLK && sys->midi_clk_on == S1_MCLK_OFF))) {
+                               (i == S1_GLO_MIDI_CLK && sys->midi_clk_on == S1_MCLK_OFF) ||
+                               (i == S1_GLO_PAD_LED && (sys->pad_led_level & 3u) == 3u))) {
             vc = dim;
         }
-        s1_text(fb, 104, ry + 3, vals[i], vc, 1);
+        s1_text(fb, 104, ry + ty, vals[i], vc, 1);
     }
 
     /* ---- Live Diagnostic Footer ---- */

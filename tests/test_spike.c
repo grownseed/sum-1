@@ -1411,6 +1411,34 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1550u, &act);
     assert(ui.glo_sel == S1_GLO_MIDI_CLK);
 
+    /* FM-1 (board_id == 0) wraps GLO at 7 rows; SMK-37 (board_id == 2) exposes PAD LED row 7 */
+    sys.board_id = 0u;
+    memset(&in, 0, sizeof(in));
+    in.enc[S1_ENC_PRESETS] = +1;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1552u, &act);
+    assert(ui.glo_sel == S1_GLO_USB_ROLE);
+
+    sys.board_id = 2u;
+    memset(&in, 0, sizeof(in));
+    in.enc[S1_ENC_PRESETS] = -1;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1554u, &act);
+    assert(ui.glo_sel == S1_GLO_PAD_LED);
+    sys.pad_led_level = 0u;
+    for (uint8_t step = 0u; step < 4u; step++) {
+        memset(&in, 0, sizeof(in));
+        in.buttons = (1u << S1_BTN_SEL);
+        s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1556u + step * 4u, &act);
+        assert(act.set_pad_led == 1u && act.new_pad_led == (uint8_t)((step + 1u) & 3u));
+        sys.pad_led_level = act.new_pad_led;
+        memset(&in, 0, sizeof(in));
+        s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1558u + step * 4u, &act);
+    }
+    sys.board_id = 0u;
+    memset(&in, 0, sizeof(in));
+    in.enc[S1_ENC_PRESETS] = -1;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1575u, &act);
+    assert(ui.glo_sel == S1_GLO_MIDI_CLK);
+
     /* SAVE button triggers manual save from any screen; LED brightens when dirty */
     assert(leds.btn[S1_BTN_SAVE] == 1u);
     ui.save_dirty = 1u;
@@ -1981,6 +2009,20 @@ static void test_store_persistence_and_usb_profiles(void) {
     s1_store_init(&st4, &io);
     assert(s1_store_load(&st4));
     assert(st4.ble_enabled == 1u);
+    assert(st4.pad_led_level == 0u);
+    st4.pad_led_level = 2u;
+    assert(s1_store_poll_dirty(&st4, &mix2, &sched));
+    s1_store_capture_all(&st4, &mix2, &sched);
+    assert(s1_store_save(&st4) == 0);
+    s1_store_init(&st_ble, &io);
+    assert(s1_store_load(&st_ble));
+    assert(st_ble.pad_led_level == 2u && st_ble.ble_enabled == 1u);
+    st_ble.pad_led_level = 0u;
+    s1_store_capture_all(&st_ble, &mix2, &sched);
+    assert(s1_store_save(&st_ble) == 0);
+    s1_store_init(&st4, &io);
+    assert(s1_store_load(&st4));
+    assert(st4.pad_led_level == 0u);
     s1_store_mark_clean(&st4, &mix2, &sched);
     assert(!s1_store_poll_dirty(&st4, &mix2, &sched));
     mix2.song_root = 11u;

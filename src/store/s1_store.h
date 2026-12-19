@@ -129,7 +129,7 @@ typedef struct {
     uint8_t            master_mute;     /* 0/1 */
     int8_t             master_pan;      /* -64..+64 */
     uint8_t            song_root_scale; /* bits 0..3: song_root, bits 4..7: song_scale */
-    uint8_t            master_flags;    /* bit 0: master_mono, bit 1: ble_disabled (0=BLE ON), bit 7: valid */
+    uint8_t            master_flags;    /* bit 0: master_mono, bit 1: ble_disabled (0=BLE ON), bits 3..2: pad_led_level (0=HIGH..3=OFF), bit 7: valid */
     uint8_t            master_lim;      /* 0..255 */
     uint8_t            reserved0[3];
     uint8_t            master_fx[S1_FX_COUNT][S1_FX_PARAMS];
@@ -159,6 +159,7 @@ typedef struct {
     uint8_t         dirty;             /* 1 if live state differs from saved flash */
     uint8_t         profile_dirty;     /* 1 if unplugged profile changed in RAM */
     uint8_t         ble_enabled;       /* 1 = BLE-MIDI enabled (default ON) */
+    uint8_t         pad_led_level;     /* 0=HIGH, 1=MED, 2=LOW, 3=OFF (SMK-37 pads) */
     uint32_t        clean_sig;         /* CRC-32 signature of last saved live state */
     uint32_t        save_count;        /* commits performed in this boot */
     uint32_t        last_save_ms;      /* timestamp of last save */
