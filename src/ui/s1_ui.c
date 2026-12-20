@@ -1915,9 +1915,10 @@ void s1_ui_process_input(s1_ui_t *ui,
                     }
                 } else {
                     if (p == 0u) {
-                        mix->duck.src = (uint8_t)wrap_i((int)mix->duck.src + (int)d, (int)S1_MAX_CH + 1);
-                        if (mix->duck.src == 0u) snprintf(msg, sizeof(msg), "DUCK SRC: OFF");
-                        else snprintf(msg, sizeof(msg), "DUCK SRC: CH%u", (unsigned)mix->duck.src);
+                        char sbuf[8];
+                        mix->duck.src = (uint8_t)wrap_i((int)mix->duck.src + (int)d, (int)S1_DUCK_SRC_MAX + 1);
+                        s1_duck_format_src(mix->duck.src, sbuf, sizeof(sbuf));
+                        snprintf(msg, sizeof(msg), "DUCK SRC: %s", sbuf);
                     } else if (p == 1u) {
                         mix->duck.depth = (uint8_t)clamp_i((int)mix->duck.depth + (int)d * 8, 0, 255);
                         unsigned db = ((uint32_t)mix->duck.depth * 24u + 127u) / 255u;
@@ -3027,9 +3028,10 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                         }
                     } else if (p == 0u) {
                         kc.lbl = "SRC";
-                        if (mix->duck.src == 0u) kc.val = "OFF";
-                        else { snprintf(vbuf, sizeof(vbuf), "CH%u", (unsigned)mix->duck.src); kc.val_col = acc; }
-                        kc.bar_val = (int)mix->duck.src; kc.bar_max = (int)S1_MAX_CH; kc.bar_col = acc;
+                        s1_duck_format_src(mix->duck.src, vbuf, sizeof(vbuf));
+                        kc.val = vbuf;
+                        if (mix->duck.src > 0u) kc.val_col = acc;
+                        kc.bar_val = (int)mix->duck.src; kc.bar_max = (int)S1_DUCK_SRC_MAX; kc.bar_col = acc;
                     } else if (p == 1u) {
                         unsigned db = ((uint32_t)mix->duck.depth * 24u + 127u) / 255u;
                         kc.lbl = "DEP";

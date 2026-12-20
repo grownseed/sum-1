@@ -3928,6 +3928,112 @@ static void test_mixer_eq_and_ducker(void) {
     }
     assert(mix.duck_active == 0u && mix.ch[1].peak_l > 9000u);
 
+    /* 2b. Fast attack: within 2 renders of a strong CH1 hit, CH2 is strongly ducked */
+    s1_mixer_init(&mix);
+    s1_mixer_set_channel_source(&mix, 0u, true, 44100u);
+    s1_mixer_set_channel_source(&mix, 1u, true, 44100u);
+    mix.duck.src = 1u; mix.duck.depth = 255u; mix.duck.thresh = 160u; mix.duck.rel = 0u;
+    for (int b = 0; b < 2; b++) {
+        push_const_pcm16(&mix, 0u, 18000, 18000, (b == 0) ? 768u : 256u, 2u);
+        push_const_pcm16(&mix, 1u, 10000, 10000, (b == 0) ? 768u : 256u, 2u);
+        if (b == 1) mix.ch[1].peak_l = 0u; /* measure render 2 peak directly (not decayed render 1) */
+        s1_mixer_render(&mix, out, 256u);
+    }
+    assert(mix.duck_active == 1u && mix.duck_gain_q15 < 4000 && mix.ch[1].peak_l < 3000u);
+
+    /* 2c. Proportional compression: moderate hit just over thr ducks less than full hit */
+    s1_mixer_init(&mix);
+    s1_mixer_set_channel_source(&mix, 0u, true, 44100u);
+    s1_mixer_set_channel_source(&mix, 1u, true, 44100u);
+    mix.duck.src = 1u; mix.duck.depth = 255u; mix.duck.thresh = 160u; mix.duck.rel = 0u;
+    for (int b = 0; b < 10; b++) {
+        push_const_pcm16(&mix, 0u, 2000, 2000, (b == 0) ? 768u : 256u, 2u);
+        push_const_pcm16(&mix, 1u, 10000, 10000, (b == 0) ? 768u : 256u, 2u);
+        s1_mixer_render(&mix, out, 256u);
+        if (b < 9) s1_mixer_meter_tick(&mix);
+    }
+    uint16_t unkeyed_pk = mix.ch[1].peak_l;
+    for (int b = 0; b < 10; b++) {
+        push_const_pcm16(&mix, 0u, 8500, 8500, 256u, 2u);
+        push_const_pcm16(&mix, 1u, 10000, 10000, 256u, 2u);
+        s1_mixer_render(&mix, out, 256u);
+        if (b < 9) s1_mixer_meter_tick(&mix);
+    }
+    uint16_t soft_pk = mix.ch[1].peak_l;
+    for (int b = 0; b < 10; b++) {
+        push_const_pcm16(&mix, 0u, 18000, 18000, 256u, 2u);
+        push_const_pcm16(&mix, 1u, 10000, 10000, 256u, 2u);
+        s1_mixer_render(&mix, out, 256u);
+        if (b < 9) s1_mixer_meter_tick(&mix);
+    }
+    uint16_t loud_pk = mix.ch[1].peak_l;
+    assert(loud_pk < soft_pk && soft_pk < unkeyed_pk);
+
+    /* 2d. LP kick mode (src = 5, "1 LP"): 4 kHz tone ignored, 80 Hz kick ducks strongly */
+    s1_mixer_init(&mix);
+    s1_mixer_set_channel_source(&mix, 0u, true, 44100u);
+    s1_mixer_set_channel_source(&mix, 1u, true, 44100u);
+    mix.duck.src = 5u; mix.duck.depth = 255u; mix.duck.thresh = 160u; mix.duck.rel = 0u;
+    for (int b = 0; b < 12; b++) {
+        push_sine_pcm16(&mix, 0u, 4000u, 18000, (b == 0) ? 768u : 256u);
+        push_const_pcm16(&mix, 1u, 10000, 10000, (b == 0) ? 768u : 256u, 2u);
+        s1_mixer_render(&mix, out, 256u);
+        if (b < 11) s1_mixer_meter_tick(&mix);
+    }
+    assert(mix.duck_active == 0u && mix.ch[1].peak_l > 9000u);
+    /* Continuous-phase 80 Hz wave (push_sine_pcm16 resets phase each call) */
+    uint32_t kph = 0u, kinc = (uint32_t)(((uint64_t)80u << 32) / 44100ULL);
+    for (int b = 0; b < 16; b++) {
+        uint8_t kbuf[256];
+        for (int c = 0; c < 4; c++) {
+            for (int i = 0; i < 64; i++) {
+                kph += kinc;
+                int32_t q = (int32_t)(kph >> 16);
+                int32_t tri = (q < 32768) ? (q - 16384) : (49152 - q);
+                int16_t s = (int16_t)((tri * 18000) >> 14);
+                kbuf[i * 4 + 0] = kbuf[i * 4 + 2] = (uint8_t)(s & 0xFF);
+                kbuf[i * 4 + 1] = kbuf[i * 4 + 3] = (uint8_t)((s >> 8) & 0xFF);
+            }
+            s1_mixer_push_pcm(&mix, 0u, kbuf, 256u, 2u, 2u);
+        }
+        push_const_pcm16(&mix, 1u, 10000, 10000, 256u, 2u);
+        s1_mixer_render(&mix, out, 256u);
+        if (b < 15) s1_mixer_meter_tick(&mix);
+    }
+    assert(mix.duck_active == 1u && mix.ch[1].peak_l < 3500u);
+
+    /* 2e. Pre-fader / ghost key (src = 9, "1 PR"): muted CH1 still ducks CH2; post-fader stops */
+    s1_mixer_init(&mix);
+    s1_mixer_set_channel_source(&mix, 0u, true, 44100u);
+    s1_mixer_set_channel_source(&mix, 1u, true, 44100u);
+    mix.ch[0].mute = 1u;
+    mix.duck.src = 9u; mix.duck.depth = 255u; mix.duck.thresh = 160u; mix.duck.rel = 0u;
+    for (int b = 0; b < 12; b++) {
+        push_const_pcm16(&mix, 0u, 18000, 18000, (b == 0) ? 768u : 256u, 2u);
+        push_const_pcm16(&mix, 1u, 10000, 10000, (b == 0) ? 768u : 256u, 2u);
+        s1_mixer_render(&mix, out, 256u);
+        if (b < 11) s1_mixer_meter_tick(&mix);
+    }
+    assert(mix.ch[0].peak_l == 0u && mix.duck_active == 1u && mix.ch[1].peak_l < 3000u);
+    mix.duck.src = 1u; /* switch to post-fader while CH1 remains muted */
+    for (int b = 0; b < 24; b++) {
+        push_const_pcm16(&mix, 0u, 18000, 18000, 256u, 2u);
+        push_const_pcm16(&mix, 1u, 10000, 10000, 256u, 2u);
+        s1_mixer_render(&mix, out, 256u);
+        if (b < 23) s1_mixer_meter_tick(&mix);
+    }
+    assert(mix.duck_active == 0u && mix.ch[1].peak_l > 9000u);
+
+    /* 2f. Source formatter strings */
+    char sbuf[8];
+    s1_duck_format_src(0u, sbuf, sizeof(sbuf));  assert(strcmp(sbuf, "OFF") == 0);
+    s1_duck_format_src(1u, sbuf, sizeof(sbuf));  assert(strcmp(sbuf, "CH1") == 0);
+    s1_duck_format_src(4u, sbuf, sizeof(sbuf));  assert(strcmp(sbuf, "CH4") == 0);
+    s1_duck_format_src(5u, sbuf, sizeof(sbuf));  assert(strcmp(sbuf, "1 LP") == 0);
+    s1_duck_format_src(8u, sbuf, sizeof(sbuf));  assert(strcmp(sbuf, "4 LP") == 0);
+    s1_duck_format_src(9u, sbuf, sizeof(sbuf));  assert(strcmp(sbuf, "1 PR") == 0);
+    s1_duck_format_src(12u, sbuf, sizeof(sbuf)); assert(strcmp(sbuf, "4 PR") == 0);
+
     /* 3. Flash store round-trip for channel EQ, Master EQ, and Master Ducker */
     mock_flash_t mf;
     memset(mf.mem, 0xFF, sizeof(mf.mem));
@@ -3950,7 +4056,7 @@ static void test_mixer_eq_and_ducker(void) {
     s1_mixer_set_channel_source(&mix, 0u, true, 44100u);
     mix.ch[0].eq.low_db = -4; mix.ch[0].eq.mid_db = 5; mix.ch[0].eq.hi_db = 7; mix.ch[0].eq.mid_frq = 64u;
     mix.master_eq.low_db = 3; mix.master_eq.mid_db = -2; mix.master_eq.hi_db = 4; mix.master_eq.mid_frq = 192u;
-    mix.duck.src = 1u; mix.duck.depth = 200u; mix.duck.thresh = 110u; mix.duck.rel = 80u;
+    mix.duck.src = 5u; mix.duck.depth = 200u; mix.duck.thresh = 110u; mix.duck.rel = 80u;
     s1_store_init(&st, &io);
     s1_store_capture_all(&st, &mix, &sched);
     assert(s1_store_save(&st) == 0);
@@ -3966,19 +4072,23 @@ static void test_mixer_eq_and_ducker(void) {
            mix2.ch[0].eq.hi_db == 7 && mix2.ch[0].eq.mid_frq == 64u);
     assert(mix2.master_eq.low_db == 3 && mix2.master_eq.mid_db == -2 &&
            mix2.master_eq.hi_db == 4 && mix2.master_eq.mid_frq == 192u);
-    assert(mix2.duck.src == 1u && mix2.duck.depth == 200u &&
+    assert(mix2.duck.src == 5u && mix2.duck.depth == 200u &&
            mix2.duck.thresh == 110u && mix2.duck.rel == 80u);
 
-    /* 4. s1_proto apply & snapshot pack for EQ + Ducker */
+    /* 4. s1_proto apply & snapshot pack for EQ + Ducker (including LP & PRE modes) */
     s1_param_evt_t ev = { .scope = 0, .group = S1_PG_EQ, .slot = 0, .param = S1_P_EQ_LOW, .val = -6 };
     assert(s1_proto_apply_param(&mix2, NULL, &ev, 0u, NULL));
-    ev.scope = S1_SCOPE_MASTER; ev.group = S1_PG_DUCK; ev.param = S1_P_DUCK_SRC; ev.val = 2;
+    ev.scope = S1_SCOPE_MASTER; ev.group = S1_PG_DUCK; ev.param = S1_P_DUCK_SRC; ev.val = 9;
     assert(s1_proto_apply_param(&mix2, NULL, &ev, 0u, NULL));
     uint8_t snap[S1_PKT_CH_SNAP_LEN];
     assert(s1_proto_pack_ch_snapshot(snap, 0u, &mix2, &sched) == S1_PKT_CH_SNAP_LEN);
     assert((int8_t)snap[90] == -6);
     assert(s1_proto_pack_master_snapshot(snap, &mix2, &sched, NULL, 0u, 1u) == S1_PKT_MST_SNAP_LEN);
-    assert(snap[22] == 2u);
+    assert(snap[22] == 9u);
+    ev.val = 5;
+    assert(s1_proto_apply_param(&mix2, NULL, &ev, 0u, NULL));
+    assert(s1_proto_pack_master_snapshot(snap, &mix2, &sched, NULL, 0u, 1u) == S1_PKT_MST_SNAP_LEN);
+    assert(snap[22] == 5u);
 }
 
 static void test_fx_bypass_and_master_fade(void) {

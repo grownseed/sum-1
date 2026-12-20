@@ -909,6 +909,8 @@ void s1_mixer_reset_master(s1_mixer_t *m) {
     memset(&m->master_eq_st, 0, sizeof(m->master_eq_st));
     s1_mixer_reset_duck(&m->duck);
     m->duck_env      = 0;
+    m->duck_lp1      = 0;
+    m->duck_lp2      = 0;
     m->duck_gain_q15 = 32768;
     m->duck_active   = 0u;
     m->bpm         = S1_BPM_DEFAULT;
@@ -1061,6 +1063,9 @@ typedef struct {
     uint16_t        pl[3];
     uint16_t        pr[3];
     uint8_t         clip[3];
+    int8_t          sc_ch;
+    uint32_t        sc_len;
+    int16_t         sc_mono[S1_BLOCK_FRAMES];
 } s1_c1_job_t;
 
 static s1_c1_job_t s_c1_job;
@@ -1122,6 +1127,17 @@ S1_INL void drain_ch_block(s1_mix_ch_t *c, uint32_t *step_q16, uint32_t n) {
     }
 }
 
+S1_INL int16_t extract_pre_mono(int32_t sl, int32_t sr, uint8_t in_mode, int32_t pre_q12) {
+    if (in_mode == S1_IN_LEFT)       { sr = sl; }
+    else if (in_mode == S1_IN_RIGHT) { sl = sr; }
+    else if (in_mode == S1_IN_MONO)  { int32_t mm = (sl + sr) >> 1; sl = mm; sr = mm; }
+    int32_t mono = (sl + sr) >> 1;
+    if (pre_q12 != 4096) {
+        mono = clamp32((mono * pre_q12) >> 12, -32768, 32767);
+    }
+    return (int16_t)clamp32(mono, -32768, 32767);
+}
+
 static S1_RAMFN void process_channel_dsp(s1_mixer_t *m, uint8_t ch,
                                          s1_at_scratch_t *at_scr,
                                          const s1_ch_in_snap_t *in,
@@ -1139,6 +1155,7 @@ static S1_RAMFN void process_channel_dsp(s1_mixer_t *m, uint8_t ch,
                                          int32_t *bl, int32_t *br, uint32_t n,
                                          int32_t *sum_l, int32_t *sum_r,
                                          int32_t *echo_blk, int32_t *rev_blk,
+                                         int16_t *sc_mono_out,
                                          uint16_t *out_pl, uint16_t *out_pr,
                                          uint8_t *out_clip) {
     s1_mix_ch_t *c = &m->ch[ch];
@@ -1254,6 +1271,9 @@ static S1_RAMFN void process_channel_dsp(s1_mixer_t *m, uint8_t ch,
             if (rev_snd > 0u) {
                 rev_blk[i] += (((sl + sr) >> 1) * (int32_t)rev_snd) >> 8;
             }
+            if (sc_mono_out) {
+                sc_mono_out[i] = (int16_t)clamp32((sl + sr) >> 1, -32768, 32767);
+            }
             uint16_t al = abs16(sl), ar = abs16(sr);
             if (al >= 32500u || ar >= 32500u) cclip = 1u;
             if (al > pl) pl = al;
@@ -1279,6 +1299,7 @@ static S1_RAMFN void s1_c1_channel_worker(uint32_t arg) {
         j->echo_blk[i] = 0;
         j->rev_blk[i]  = 0;
     }
+    j->sc_len = 0u;
     int32_t ch_l[S1_BLOCK_FRAMES];
     int32_t ch_r[S1_BLOCK_FRAMES];
     for (uint8_t k = 0u; k < j->count; k++) {
@@ -1288,6 +1309,7 @@ static S1_RAMFN void s1_c1_channel_worker(uint32_t arg) {
             ch_l[i] = (int32_t)j->in_l[k][i];
             ch_r[i] = (int32_t)j->in_r[k][i];
         }
+        int16_t *sc_out = (j->sc_ch == (int8_t)j->ch_id[k]) ? j->sc_mono : NULL;
         process_channel_dsp(j->m, j->ch_id[k], &s_at_scratch_c1,
                             &j->in_snap[k], &j->eq_snap[k], j->fx_snap[k], j->fx_mask[k],
                             &j->eff_voc[k], j->voc_ch, j->tuner_ch, j->voc_notes,
@@ -1296,7 +1318,9 @@ static S1_RAMFN void s1_c1_channel_worker(uint32_t arg) {
                             &j->cur_gl[k], &j->cur_gr[k],
                             ch_l, ch_r, got,
                             j->sum_l, j->sum_r, j->echo_blk, j->rev_blk,
+                            sc_out,
                             &j->pl[k], &j->pr[k], &j->clip[k]);
+        if (sc_out) j->sc_len = got;
     }
 }
 
@@ -1531,16 +1555,25 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
     s1_eq_snap_t m_eq_snap;
     eq_snap_from_cfg(&m->master_eq, &m_eq_snap);
 
-    /* Apply Master Talkover Ducker gain to non-trigger channels */
-    uint8_t duck_src = m->duck.src;
-    if (duck_src >= 1u && duck_src <= S1_MAX_CH && m->duck.depth > 0u && m->duck_gain_q15 < 32768) {
-        int32_t dg = m->duck_gain_q15;
-        for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
-            if (ch != (uint8_t)(duck_src - 1u) && ch_audible[ch]) {
-                gain_l[ch] = (gain_l[ch] * dg) >> 15;
-                gain_r[ch] = (gain_r[ch] * dg) >> 15;
-            }
-        }
+    /* Snapshot Master Sidechain / Ducker config once per render */
+    uint8_t  duck_src     = m->duck.src;
+    int8_t   duck_ch      = s1_duck_src_ch(duck_src);
+    uint8_t  duck_mode    = s1_duck_src_mode(duck_src);
+    bool     duck_on      = (duck_ch >= 0 && m->duck.depth > 0u);
+    int32_t  duck_thr     = 16000 - (((int32_t)m->duck.thresh * 15000) >> 8);
+    if (duck_thr < 800) duck_thr = 800;
+    int32_t  duck_span    = (duck_thr >> 1) + 1500;
+    int32_t  duck_u       = 255 - (int32_t)m->duck.depth;
+    int32_t  duck_min_g   = 2068 + ((duck_u * duck_u * 30700) >> 16);
+    uint32_t duck_rel_ms  = 50u + (((uint32_t)m->duck.rel * 1450u + 127u) / 255u);
+    int32_t  duck_rel_q15 = (int32_t)(142640u / duck_rel_ms);
+    if (duck_rel_q15 > 32768) duck_rel_q15 = 32768;
+    uint8_t  duck_in_mode = 0u;
+    int32_t  duck_pre_q12 = 4096;
+    if (duck_on && duck_mode == 2u) {
+        duck_in_mode = m->ch[duck_ch].in_cfg.in_mode;
+        int32_t pdb  = clamp32((int32_t)m->ch[duck_ch].in_cfg.pre_db, -12, 18);
+        duck_pre_q12 = (int32_t)k_db_q12[pdb + 12];
     }
 
     int32_t m_pot  = (!m->dac_enabled || m->master_mute) ? 0 : level_to_gain_q15(m->master_vol);
@@ -1633,6 +1666,8 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
             s_c1_job.tuner_ch   = tuner_ch;
             for (uint8_t v = 0u; v < S1_VOC_VOICES; v++) s_c1_job.voc_notes[v] = voc_notes[v];
             s_c1_job.count      = c1_cnt;
+            s_c1_job.sc_ch      = (duck_on && duck_mode != 2u) ? duck_ch : -1;
+            s_c1_job.sc_len     = 0u;
         }
     }
     if (!use_c1) {
@@ -1644,6 +1679,7 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
     int32_t blk_l[S1_BLOCK_FRAMES], blk_r[S1_BLOCK_FRAMES];
     int32_t echo_blk[S1_BLOCK_FRAMES], rev_blk[S1_BLOCK_FRAMES];
     int32_t ch_l[S1_BLOCK_FRAMES], ch_r[S1_BLOCK_FRAMES];
+    int16_t sc_mono[S1_BLOCK_FRAMES];
 
     for (uint32_t off = 0u; off < num_frames; off += S1_BLOCK_FRAMES) {
         uint32_t n = num_frames - off;
@@ -1651,6 +1687,20 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
 
         uint32_t bp_start = m->beat_phase;
         m->beat_phase = bp_start + n * beat_step;
+        uint32_t sc_len = 0u;
+
+        /* Apply current sidechain / ducker gain to non-trigger audible channels for this 64-frame block */
+        int32_t blk_gl[S1_MAX_CH], blk_gr[S1_MAX_CH];
+        int32_t dg_blk = (duck_on && m->duck_gain_q15 < 32768) ? m->duck_gain_q15 : 32768;
+        for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+            if (dg_blk < 32768 && (int8_t)ch != duck_ch && ch_audible[ch]) {
+                blk_gl[ch] = (gain_l[ch] * dg_blk) >> 15;
+                blk_gr[ch] = (gain_r[ch] * dg_blk) >> 15;
+            } else {
+                blk_gl[ch] = gain_l[ch];
+                blk_gr[ch] = gain_r[ch];
+            }
+        }
 
         for (uint32_t i = 0u; i < n; i++) {
             blk_l[i]    = 0;
@@ -1659,10 +1709,18 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
             rev_blk[i]  = 0;
         }
 
-        /* Drain muted / zero-level active channels without running FX */
+        /* Drain muted / zero-level active channels without running FX (except PRE ghost key) */
         for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
             if (step_q16[ch] > 0u && !ch_audible[ch]) {
-                drain_ch_block(&m->ch[ch], &step_q16[ch], n);
+                if (duck_on && duck_mode == 2u && (int8_t)ch == duck_ch) {
+                    uint32_t got = resample_ch_block(&m->ch[ch], &step_q16[ch], ch_l, ch_r, NULL, NULL, n);
+                    for (uint32_t i = 0u; i < got; i++) {
+                        sc_mono[i] = extract_pre_mono(ch_l[i], ch_r[i], duck_in_mode, duck_pre_q12);
+                    }
+                    sc_len = got;
+                } else {
+                    drain_ch_block(&m->ch[ch], &step_q16[ch], n);
+                }
             }
         }
 
@@ -1672,13 +1730,26 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
         if (use_c1) {
             s_c1_job.n        = n;
             s_c1_job.bp_start = bp_start;
+            s_c1_job.sc_len   = 0u;
             for (uint8_t k = 0u; k < c1_cnt; k++) {
                 uint8_t ch = s_c1_job.ch_id[k];
+                s_c1_job.gain_l[k] = blk_gl[ch];
+                s_c1_job.gain_r[k] = blk_gr[ch];
                 uint32_t got = resample_ch_block(&m->ch[ch], &step_q16[ch],
                                                  NULL, NULL,
                                                  s_c1_job.in_l[k], s_c1_job.in_r[k], n);
                 s_c1_job.got[k] = got;
-                if (got > 0u) c1_has_work = true;
+                if (got > 0u) {
+                    c1_has_work = true;
+                    if (duck_on && duck_mode == 2u && (int8_t)ch == duck_ch) {
+                        for (uint32_t i = 0u; i < got; i++) {
+                            sc_mono[i] = extract_pre_mono((int32_t)s_c1_job.in_l[k][i],
+                                                          (int32_t)s_c1_job.in_r[k][i],
+                                                          duck_in_mode, duck_pre_q12);
+                        }
+                        sc_len = got;
+                    }
+                }
             }
             if (c1_has_work) {
                 c1_dispatched = (g_c1_run(s1_c1_channel_worker, 0u) != 0);
@@ -1690,15 +1761,24 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
             uint8_t ch = c0_list[k];
             uint32_t got = resample_ch_block(&m->ch[ch], &step_q16[ch], ch_l, ch_r, NULL, NULL, n);
             if (got == 0u) continue;
+            if (duck_on && duck_mode == 2u && (int8_t)ch == duck_ch) {
+                for (uint32_t i = 0u; i < got; i++) {
+                    sc_mono[i] = extract_pre_mono(ch_l[i], ch_r[i], duck_in_mode, duck_pre_q12);
+                }
+                sc_len = got;
+            }
+            int16_t *sc_out = (duck_on && duck_mode != 2u && (int8_t)ch == duck_ch) ? sc_mono : NULL;
             process_channel_dsp(m, ch, &m->at_scratch,
                                 &ch_in_snap[ch], &ch_eq_snap[ch], ch_fx_snap[ch], ch_fx_mask[ch],
                                 &ch_voc_snap[ch], voc_ch, tuner_ch, voc_notes,
                                 stut_owner, bpm, bp_start, beat_step,
-                                gain_l[ch], gain_r[ch],
+                                blk_gl[ch], blk_gr[ch],
                                 &m->ch[ch].cur_gl, &m->ch[ch].cur_gr,
                                 ch_l, ch_r, got,
                                 blk_l, blk_r, echo_blk, rev_blk,
+                                sc_out,
                                 &ch_pl[ch], &ch_pr[ch], &ch_clip[ch]);
+            if (sc_out) sc_len = got;
         }
 
         /* Wait for CPU1 (or fall back locally) and merge its stereo/send buffers */
@@ -1711,6 +1791,62 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
                 blk_r[i]    += s_c1_job.sum_r[i];
                 echo_blk[i] += s_c1_job.echo_blk[i];
                 rev_blk[i]  += s_c1_job.rev_blk[i];
+            }
+        }
+
+        /* Update proportional sidechain / ducker detector (with optional ~150 Hz 2-pole LPF) */
+        if (duck_on) {
+            const int16_t *sc_ptr = (use_c1 && c1_has_work && s_c1_job.sc_len > 0u) ? s_c1_job.sc_mono : sc_mono;
+            uint32_t       sc_n   = (use_c1 && c1_has_work && s_c1_job.sc_len > 0u) ? s_c1_job.sc_len : sc_len;
+            int32_t env_q8 = m->duck_env;
+            int32_t lp1    = (duck_mode == 1u) ? m->duck_lp1 : 0;
+            int32_t lp2    = (duck_mode == 1u) ? m->duck_lp2 : 0;
+            for (uint32_t i = 0u; i < n; i++) {
+                int32_t x = (i < sc_n) ? (int32_t)sc_ptr[i] : 0;
+                if (duck_mode == 1u) {
+                    int32_t xq8 = x << 8;
+                    lp1 += ((xq8 - lp1) * 3) >> 7;
+                    lp2 += ((lp1 - lp2) * 3) >> 7;
+                    x = lp2 >> 8;
+                }
+                int32_t pk_q8 = ((x < 0) ? -x : x) << 8;
+                if (pk_q8 > env_q8) env_q8 += (pk_q8 - env_q8) >> 5;
+                else                env_q8 += (pk_q8 - env_q8) >> 9;
+            }
+            int32_t env   = env_q8 >> 8;
+            int32_t tgt_g = 32768;
+            if (m->ch[duck_ch].active && env > duck_thr) {
+                int32_t over    = env - duck_thr;
+                int32_t amt_q15 = (over >= duck_span)
+                                ? 32768
+                                : (int32_t)(((uint32_t)over << 15) / (uint32_t)duck_span);
+                tgt_g = 32768 - (((32768 - duck_min_g) * amt_q15) >> 15);
+            }
+            int32_t dg = m->duck_gain_q15;
+            if (tgt_g < dg) {
+                int32_t stp = (dg - tgt_g) >> 1;
+                if (stp < 1) stp = 1;
+                dg -= stp;
+                if (dg < tgt_g) dg = tgt_g;
+            } else if (tgt_g > dg) {
+                int32_t stp = ((tgt_g - dg) * duck_rel_q15) >> 15;
+                if (stp < 1) stp = 1;
+                dg += stp;
+                if (dg > tgt_g) dg = tgt_g;
+            }
+            m->duck_env      = env_q8;
+            m->duck_lp1      = lp1;
+            m->duck_lp2      = lp2;
+            m->duck_gain_q15 = dg;
+            m->duck_active   = (dg < 31500) ? 1u : 0u;
+        } else {
+            m->duck_env    = 0;
+            m->duck_lp1    = 0;
+            m->duck_lp2    = 0;
+            m->duck_active = 0u;
+            if (m->duck_gain_q15 < 32768) {
+                m->duck_gain_q15 += 2048;
+                if (m->duck_gain_q15 > 32768) m->duck_gain_q15 = 32768;
             }
         }
 
@@ -1842,41 +1978,6 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
     if (mpl > m->master_peak_l) m->master_peak_l = mpl;
     if (mpr > m->master_peak_r) m->master_peak_r = mpr;
     if (mclip) m->master_clip = 10u;
-
-    /* Update Master Talkover Ducker envelope & smoothed gain for next render */
-    if (duck_src >= 1u && duck_src <= S1_MAX_CH && m->duck.depth > 0u) {
-        uint8_t kch = (uint8_t)(duck_src - 1u);
-        int32_t kpk = (int32_t)((ch_pl[kch] > ch_pr[kch]) ? ch_pl[kch] : ch_pr[kch]);
-        if (kpk > m->duck_env) {
-            m->duck_env += (kpk - m->duck_env) >> 1;
-        } else {
-            int32_t rsh = 2 + (int32_t)(m->duck.rel >> 5);
-            m->duck_env += (kpk - m->duck_env) >> rsh;
-        }
-        int32_t thr = 16000 - (((int32_t)m->duck.thresh * 15000) >> 8);
-        if (thr < 800) thr = 800;
-        int32_t u = 255 - (int32_t)m->duck.depth;
-        int32_t min_g = 2068 + ((u * u * 30700) >> 16);
-        int32_t tgt_g = (m->ch[kch].active && m->duck_env > thr) ? min_g : 32768;
-        int32_t dg = m->duck_gain_q15;
-        if (dg > tgt_g) {
-            dg -= 3072;
-            if (dg < tgt_g) dg = tgt_g;
-        } else if (dg < tgt_g) {
-            int32_t rel_step = 128 + (((255 - (int32_t)m->duck.rel) * 3584) >> 8);
-            dg += rel_step;
-            if (dg > tgt_g) dg = tgt_g;
-        }
-        m->duck_gain_q15 = dg;
-        m->duck_active   = (dg < 31000) ? 1u : 0u;
-    } else {
-        m->duck_env = 0;
-        if (m->duck_gain_q15 < 32768) {
-            m->duck_gain_q15 += 2048;
-            if (m->duck_gain_q15 > 32768) m->duck_gain_q15 = 32768;
-        }
-        m->duck_active = 0u;
-    }
 }
 
 static void meter_hold_step(uint16_t peak, volatile uint16_t *hold, uint8_t *cnt) {
@@ -2020,6 +2121,19 @@ void s1_eq_format_frq(uint8_t frq, char *out, size_t cap) {
     };
     if (!out || cap == 0u) return;
     snprintf(out, cap, "%s", k_names[frq >> 4]);
+}
+
+void s1_duck_format_src(uint8_t src, char *out, size_t cap) {
+    if (!out || cap == 0u) return;
+    int8_t ch = s1_duck_src_ch(src);
+    if (ch < 0) {
+        snprintf(out, cap, "OFF");
+        return;
+    }
+    uint8_t mode = s1_duck_src_mode(src);
+    if (mode == 1u)      snprintf(out, cap, "%u LP", (unsigned)(ch + 1));
+    else if (mode == 2u) snprintf(out, cap, "%u PR", (unsigned)(ch + 1));
+    else                 snprintf(out, cap, "CH%u", (unsigned)(ch + 1));
 }
 
 void s1_duck_format_rel(uint8_t rel, char *out, size_t cap) {

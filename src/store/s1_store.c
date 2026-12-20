@@ -507,7 +507,7 @@ void s1_store_apply_master(const s1_store_t *st, s1_mixer_t *m) {
     }
     if (st->blob.reserved1[8] & 0x02u) {
         uint8_t src = st->blob.reserved1[4];
-        m->duck.src    = (src <= S1_MAX_CH) ? src : 0u;
+        m->duck.src    = (src <= S1_DUCK_SRC_MAX) ? src : 0u;
         m->duck.depth  = st->blob.reserved1[5];
         m->duck.thresh = st->blob.reserved1[6];
         m->duck.rel    = st->blob.reserved1[7];

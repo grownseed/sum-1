@@ -95,9 +95,20 @@ typedef struct {
     int32_t mlp_l, mlp_r;
 } s1_eq_state_t;
 
-/* Master talkover / sidechain ducker (audio on CH[src-1] ducks all other channels) */
+/* Master sidechain / talkover ducker (audio on CH[(src-1)%4] ducks all other channels)
+ *   src: 0=OFF, 1..4=CH1..4 (full post-fader), 5..8=CH1..4 LP (~150 Hz), 9..12=CH1..4 PRE (ghost key) */
+#define S1_DUCK_SRC_MAX (S1_MAX_CH * 3u)
+
+static inline int8_t s1_duck_src_ch(uint8_t src) {
+    return (src == 0u || src > S1_DUCK_SRC_MAX) ? -1 : (int8_t)((src - 1u) % S1_MAX_CH);
+}
+
+static inline uint8_t s1_duck_src_mode(uint8_t src) {
+    return (src == 0u || src > S1_DUCK_SRC_MAX) ? 0u : (uint8_t)((src - 1u) / S1_MAX_CH);
+}
+
 typedef struct {
-    volatile uint8_t src;     /* 0=OFF, 1..4=CH1..CH4 */
+    volatile uint8_t src;     /* 0=OFF, 1..4=CH1..4, 5..8=CH1..4 LP, 9..12=CH1..4 PRE */
     volatile uint8_t depth;   /* 0..255 -> 0..-24 dB (default 128 ~-12 dB) */
     volatile uint8_t thresh;  /* 0..255 sensitivity (default 96) */
     volatile uint8_t rel;     /* 0..255 -> 50 ms..1.5 s (default 96) */
@@ -275,6 +286,8 @@ typedef struct {
     s1_eq_state_t     master_eq_st;
     s1_duck_cfg_t     duck;
     int32_t           duck_env;
+    int32_t           duck_lp1;
+    int32_t           duck_lp2;
     int32_t           duck_gain_q15;
     volatile uint8_t  duck_active;
 
@@ -361,6 +374,7 @@ void s1_fx_format_param(uint8_t fx_id, uint8_t param_idx, uint8_t val, char *out
 const char *s1_in_mode_name(uint8_t mode);
 const char *s1_low_cut_name(uint8_t lc);
 void s1_eq_format_frq(uint8_t frq, char *out, size_t cap);
+void s1_duck_format_src(uint8_t src, char *out, size_t cap);
 void s1_duck_format_rel(uint8_t rel, char *out, size_t cap);
 
 #endif /* S1_MIXER_H */

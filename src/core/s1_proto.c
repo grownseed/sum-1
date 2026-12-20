@@ -734,7 +734,7 @@ bool s1_proto_apply_param(s1_mixer_t *mix,
     case S1_PG_DUCK:
         if (sc != S1_SCOPE_MASTER) return false;
         switch (evt->param) {
-        case S1_P_DUCK_SRC: mix->duck.src    = (uint8_t)clamp_i(v, 0, (int)S1_MAX_CH); return true;
+        case S1_P_DUCK_SRC: mix->duck.src    = (uint8_t)clamp_i(v, 0, (int)S1_DUCK_SRC_MAX); return true;
         case S1_P_DUCK_DEP: mix->duck.depth  = (uint8_t)clamp_i(v, 0, 255); return true;
         case S1_P_DUCK_THR: mix->duck.thresh = (uint8_t)clamp_i(v, 0, 255); return true;
         case S1_P_DUCK_REL: mix->duck.rel    = (uint8_t)clamp_i(v, 0, 255); return true;
