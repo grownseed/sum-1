@@ -22,6 +22,7 @@ import {
   crc16,
   createDefaultState,
   decodePacket,
+  formatDuckSrc,
   formatFxParam,
   packMidiLabel,
   packParamSet,
@@ -191,6 +192,15 @@ assert.equal(sysexDecode(new Uint8Array([0xf0, 0x7d, 0x46, 0x31, 0x00, 0x01, 0xf
   assert.equal(pms.fx.length, 13);
   assert.deepEqual(pms.eq, { low: 4, mid: -2, frq: 192, hi: 6 });
   assert.deepEqual(pms.duck, { src: 1, dep: 200, thr: 90, rel: 80 });
+  assert.deepEqual([0, 1, 4, 5, 8, 9, 12].map(formatDuckSrc), ['OFF', 'CH1', 'CH4', '1 LP', '4 LP', '1 PR', '4 PR']);
+  mstSnap[22] = 5;
+  mdv.setUint16(78, crc16(mstSnap, 78), true);
+  assert.equal(parseBusSnapshot(mstSnap).duck.src, 5);
+  mstSnap[22] = 9;
+  mdv.setUint16(78, crc16(mstSnap, 78), true);
+  assert.equal(parseBusSnapshot(mstSnap).duck.src, 9);
+  mstSnap[22] = 1;
+  mdv.setUint16(78, crc16(mstSnap, 78), true);
 
   // 3-way MIDI CLK + uiScreen + editPage + bleConnected encoding in master snapshot out[17]
   mstSnap[17] = 1 | (2 << 1) | (3 << 3) | (2 << 5) | 128;

@@ -1,7 +1,7 @@
 import {
   FADER_BANKS, FX_META, IN_MODES, LOW_CUTS, MIDI_BANK_NAMES,
   VOC_CARRIERS, VOC_CHORDS, VOC_ROOTS, VOC_SCALES,
-  formatDuckRel, formatEqFrq, formatFxParam, formatPan,
+  formatDuckRel, formatDuckSrc, formatEqFrq, formatFxParam, formatPan,
 } from './protocol.js';
 
 const LCD_NT = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -204,9 +204,10 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     const mB = (t, b, f, w) => { if (mbx + w <= mbmax) { P(mbx, 26, w, 9, b, f, t); mbx += w + 2; } };
     if (mstMuted) mB('MUTED', red, bg, 32);
     if (m.fxBypass) mB('BYP', amb, bg, 20);
-    if (m.duck && m.duck.src > 0) {
-      const dc = st.ch[m.duck.src - 1];
-      if (dc.active && !dc.mute && Math.max(dc.peakL || 0, dc.peakR || 0) > (m.duck.thr * 100) / 128 + 4) mB('DK', amb, bg, 15);
+    if (m.duck && m.duck.src > 0 && m.duck.src <= 12) {
+      const dc = st.ch[(m.duck.src - 1) & 3];
+      const thrPk = Math.max(6, Math.round((16000 - (m.duck.thr * 15000) / 256) / 128));
+      if (dc.active && !dc.mute && Math.max(dc.peakL || 0, dc.peakR || 0) > thrPk) mB('DK', amb, bg, 15);
     }
     if (m.fadeOut) mB('FADE', cyn, bg, 25);
     if (m.clip) mB('CLIP', red, bg, 25);
@@ -300,7 +301,7 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
           kC(3, 'OUT', m.mono ? 'MNO' : 'ST', m.mono ? 1 : 0, 0, 1, cyn, fg, cyn);
         } else {
           const db = Math.round((m.duck.dep * 24) / 255);
-          kC(0, 'SRC', m.duck.src ? `CH${m.duck.src}` : 'OFF', m.duck.src, 0, 4, cyn, m.duck.src ? acc : fg, acc);
+          kC(0, 'SRC', formatDuckSrc(m.duck.src), m.duck.src, 0, 12, cyn, m.duck.src ? acc : fg, acc);
           kC(1, 'DEP', db ? `-${db}dB` : '0dB', m.duck.dep, 0, 255, cyn, fg, amb);
           kC(2, 'THR', `${pct(m.duck.thr)}%`, m.duck.thr, 0, 255, cyn, fg, cyn);
           kC(3, 'REL', formatDuckRel(m.duck.rel), m.duck.rel, 0, 255, cyn, fg, cyn);

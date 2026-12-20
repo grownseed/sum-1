@@ -267,6 +267,16 @@ export function formatEqFrq(frq) {
   return EQ_FRQ_LABELS[v >> 4] || '1.1K';
 }
 
+export const DUCK_SRC_MAX = 12;
+
+export function formatDuckSrc(src) {
+  const s = src | 0;
+  if (s <= 0 || s > DUCK_SRC_MAX) return 'OFF';
+  const ch = ((s - 1) & 3) + 1;
+  if (s <= 4) return `CH${ch}`;
+  return s <= 8 ? `${ch} LP` : `${ch} PR`;
+}
+
 export function formatDuckRel(rel) {
   const v = Math.max(0, Math.min(255, rel | 0));
   const ms = 50 + Math.floor((v * 1450 + 127) / 255);

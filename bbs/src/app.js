@@ -1,5 +1,5 @@
 import {
-  BOARD_NAMES, FADER_BANKS, FX_META, IN_MODES, LOW_CUTS,
+  BOARD_NAMES, DUCK_SRC_MAX, FADER_BANKS, FX_META, IN_MODES, LOW_CUTS,
   MIDI_BANK_NAMES, MIDI_DEF_CC_LBL, MIDI_DEF_CC_NUM, MIDI_DEF_CC_VAL, MIDI_TEMPLATES,
   PARAM_GROUP, PKT_TYPE, P_ACT, P_DUCK, P_EQ, P_GLO, P_IN, P_MIDI, P_STRIP, P_VOC, SCOPE,
   VOC_CARRIERS, VOC_CHORDS, VOC_ROOTS, VOC_SCALES, WHITE_KEY_LABELS,
@@ -293,7 +293,7 @@ function applyRemoteParam(d) {
     }
   } else if (g === PARAM_GROUP.DUCK && sc === SCOPE.MASTER) {
     const dk = state.master.duck;
-    if (p === P_DUCK.SRC) dk.src = Math.max(0, Math.min(4, v));
+    if (p === P_DUCK.SRC) dk.src = Math.max(0, Math.min(DUCK_SRC_MAX, v));
     else if (p === P_DUCK.DEP && draggingKey !== 'dk-dep') dk.dep = Math.max(0, Math.min(255, v));
     else if (p === P_DUCK.THR && draggingKey !== 'dk-thr') dk.thr = Math.max(0, Math.min(255, v));
     else if (p === P_DUCK.REL && draggingKey !== 'dk-rel') dk.rel = Math.max(0, Math.min(255, v));
@@ -669,7 +669,7 @@ function buildChannelStrips() {
       </div>
 
       <div class="bus-eq-row duck-row" id="mst-duck-row">
-        <div class="in-cell"><label for="dk-src">Talkover Ducker</label><select id="dk-src"><option value="0">OFF</option><option value="1">CH1</option><option value="2">CH2</option><option value="3">CH3</option><option value="4">CH4</option></select></div>
+        <div class="in-cell"><label for="dk-src">Sidechain / Ducker</label><select id="dk-src"><option value="0">OFF</option><option value="1">CH1</option><option value="2">CH2</option><option value="3">CH3</option><option value="4">CH4</option><option value="5">CH1 LP</option><option value="6">CH2 LP</option><option value="7">CH3 LP</option><option value="8">CH4 LP</option><option value="9">CH1 Pre</option><option value="10">CH2 Pre</option><option value="11">CH3 Pre</option><option value="12">CH4 Pre</option></select></div>
         <div class="in-cell duck-param"><label for="dk-dep">Depth <b id="dk-dep-val">-12dB</b></label><input id="dk-dep" type="range" min="0" max="255" value="128"></div>
         <div class="in-cell duck-param"><label for="dk-thr">Thresh <b id="dk-thr-val">38%</b></label><input id="dk-thr" type="range" min="0" max="255" value="96"></div>
         <div class="in-cell duck-param"><label for="dk-rel">Release <b id="dk-rel-val">596ms</b></label><input id="dk-rel" type="range" min="0" max="255" value="96"></div>
