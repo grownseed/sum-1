@@ -1,13 +1,19 @@
 {
-  "what": "4-channel USB audio mixer & 4-port USB-MIDI controller with 3-band EQ, 16 FX (Vocoder, Auto-Tune, Choir, Anti-Feedback, reverb, dub echo, ducker), Quick Mix scenes, tuner, CC banks/MULTI/Hold/Layer, bidirectional BLE/USB-Device MIDI (Ch 16 remote, Vocoder, bridge, EXT SYNC clock), and a self-hosted + offline PWA (sum-1.io/bbs/) web companion.",
+  "what": "4-channel USB audio mixer & 4-port USB-MIDI controller with 3-band EQ, 16 FX (Vocoder, Auto-Tune, Choir, Anti-Feedback, reverb, dub echo, ducker), Quick Mix scenes, tuner, CC banks/MULTI/Hold/Layer, bidirectional BLE/USB MIDI, and a self-hosted + offline PWA web companion.",
   "kinds": [
     "other"
   ],
+  "devices": [
+    "m-vave-fm-1",
+    "m-vave-smk-37-pro",
+    "m-vave-smk-37-elite",
+    "m-vave-mke-p37"
+  ],
+  "editor": "https://sum-1.io/bbs/",
+  "cheat": "https://sum-1.io/cheatsheet-fm1.html",
   "image": "docs/hub-card.png",
   "color": "#FFB400",
   "sounds": "none",
-  "install": "https://sum-1.io/#flash",
-  "guide": "https://sum-1.io/cheatsheet-fm1.html",
   "verify": "hub-6f959eec",
   "smk37": {
     "what": "4-channel USB audio mixer & 4-port MIDI controller for SMK-37 (Pro/Elite/MKE-P37): 16 RGB pads, 4 bankable faders, 37 velocity keys, FX Pitch/Mod wheels, sustain pedal, TRS MIDI Out, 3-band EQ, 16 FX (Vocoder/Auto-Tune/Choir/Anti-FB), scenes, and browser companion.",
