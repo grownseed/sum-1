@@ -5887,16 +5887,16 @@ static void test_mixer_rec_and_http(void) {
 
     /* 3. Ring overflow records drops without corrupting pointers */
     assert(s1_mixer_rec_start(&g_test_rec_mix, 0x1Fu, 0u, S1_REC_TAP_POST));
-    for (int k = 0; k < 30; k++) {
+    for (int k = 0; k < 35; k++) {
         s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
     }
     assert(g_test_rec_mix.rec_drops > 0u);
     assert(s1_mixer_rec_avail(&g_test_rec_mix) <= S1_REC_RING_BYTES);
 
-    /* 3b. Non-power-of-2 (112 KiB) ring wraparound with odd-byte consume split */
-    assert(S1_REC_RING_BYTES == 114688u);
+    /* 3b. Non-power-of-2 (136 KiB) ring wraparound with odd-byte consume split */
+    assert(S1_REC_RING_BYTES == 139264u);
     assert(s1_mixer_rec_start(&g_test_rec_mix, S1_REC_BIT_MST, 0u, S1_REC_TAP_POST));
-    for (int k = 0; k < 130; k++) {
+    for (int k = 0; k < 160; k++) {
         s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
         if (s1_mixer_rec_avail(&g_test_rec_mix) >= 1359u) {
             static uint8_t wrap_tmp[1359];
@@ -5977,7 +5977,7 @@ static void test_mixer_rec_and_http(void) {
     assert(g_net_mock.count == 1u);
     assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
 
-    /* 140 ms RTO single-segment recovery on c->is_rec (no RTO at t=98, single retx at t=160) */
+    /* 95 ms RTO single-segment recovery on c->is_rec (no RTO at t=100, single retx at t=115) */
     g_net_mock.count = 0u;
     s1_mini_tcp_poll(&srv, 50u);
     /* Tail 1200 B flushes after 12 ms idle, NOT a retransmit of s1_seq */
@@ -5985,17 +5985,17 @@ static void test_mixer_rec_and_http(void) {
     assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq + 1360u);
     assert(g_net_mock.lens[0] == 20u + 1200u);
     g_net_mock.count = 0u;
-    s1_mini_tcp_poll(&srv, 98u);
+    s1_mini_tcp_poll(&srv, 100u);
     assert(g_net_mock.count == 0u);
     g_net_mock.count = 0u;
-    s1_mini_tcp_poll(&srv, 160u);
+    s1_mini_tcp_poll(&srv, 115u);
     assert(g_net_mock.count == 1u);
     assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
 
     /* ACK those 1360 B -> advances rec_r by 1360 B */
     s1_seq += 1360u;
     slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
-    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 162u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 117u);
     assert(g_test_rec_consumed == 1360u);
     assert(s1_mixer_rec_avail(&g_test_rec_mix) == 2560u - 1360u);
 
@@ -6003,7 +6003,7 @@ static void test_mixer_rec_and_http(void) {
     s1_seq += 1200u;
     slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
     test_wr16be(seg + 14, 65535u);
-    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 163u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 118u);
     assert(s1_mixer_rec_avail(&g_test_rec_mix) == 0u);
     s1_mini_tcp_set_tuning(&srv, 1360u, 10u);
     for (int k = 0; k < 6; k++) {
@@ -6014,7 +6014,7 @@ static void test_mixer_rec_and_http(void) {
     static const uint32_t expect_burst[4] = { 4u, 4u, 2u, 0u };
     for (int p = 0; p < 4; p++) {
         g_net_mock.count = 0u;
-        s1_mini_tcp_poll(&srv, 164u + (uint32_t)p);
+        s1_mini_tcp_poll(&srv, 119u + (uint32_t)p);
         assert(g_net_mock.count == expect_burst[p]);
         for (uint32_t j = 0u; j < g_net_mock.count; j++) {
             assert(g_net_mock.lens[j] == 20u + 1360u);

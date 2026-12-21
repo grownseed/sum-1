@@ -1192,7 +1192,7 @@ void s1_mini_tcp_poll(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
             uint32_t max_w = c->is_ws ? S1_MINI_TCP_WS_TX_CAP : (eff_wnd_segs(srv) * (uint32_t)mss);
             if (wnd_cap > max_w) wnd_cap = max_w;
 
-            uint32_t base_rto = c->is_rec ? 140u : (c->is_ws ? S1_TCP_WS_RTO_MS : S1_TCP_RTO_MS);
+            uint32_t base_rto = c->is_rec ? 95u : (c->is_ws ? S1_TCP_WS_RTO_MS : S1_TCP_RTO_MS);
             uint32_t shift = (c->retries < 4u) ? (uint32_t)c->retries : 4u;
             uint32_t rto_ms = base_rto << shift;
             if (rto_ms > 1500u) rto_ms = 1500u;

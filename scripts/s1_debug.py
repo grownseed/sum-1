@@ -627,9 +627,11 @@ def cmd_rec(client: S1Client, args: argparse.Namespace) -> None:
     print(f"Recording from {url} for {args.dur}s ...", flush=True)
     hdr = b""
     pcm_bytes = 0
+    sec_bytes = []
     t_first = None
     t_end = None
     err_msg = ""
+    wi = {}
     try:
         with urllib.request.urlopen(url, timeout=5.0) as resp:
             while len(hdr) < 16:
@@ -648,7 +650,17 @@ def cmd_rec(client: S1Client, args: argparse.Namespace) -> None:
                     if not blk:
                         break
                     pcm_bytes += len(blk)
+                    bi = int(time.monotonic() - t_first)
+                    if bi < 0:
+                        bi = 0
+                    while len(sec_bytes) <= bi:
+                        sec_bytes.append(0)
+                    sec_bytes[bi] += len(blk)
                 t_end = time.monotonic()
+                try:
+                    wi = client.call("wrate")
+                except Exception:
+                    pass
     except Exception as exc:
         err_msg = f"{type(exc).__name__}: {exc}"
         t_end = time.monotonic()
@@ -664,16 +676,16 @@ def cmd_rec(client: S1Client, args: argparse.Namespace) -> None:
     got_kbs = (pcm_bytes / 1000.0) / elapsed
 
     st = {}
-    wi = {}
     try:
         with urllib.request.urlopen(f"http://{client.host}/api/status", timeout=3.0) as sresp:
             st = json.loads(sresp.read().decode("utf-8", errors="replace"))
     except Exception:
         pass
-    try:
-        wi = client.call("wrate")
-    except Exception:
-        pass
+    if not wi:
+        try:
+            wi = client.call("wrate")
+        except Exception:
+            pass
 
     drops = st.get("rec_drops", "?")
     wrate = wi.get("rate", st.get("wifi_rate", "?"))
@@ -700,6 +712,9 @@ def cmd_rec(client: S1Client, args: argparse.Namespace) -> None:
     print("\nSummary:")
     print(f"  Tracks / Frame : {tracks} ({frame_bytes} B/frame, {sr} Hz, {tap_s}, mono={mono_mask})")
     print(f"  Throughput     : {got_kbs:.1f} KB/s measured vs {exp_kbs:.1f} KB/s expected ({frames} frames in {elapsed:.2f}s)")
+    if sec_bytes:
+        per_s = " ".join(f"{b / 1000.0:.0f}" for b in sec_bytes)
+        print(f"  Per-sec KB/s   : {per_s}")
     print(f"  Drops          : {drops}")
     print(f"  Wi-Fi          : rate={wrate}, wnd={wnd}, tx={tx_avg}/{tx_max} us, mac_fail={mfail}, tx_err={txerr}")
     print(f"  Audio/ISR      : alnk_max={alnk_max} us, isr_max={isr_max} us")

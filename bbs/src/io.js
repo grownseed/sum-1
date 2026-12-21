@@ -191,6 +191,7 @@ export class Fm1Transport {
     this.wsRetryTimer = null;
     this.wsRetryMs = 1000;
     this.wsWatchdogTimer = null;
+    this.wsWatchdogPaused = false;
     this.wsPingSent = false;
     this.lastRxMs = 0;
     this.midiAccess = null;
@@ -224,6 +225,7 @@ export class Fm1Transport {
   stopWsWatchdog() {
     clearInterval(this.wsWatchdogTimer);
     this.wsWatchdogTimer = null;
+    this.wsWatchdogPaused = false;
     this.wsPingSent = false;
   }
 
@@ -273,7 +275,16 @@ export class Fm1Transport {
     }, delay);
   }
 
+  setWsWatchdogPaused(paused) {
+    this.wsWatchdogPaused = Boolean(paused);
+    if (!this.wsWatchdogPaused) {
+      this.lastRxMs = Date.now();
+      this.wsPingSent = false;
+    }
+  }
+
   checkWsWatchdog() {
+    if (this.wsWatchdogPaused) return;
     if (this.mode !== 'WS' || this.preferredMode !== 'WS' || !this.ws) {
       this.stopWsWatchdog();
       return;

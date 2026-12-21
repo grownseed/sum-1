@@ -2057,6 +2057,7 @@ async function startAudioRecording() {
   recStartMs = Date.now();
   recAbort = new AbortController();
   recActive = true;
+  transport.setWsWatchdogPaused(true);
   renderRecDeck();
 
   recTimer = setInterval(updateRecLiveDom, 150);
@@ -2127,6 +2128,7 @@ async function startAudioRecording() {
     recStatusTimer = null;
     recAbort = null;
     recActive = false;
+    transport.setWsWatchdogPaused(false);
 
     if (demux && demux.totalFrames > 0) {
       try {
