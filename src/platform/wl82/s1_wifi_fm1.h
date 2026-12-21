@@ -154,7 +154,7 @@ static struct {
     uint32_t            ap_ps_hold;
     uint32_t            ap_tim_tx;
     bool                in_rx_drain;
-    bool                ap_tx_deferred;
+    bool                tx_deferred;
     bool                rec_mode;
     uint8_t             rec_target_idx;
     uint8_t             rec_min_idx;
@@ -335,10 +335,10 @@ static bool s1w_tcp_tx_cb(void *ctx, uint32_t dst_ip, const uint8_t dst_mac[6],
             g_s1w.ap_ps_hold++;
             return false;
         }
-        if (g_s1w.in_rx_drain && (fm1_wifi_rd(FM1_WIFI_WDMA1) & FM1_WIFI_RX_PEND)) {
-            g_s1w.ap_tx_deferred = true;
-            return false;
-        }
+    }
+    if (g_s1w.in_rx_drain && (fm1_wifi_rd(FM1_WIFI_WDMA1) & FM1_WIFI_RX_PEND)) {
+        g_s1w.tx_deferred = true;
+        return false;
     }
     uint32_t flen = wifi_ip_send_tcp(&g_s1w.wip, dst_ip, dst_mac, tcp_seg, tcp_len, s1w_frame());
     if (flen == 0u) return false;
@@ -749,7 +749,7 @@ static void s1w_sta_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_
 
 static void s1w_drain_rx(uint32_t max_frames) {
     g_s1w.in_rx_drain = true;
-    g_s1w.ap_tx_deferred = false;
+    g_s1w.tx_deferred = false;
     for (uint32_t i = 0; i < max_frames; i++) {
         int32_t n = fm1_wifi_rx(g_s1_wifi_rxb, S1_WIFI_RX_MAX);
         if (n <= 0) break;
@@ -765,8 +765,8 @@ static void s1w_drain_rx(uint32_t max_frames) {
         }
     }
     g_s1w.in_rx_drain = false;
-    if (g_s1w.ap_tx_deferred && g_s1w.ap_up) {
-        g_s1w.ap_tx_deferred = false;
+    if (g_s1w.tx_deferred && (g_s1w.ap_up || g_s1w.sta_up)) {
+        g_s1w.tx_deferred = false;
         s1_mini_tcp_pump(&g_s1w.tcp, fm1_ms);
     }
 }

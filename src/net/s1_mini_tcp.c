@@ -150,7 +150,7 @@ static uint16_t eff_mss(const s1_mini_tcp_server_t *srv) {
 }
 
 static uint32_t eff_wnd_segs(const s1_mini_tcp_server_t *srv) {
-    return (srv && srv->wnd_segs >= 1u && srv->wnd_segs <= 8u) ? (uint32_t)srv->wnd_segs : 3u;
+    return (srv && srv->wnd_segs >= 1u && srv->wnd_segs <= 12u) ? (uint32_t)srv->wnd_segs : 3u;
 }
 
 static bool send_segment(s1_mini_tcp_server_t *srv,
@@ -341,7 +341,7 @@ static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t n
     uint32_t max_w = eff_wnd_segs(srv) * (uint32_t)mss;
     if (wnd_cap > max_w) wnd_cap = max_w;
 
-    uint8_t max_burst = c->is_rec ? 8u : 4u;
+    uint8_t max_burst = 4u;
     for (uint8_t burst = 0u; burst < max_burst; burst++) {
         uint32_t inflight = c->snd_nxt - c->snd_una;
         uint32_t sent = c->snd_nxt - c->stream_base_seq;
@@ -352,6 +352,9 @@ static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t n
             break;
         }
         uint32_t room = wnd_cap - inflight;
+        if (c->is_rec && sent >= c->hdr_len && inflight > 0u && room < mss) {
+            break;
+        }
         uint32_t want = avail_unsent;
         if (want > mss) want = mss;
         if (want > room) want = room;
@@ -1189,16 +1192,20 @@ void s1_mini_tcp_poll(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
             uint32_t max_w = c->is_ws ? S1_MINI_TCP_WS_TX_CAP : (eff_wnd_segs(srv) * (uint32_t)mss);
             if (wnd_cap > max_w) wnd_cap = max_w;
 
-            uint32_t base_rto = c->is_rec ? 80u : (c->is_ws ? S1_TCP_WS_RTO_MS : S1_TCP_RTO_MS);
+            uint32_t base_rto = c->is_rec ? 140u : (c->is_ws ? S1_TCP_WS_RTO_MS : S1_TCP_RTO_MS);
             uint32_t shift = (c->retries < 4u) ? (uint32_t)c->retries : 4u;
             uint32_t rto_ms = base_rto << shift;
             if (rto_ms > 1500u) rto_ms = 1500u;
             uint8_t max_r = c->is_ws ? S1_TCP_WS_MAX_RETRIES : S1_TCP_MAX_RETRIES;
             if (c->snd_nxt != c->snd_una && tcp_elapsed_ms(now_ms, c->rto_start_ms) >= rto_ms) {
                 if (++c->retries > max_r) { conn_reset(srv, c); continue; }
-                c->snd_nxt = c->snd_una;
-                c->rto_start_ms = now_ms;
-                pump_tx(srv, c, now_ms);
+                if (c->is_rec && c->retries == 1u) {
+                    retransmit_one(srv, c, now_ms);
+                } else {
+                    c->snd_nxt = c->snd_una;
+                    c->rto_start_ms = now_ms;
+                    pump_tx(srv, c, now_ms);
+                }
             } else if (c->is_rec) {
                 uint32_t avail_unsent = (total > sent) ? (total - sent) : 0u;
                 if (inflight < wnd_cap && avail_unsent > 0u &&

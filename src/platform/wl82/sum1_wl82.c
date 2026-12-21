@@ -2024,7 +2024,7 @@ static void s1_main(void) {
                          ((uint32_t)(now - last_ui_act_ms) >= 500u);
         uint32_t draw_period = splash_active ? 33u :
                                (http_streaming ? 250u :
-                                (rec_heavy ? 150u :
+                                (rec_heavy ? 250u :
                                  (ui_static ? 200u :
                                   (g_s1_diag.alnk_last_us > 3500u ? 100u : 66u))));
         if ((uint32_t)(now - last_draw_ms) >= draw_period) {

@@ -5977,7 +5977,7 @@ static void test_mixer_rec_and_http(void) {
     assert(g_net_mock.count == 1u);
     assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
 
-    /* 80 ms RTO fast recovery on c->is_rec (retransmits at t=98ms, well under 250ms) */
+    /* 140 ms RTO single-segment recovery on c->is_rec (no RTO at t=98, single retx at t=160) */
     g_net_mock.count = 0u;
     s1_mini_tcp_poll(&srv, 50u);
     /* Tail 1200 B flushes after 12 ms idle, NOT a retransmit of s1_seq */
@@ -5986,15 +5986,44 @@ static void test_mixer_rec_and_http(void) {
     assert(g_net_mock.lens[0] == 20u + 1200u);
     g_net_mock.count = 0u;
     s1_mini_tcp_poll(&srv, 98u);
-    assert(g_net_mock.count >= 1u);
+    assert(g_net_mock.count == 0u);
+    g_net_mock.count = 0u;
+    s1_mini_tcp_poll(&srv, 160u);
+    assert(g_net_mock.count == 1u);
     assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
 
     /* ACK those 1360 B -> advances rec_r by 1360 B */
     s1_seq += 1360u;
     slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
-    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 100u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 162u);
     assert(g_test_rec_consumed == 1360u);
     assert(s1_mixer_rec_avail(&g_test_rec_mix) == 2560u - 1360u);
+
+    /* Regression guard: wnd_segs=10 allows 10 full 1360 B segments in flight (capped at 4/poll) */
+    s1_seq += 1200u;
+    slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
+    test_wr16be(seg + 14, 65535u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 163u);
+    assert(s1_mixer_rec_avail(&g_test_rec_mix) == 0u);
+    s1_mini_tcp_set_tuning(&srv, 1360u, 10u);
+    for (int k = 0; k < 6; k++) {
+        s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
+    }
+    assert(s1_mixer_rec_avail(&g_test_rec_mix) == 15360u);
+    uint32_t wnd_segs_sent = 0u, wnd_bytes_sent = 0u;
+    static const uint32_t expect_burst[4] = { 4u, 4u, 2u, 0u };
+    for (int p = 0; p < 4; p++) {
+        g_net_mock.count = 0u;
+        s1_mini_tcp_poll(&srv, 164u + (uint32_t)p);
+        assert(g_net_mock.count == expect_burst[p]);
+        for (uint32_t j = 0u; j < g_net_mock.count; j++) {
+            assert(g_net_mock.lens[j] == 20u + 1360u);
+            wnd_bytes_sent += g_net_mock.lens[j] - 20u;
+        }
+        wnd_segs_sent += g_net_mock.count;
+    }
+    assert(wnd_segs_sent == 10u && wnd_bytes_sent == 13600u);
+    s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
 
     /* Client 2 gets 409 Conflict while Client 1 is recording */
     g_net_mock.count = 0u;

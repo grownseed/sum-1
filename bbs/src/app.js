@@ -2068,7 +2068,7 @@ async function startAudioRecording() {
         if (typeof j.rec_drops === 'number') recDrops = j.rec_drops;
       }
     } catch { /* ignore transient status poll error */ }
-  }, 2500);
+  }, 4000);
 
   let demux = null;
   let hdrBuf = new Uint8Array(0);

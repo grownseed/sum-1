@@ -618,6 +618,95 @@ def cmd_wbench(client: S1Client, args: argparse.Namespace) -> None:
               f"{(r['tx_avg'] + '/' + r['tx_max']):>13s}  {r['mfail']:>5d}  {r['txerr']:>5d}  {r['isr']:>6d}  {r['uerr']:>4d}{ps_col}")
 
 
+def cmd_rec(client: S1Client, args: argparse.Namespace) -> None:
+    try:
+        client.call("wrate - - - - 1")
+    except Exception:
+        pass
+    url = f"http://{client.host}/api/rec?mask={args.mask}&mono={args.mono}&tap={args.tap}"
+    print(f"Recording from {url} for {args.dur}s ...", flush=True)
+    hdr = b""
+    pcm_bytes = 0
+    t_first = None
+    t_end = None
+    err_msg = ""
+    try:
+        with urllib.request.urlopen(url, timeout=5.0) as resp:
+            while len(hdr) < 16:
+                blk = resp.read(16 - len(hdr))
+                if not blk:
+                    break
+                hdr += blk
+            if len(hdr) < 16 or hdr[:4] != b"S1R1":
+                err_msg = f"Invalid S1R1 header ({len(hdr)} B)"
+            else:
+                sr, mask, tracks, tap_b, mono_mask, frame_bytes = struct.unpack_from("<IBBBBI", hdr, 4)
+                t_first = time.monotonic()
+                deadline = t_first + max(0.5, float(args.dur))
+                while time.monotonic() < deadline:
+                    blk = resp.read(16384)
+                    if not blk:
+                        break
+                    pcm_bytes += len(blk)
+                t_end = time.monotonic()
+    except Exception as exc:
+        err_msg = f"{type(exc).__name__}: {exc}"
+        t_end = time.monotonic()
+
+    if err_msg and t_first is None:
+        print(f"ERROR: {err_msg}", file=sys.stderr)
+        return
+
+    sr, mask, tracks, tap_b, mono_mask, frame_bytes = struct.unpack_from("<IBBBBI", hdr, 4)
+    elapsed = max(0.001, (t_end - t_first)) if (t_first and t_end) else float(args.dur)
+    frames = pcm_bytes // frame_bytes if frame_bytes > 0 else 0
+    exp_kbs = (sr * frame_bytes) / 1000.0
+    got_kbs = (pcm_bytes / 1000.0) / elapsed
+
+    st = {}
+    wi = {}
+    try:
+        with urllib.request.urlopen(f"http://{client.host}/api/status", timeout=3.0) as sresp:
+            st = json.loads(sresp.read().decode("utf-8", errors="replace"))
+    except Exception:
+        pass
+    try:
+        wi = client.call("wrate")
+    except Exception:
+        pass
+
+    drops = st.get("rec_drops", "?")
+    wrate = wi.get("rate", st.get("wifi_rate", "?"))
+    wnd = wi.get("wnd", "?")
+    tx_avg = wi.get("tx_us_avg", 0)
+    tx_max = wi.get("tx_us_max", 0)
+    mfail = wi.get("mac_fail", 0)
+    txerr = wi.get("tx_err", 0)
+    alnk_max = st.get("alnk_max_us", "?")
+    isr_max = st.get("isr_max_us", "?")
+    ps = (wi.get("ps_on", 0), wi.get("ps_off", 0),
+          wi.get("ps_poll", 0), wi.get("ps_hold", 0), wi.get("tim_tx", 0))
+    ps_s = f" ps={ps[0]}/{ps[1]}/{ps[2]}/{ps[3]}/{ps[4]}" if any(ps) else ""
+    tap_s = "pre" if tap_b else "post"
+    note = f" ERR({err_msg})" if err_msg else ""
+
+    print(
+        f"  rec mask={mask} mono={mono_mask} tap={tap_s} | {tracks} trk {frame_bytes}B/fr "
+        f"| {got_kbs:.1f}/{exp_kbs:.1f} KB/s | {frames} fr ({elapsed:.2f}s) | drops={drops} "
+        f"| rate={wrate} wnd={wnd} tx={tx_avg}/{tx_max}us fail={mfail} err={txerr} "
+        f"| alnk={alnk_max}us isr={isr_max}us{ps_s}{note}",
+        flush=True,
+    )
+    print("\nSummary:")
+    print(f"  Tracks / Frame : {tracks} ({frame_bytes} B/frame, {sr} Hz, {tap_s}, mono={mono_mask})")
+    print(f"  Throughput     : {got_kbs:.1f} KB/s measured vs {exp_kbs:.1f} KB/s expected ({frames} frames in {elapsed:.2f}s)")
+    print(f"  Drops          : {drops}")
+    print(f"  Wi-Fi          : rate={wrate}, wnd={wnd}, tx={tx_avg}/{tx_max} us, mac_fail={mfail}, tx_err={txerr}")
+    print(f"  Audio/ISR      : alnk_max={alnk_max} us, isr_max={isr_max} us")
+    if any(ps):
+        print(f"  SoftAP PS      : on={ps[0]} off={ps[1]} poll={ps[2]} hold={ps[3]} tim={ps[4]}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="SUM-1 Wi-Fi debugger, Phase 0 test runner & OTA tool")
     ap.add_argument("--host", default="auto", help="FM-1 IP/hostname, or 'auto' to discover")
@@ -678,6 +767,12 @@ def main() -> int:
     p_wb.add_argument("--mss", type=int, default=1360)
     p_wb.add_argument("--wnd", type=int, default=6)
     p_wb.add_argument("--no-lock", action="store_true")
+
+    p_rec = sub.add_parser("rec", help="Benchmark live /api/rec wireless audio stream")
+    p_rec.add_argument("--mask", type=int, default=30, help="Track bitmask (default 30 = CH1-CH4)")
+    p_rec.add_argument("--mono", type=int, default=0, help="Mono track bitmask (default 0)")
+    p_rec.add_argument("--tap", choices=["post", "pre"], default="post")
+    p_rec.add_argument("--dur", type=float, default=10.0, help="Recording duration in seconds")
 
     args = ap.parse_args()
 
@@ -764,6 +859,8 @@ def main() -> int:
             print(json.dumps(client.call(f"wrate {args.rate} {args.lock} {mss_s} {wnd_s} {rst_s}"), indent=2))
         elif args.cmd == "wbench":
             cmd_wbench(client, args)
+        elif args.cmd == "rec":
+            cmd_rec(client, args)
     except KeyboardInterrupt:
         pass
     finally:
