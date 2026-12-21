@@ -219,7 +219,7 @@ the ALNK0 ISR (44.1 kHz, Q23 samples, `HALF_FRAMES` = 256) calls
    `CR` (bit/rate), `DR`, `GT`/`TR` (tempo-locked, Q24 `beat_phase`), `MN`, `KL`,
    `EC` (send), `RV` (send), `CP` (4:1 compressor + BPM sidechain pump), `PH`
    (4-stage stereo all-pass phaser), and `ST` (shared half-rate BPM beat stutter).
-6. **Click-free gain slew, Talkover Ducker, mute/solo, post-fader echo/reverb sends, peak/clip metering.** Channel and Master gains slew at 192 Q15 steps/sample; an envelope-following Talkover Ducker (`SRC` `CH1..4`) attenuates non-trigger channels cleanly.
+6. **Click-free gain slew, Sidechain / Ducker, mute/solo, post-fader echo/reverb sends, peak/clip metering.** Channel and Master gains slew at 192 Q15 steps/sample; a 64-frame-rate proportional Sidechain / Ducker (`SRC`: `CH1–4` post-fader, `1 LP–4 LP` ~150 Hz 2-pole LPF kick detector, `1 PR–4 PR` pre-fader ghost key) attenuates non-trigger channels with fast attack and exponential release.
 7. Summed into the **Master bus**, which runs Master **3-band EQ** + the 13 stackable FX (`0..12`),
    adds the shared **dub echo** (16384-sample mono delay, tempo-divided, damped
    feedback ≤ ≈ 0.875) and shared **stereo reverb** (half-rate 22.05 kHz pre-delay +
@@ -270,7 +270,7 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   bus (preventing accidental live wipes); `SEL` toggles channel solo on tap and clears
   all solos on a `550 ms` hold from any channel scope (or immediately in Master scope); outside Vocoder/GLO, `OCT−` toggles bus FX bypass (tap latch, `>= 350 ms` hold for momentary A-B peek) and `OCT+` triggers smooth Master Fade-Out/In.
 - **Direct 3-Band EQ (`S1_KMODE_EQ`)** is toggled from Home via **Black key 11 (`F♯5`)** on FM-1 (LED mirrors FX states; `HOLD` in `LFO`/`SEQ SCL`) or **`KNOB BANK`** on SMK-37 (re-tap exits to `MIX LEVELS`, long-press `550 ms` resets the active bus EQ flat, bus-hopping via `CH1–CH4` stays in EQ mode). Encoded in `METERS` as `km = 3` with `vcode = 0`.
-- **EDIT** opens 2-page setup: on Master, `1/2 KEY` (Song Root/Scale + Limiter/Mono) and `2/2 DUCK` (Talkover Ducker `SRC`/`DEP`/`THR`/`REL`);
+- **EDIT** opens 2-page setup: on Master, `1/2 KEY` (Song Root/Scale + Limiter/Mono) and `2/2 DUCK` (Sidechain / Ducker `SRC`/`DEP`/`THR`/`REL`);
   on a channel, `1/2 KEY` (`GLB`/`CH` link, Root, Scale, Range) and `2/2 IN`
   (`PRE` gain, `IN` routing, `PHS` polarity, `LC` low-cut). Long-press resets the active page.
 - **Home screen** (`x = 2, w = 236` high-contrast stage layout): top bar (brand, scope pill, BPM + beat blink, USB/Wi-Fi/BLE/battery icons with USB charging bolt, active-channel count `n/4`), `MST` + 4 channel strips with rate-colored mono `○` / interlocking stereo `oo` ring icons (`48 kHz` cyan, `44.1 kHz` green, `≤ 32 kHz` amber), aligned inline gradient L/R meters (peak-hold tick + clip badge), a 16-slot warm-thermal FX tag row per active bus (pale yellow → gold → orange → coral-red by `p[0]`; muted amber on `BYP`; omitted on unplugged slots), and an expanded `2×2` `scale = 2` parameter card panel (`MIX LEVELS` muted red tint, EQ boost mint / cut cyan, dry FX `K2–K4` dimming, live dry chromatic tuner bar on `TN`). Holding `HOME` (`PATCH` on SMK-37) peeks USB `iProduct` names (`s1_ch_cfg_t.name[16]`) across `CH1–CH4` without resetting scope. All 4 screens display centered `scale = 2` HUD banners (`1.5 s`, auto-falling back to `scale = 1` over 18 chars).

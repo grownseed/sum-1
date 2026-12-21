@@ -252,7 +252,7 @@ FM1_SPEC = {
         "- **Direct 3-Band EQ (`F♯5`):** Tap to focus `LO` (`±12 dB`) · `MD` (`±12 dB`) · `FQ` (`250–4k`) · `HI` (`±12 dB`) on `K1–K4` for the active scope (`MST`/`CH1–CH4`). Hopping channels stays in EQ mode; re-tap exits to Mix Levels; hold (~½ s) resets flat.\n"
         "- **`MST EDIT` (`EDIT` while scope is `MST`):**\n"
         "  - `1/2 KEY`: `K1` Global Root (`C–B`) · `K2` Scale (`CHR..BLU`) · `K3` Limiter (`0–100%`) · `K4` `ST`/`MNO`\n"
-        "  - `2/2 DUCK`: `K1` Trigger (`OFF`/`CH1–4`) · `K2` Depth (`0..-24 dB`) · `K3` Thr · `K4` Rel (`50 ms–1.5 s`)\n"
+        "  - `2/2 DUCK`: `K1` Sidechain (`OFF`/`CH1–4`/`1–4 LP` kick/`1–4 PR` pre) · `K2` Depth (`0..-24 dB`) · `K3` Thr · `K4` Rel (`50 ms–1.5 s`)\n"
         "- **`CH EDIT` (`EDIT` while scope is `CH1–CH4`):**\n"
         "  - `1/2 KEY`: `K1` `GLB`/`CH` · `K2` Root · `K3` Scale · `K4` Range (`BAS`/`ALT`/`SOP`)\n"
         "  - `2/2 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut\n"

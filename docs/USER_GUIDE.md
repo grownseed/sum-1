@@ -154,7 +154,7 @@ Outside Vocoder (`LFO`) mode, the middle and upper black keys provide instant li
   - **Recall:** Tap a lit scene key to jump back to that snapshot cleanly with no audio gap.
   - **Clear:** Hold **REC** and tap the scene key (`SCENE N CLEARED`).
   - **Key lights:** **Off** = empty, **faint** = saved (or modified since recall), **bright** = currently matching that scene.
-  - **What a scene captures:** Channel `level`, `pan`, `mute`, `solo`, 3-band `EQ`, the 15 creative channel FX (`LP`–`CH`), Master `trim`, `balance`, `mute`, `limiter`, `mono`, Master `EQ`, Master FX (`LP`–`ST`), and Song Key/Scale. It intentionally leaves **Anti-Feedback (`G5`)**, **Input Strip (`PRE`/`IN`/`PHS`/`LC`)**, **Talkover Ducker**, **Tempo (`BPM`)**, and the physical **MASTER** pot untouched so mic safety and clock sync stay intact. Scenes recall smoothly with click-free gain slew and persist to flash when you press **SAVE**.
+  - **What a scene captures:** Channel `level`, `pan`, `mute`, `solo`, 3-band `EQ`, the 15 creative channel FX (`LP`–`CH`), Master `trim`, `balance`, `mute`, `limiter`, `mono`, Master `EQ`, Master FX (`LP`–`ST`), and Song Key/Scale. It intentionally leaves **Anti-Feedback (`G5`)**, **Input Strip (`PRE`/`IN`/`PHS`/`LC`)**, **Sidechain / Ducker**, **Tempo (`BPM`)**, and the physical **MASTER** pot untouched so mic safety and clock sync stay intact. Scenes recall smoothly with click-free gain slew and persist to flash when you press **SAVE**.
 
 ## SMK-37 (Pro / Elite / MKE-P37) Controls
 
@@ -274,11 +274,11 @@ Press **EDIT** to open setup parameters for the current scope (press again to ad
 - **K3 (`LIM`):** Master Soft-Limiter drive/glue (`0–100%`).
 - **K4 (`OUT`):** Master stereo/mono fold (`ST` / `MNO`).
 
-**Page 2/2 — Master Talkover Ducker (`DUCK`):**
-- **K1 (`SRC`):** Voice/sidechain trigger channel (`OFF`, `CH1`–`CH4`). Automatically ducks all other active channels whenever `SRC` speaks or plays above threshold.
+**Page 2/2 — Sidechain / Ducker (`DUCK`):**
+- **K1 (`SRC`):** Sidechain trigger source (`OFF`, `CH1`–`CH4` full-band post-fader, `1 LP`–`4 LP` ~150 Hz 2-pole low-pass kick detector for drum mixes, `1 PR`–`4 PR` pre-fader ghost key that still triggers when muted or level = `0`). Smoothly ducks all other active channels proportionally above threshold with fast attack.
 - **K2 (`DEP`):** Duck depth (`0` to `-24 dB`).
 - **K3 (`THR`):** Envelope trigger threshold (`0–100%`).
-- **K4 (`REL`):** Recovery release time (`50 ms`–`1.5 s`).
+- **K4 (`REL`):** Exponential recovery release time (`50 ms`–`1.5 s`).
 
 ### In a channel scope (`CH1`–`CH4`)
 
@@ -359,8 +359,8 @@ Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: o
 ## Saving settings and device memory
 
 - **What gets saved:** tempo (**BPM**), Master controls (**trim**, **balance**,
-  **mute**, **song key/scale**, **limiter**, **mono**, **Master EQ**, **Talkover
-  Ducker**, **Master FX**), **Quick Mix Scenes 1 & 2** (`C♯5`/`D♯5`), **BLE MIDI**
+  **mute**, **song key/scale**, **limiter**, **mono**, **Master EQ**,
+  **Sidechain / Ducker**, **Master FX**), **Quick Mix Scenes 1 & 2** (`C♯5`/`D♯5`), **BLE MIDI**
   enable/disable preference, **SMK-37 `PAD LED` brightness**, and up to **16 remembered USB devices** (each
   device's **volume**, **pan**, **mute**, **solo**, **input strip**
   `PRE`/`IN`/`PHS`/`LC`, **3-band EQ**, **per-channel key override**, **16 effects**, and
