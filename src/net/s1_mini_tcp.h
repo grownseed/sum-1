@@ -145,8 +145,9 @@ uint8_t s1_mini_tcp_ws_client_count(const s1_mini_tcp_server_t *srv);
 /* True while an HTTP response body > 1 KB is actively streaming */
 bool s1_mini_tcp_is_streaming(const s1_mini_tcp_server_t *srv);
 
-/* 802.11 power-save helpers: check pending TX bytes and poke on wakeup */
+/* 802.11 power-save helpers: check pending TX bytes, pump, and poke on wakeup */
 bool s1_mini_tcp_has_pending_mac(const s1_mini_tcp_server_t *srv, const uint8_t mac[6]);
+void s1_mini_tcp_pump(s1_mini_tcp_server_t *srv, uint32_t now_ms);
 void s1_mini_tcp_poke_mac(s1_mini_tcp_server_t *srv, const uint8_t mac[6], uint32_t now_ms);
 
 #ifdef __cplusplus

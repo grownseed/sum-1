@@ -244,6 +244,41 @@ static uint32_t stream_read_chunk(const s1_mini_tcp_conn_t *c, uint32_t offset, 
     return copied;
 }
 
+static uint8_t s_tcp_chunk[S1_MINI_TCP_MSS_MAX];
+
+static void retransmit_one(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t now_ms) {
+    if (c->state != S1_TCP_ESTABLISHED) return;
+    uint32_t inflight = c->snd_nxt - c->snd_una;
+    if (inflight == 0u) return;
+    uint16_t mss = eff_mss(srv);
+    if (c->is_ws) {
+        uint32_t off = c->snd_una - c->ws_tx_base_seq;
+        if (off >= c->ws_tx_len) return;
+        uint32_t n = (uint32_t)c->ws_tx_len - off;
+        if (n > inflight) n = inflight;
+        if (n > mss) n = mss;
+        if (send_segment(srv, c, c->snd_una, c->rcv_nxt, TCP_FLAG_ACK | TCP_FLAG_PSH,
+                         c->ws_tx + off, n, false)) {
+            c->last_tx_ms = now_ms;
+            c->rto_start_ms = now_ms;
+        }
+        return;
+    }
+    uint32_t off = c->snd_una - c->stream_base_seq;
+    uint32_t total = c->hdr_len + c->body_len;
+    if (off >= total) return;
+    uint32_t want = total - off;
+    if (want > inflight) want = inflight;
+    if (want > mss) want = mss;
+    uint32_t n = stream_read_chunk(c, off, s_tcp_chunk, want);
+    if (n == 0u) return;
+    uint8_t fl = TCP_FLAG_ACK | ((off + n >= total) ? TCP_FLAG_PSH : 0u);
+    if (send_segment(srv, c, c->snd_una, c->rcv_nxt, fl, s_tcp_chunk, n, false)) {
+        c->last_tx_ms = now_ms;
+        c->rto_start_ms = now_ms;
+    }
+}
+
 static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t now_ms) {
     if (c->state != S1_TCP_ESTABLISHED) return;
 
@@ -282,13 +317,12 @@ static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t n
         if (want > mss) want = mss;
         if (want > room) want = room;
 
-        static uint8_t chunk[S1_MINI_TCP_MSS_MAX];
-        uint32_t n = stream_read_chunk(c, sent, chunk, want);
+        uint32_t n = stream_read_chunk(c, sent, s_tcp_chunk, want);
         if (n == 0u) break;
         bool is_last = (sent + n >= total);
         bool was_idle = (c->snd_nxt == c->snd_una);
         uint8_t fl = TCP_FLAG_ACK | (is_last ? TCP_FLAG_PSH : 0u);
-        if (!send_segment(srv, c, c->snd_nxt, c->rcv_nxt, fl, chunk, n, false)) break;
+        if (!send_segment(srv, c, c->snd_nxt, c->rcv_nxt, fl, s_tcp_chunk, n, false)) break;
         c->snd_nxt += n;
         c->last_tx_ms = now_ms;
         if (was_idle) c->rto_start_ms = now_ms;
@@ -921,9 +955,7 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
             uint8_t thresh = c->is_ws ? 2u : 3u;
             if (++c->dup_acks >= thresh) {
                 c->dup_acks = 0u;
-                c->snd_nxt = c->snd_una;
-                c->rto_start_ms = now_ms;
-                pump_tx(srv, c, now_ms);
+                retransmit_one(srv, c, now_ms);
                 return;
             }
         }
@@ -1104,6 +1136,15 @@ bool s1_mini_tcp_has_pending_mac(const s1_mini_tcp_server_t *srv, const uint8_t 
     return false;
 }
 
+void s1_mini_tcp_pump(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
+    if (!srv || !srv->running) return;
+    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+        if (srv->conns[i].state == S1_TCP_ESTABLISHED) {
+            pump_tx(srv, &srv->conns[i], now_ms);
+        }
+    }
+}
+
 void s1_mini_tcp_poke_mac(s1_mini_tcp_server_t *srv, const uint8_t mac[6], uint32_t now_ms) {
     if (!srv || !srv->running || !mac) return;
     for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
@@ -1123,7 +1164,7 @@ void s1_mini_tcp_poke_mac(s1_mini_tcp_server_t *srv, const uint8_t mac[6], uint3
                 }
             }
         } else if (c->state == S1_TCP_ESTABLISHED) {
-            if (c->snd_nxt != c->snd_una && tcp_elapsed_ms(now_ms, c->last_tx_ms) >= 25u) {
+            if (c->snd_nxt != c->snd_una && tcp_elapsed_ms(now_ms, c->last_tx_ms) >= 120u) {
                 c->snd_nxt = c->snd_una;
                 c->rto_start_ms = now_ms;
                 pump_tx(srv, c, now_ms);

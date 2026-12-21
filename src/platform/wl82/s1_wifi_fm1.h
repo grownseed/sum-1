@@ -153,6 +153,8 @@ static struct {
     uint32_t            ap_ps_poll;
     uint32_t            ap_ps_hold;
     uint32_t            ap_tim_tx;
+    bool                in_rx_drain;
+    bool                ap_tx_deferred;
     char                status[28];
 } g_s1w;
 
@@ -326,6 +328,10 @@ static bool s1w_tcp_tx_cb(void *ctx, uint32_t dst_ip, const uint8_t dst_mac[6],
         if (s < 0 || !g_s1w.keyed[s]) return false;
         if (g_s1w.ap_ps[s] && g_s1w.ap_ps_allow[s] == 0u) {
             g_s1w.ap_ps_hold++;
+            return false;
+        }
+        if (g_s1w.in_rx_drain && (fm1_wifi_rd(FM1_WIFI_WDMA1) & FM1_WIFI_RX_PEND)) {
+            g_s1w.ap_tx_deferred = true;
             return false;
         }
     }
@@ -562,7 +568,6 @@ static void s1w_ap_bring_up(void) {
     s1w_init_mac();
     wifi_sta_set_mac_regs(g_s1w.mac, g_s1w.mac, S1_WA_CH);
     fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_STA & ~(1u << 13));
-    fm1_wifi_mac_wr(0x134Cu, 0x47D00707u); /* SoftAP 7/7 retries to avoid TX FIFO lockup */
     wifi_sta_clear_hw_keys();
     for (uint32_t i = 1u; i <= WIFI_AP_CLIENTS; i++) s1w_key_clear(i);
     s1w_key_clear(S1_WA_PLAIN);
@@ -738,6 +743,8 @@ static void s1w_sta_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_
 }
 
 static void s1w_drain_rx(uint32_t max_frames) {
+    g_s1w.in_rx_drain = true;
+    g_s1w.ap_tx_deferred = false;
     for (uint32_t i = 0; i < max_frames; i++) {
         int32_t n = fm1_wifi_rx(g_s1_wifi_rxb, S1_WIFI_RX_MAX);
         if (n <= 0) break;
@@ -751,6 +758,11 @@ static void s1w_drain_rx(uint32_t max_frames) {
                 if (g_s1w.sta_phase == S1W_STA_FAILED) break;
             }
         }
+    }
+    g_s1w.in_rx_drain = false;
+    if (g_s1w.ap_tx_deferred && g_s1w.ap_up) {
+        g_s1w.ap_tx_deferred = false;
+        s1_mini_tcp_pump(&g_s1w.tcp, fm1_ms);
     }
 }
 
@@ -1126,7 +1138,7 @@ static void s1_wifi_poll(void) {
             uint8_t pvb = 0u;
             for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
                 uint16_t aid = g_s1w.ap.clients[i].aid;
-                if (g_s1w.keyed[i] && aid >= 1u && aid <= 7u &&
+                if (g_s1w.keyed[i] && g_s1w.ap_ps[i] && aid >= 1u && aid <= 7u &&
                     s1_mini_tcp_has_pending_mac(&g_s1w.tcp, g_s1w.ap.clients[i].mac)) {
                     pvb |= (uint8_t)(1u << aid);
                 }

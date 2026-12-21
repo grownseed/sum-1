@@ -3486,6 +3486,39 @@ static void test_mini_tcp(void) {
     assert(g_net_mock.count == 4u);
     assert(strstr((const char *)(g_net_mock.frames[0] + 20), "Content-Length: 16384") != NULL);
 
+    /* 3d. RFC 5681 single-segment fast retransmit on 3 DUP-ACKs + s1_mini_tcp_pump */
+    c_seq += (uint32_t)strlen(req_bench);
+    g_net_mock.count = 0u;
+    for (uint32_t k = 0u; k < 3u; k++) {
+        slen = build_tcp_seg(seg, 40005u, 80u, c_seq, s_seq, 0x10u, NULL, 0u);
+        s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 32u + k);
+    }
+    assert(g_net_mock.count == 1u);
+    assert(test_rd32be(g_net_mock.frames[0] + 4) == s_seq);
+    assert(strstr((const char *)(g_net_mock.frames[0] + 20), "Content-Length: 16384") != NULL);
+
+    /* Deferred pump flushes queued HTTP segments immediately after RX drain */
+    s1_mini_tcp_init(&srv, 80u, srv_ip, true, &cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
+    memset(&g_net_mock, 0, sizeof(g_net_mock));
+    g_net_mock_tx_gate = true;
+    c_seq = 8500u;
+    slen = build_tcp_seg(seg, 40006u, 80u, c_seq, 0u, 0x02u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 40u);
+    s_seq = test_rd32be(g_net_mock.frames[0] + 4) + 1u;
+    c_seq++;
+    slen = build_tcp_seg(seg, 40006u, 80u, c_seq, s_seq, 0x10u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 41u);
+    g_net_mock.count = 0u;
+    g_net_mock_tx_gate = false;
+    slen = build_tcp_seg(seg, 40006u, 80u, c_seq, s_seq, 0x18u,
+                        (const uint8_t *)req_bench, strlen(req_bench));
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 42u);
+    assert(g_net_mock.count == 0u);
+    g_net_mock_tx_gate = true;
+    s1_mini_tcp_pump(&srv, 42u);
+    assert(g_net_mock.count == 4u);
+
     /* 4. WebSocket /ws upgrade + masked binary RX + unmasked binary TX */
     s1_mini_tcp_init(&srv, 80u, srv_ip, false, &cb, net_mock_tcp_tx, NULL);
     memset(&g_net_mock, 0, sizeof(g_net_mock));
