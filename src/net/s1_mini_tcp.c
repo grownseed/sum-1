@@ -1108,12 +1108,33 @@ void s1_mini_tcp_poke_mac(s1_mini_tcp_server_t *srv, const uint8_t mac[6], uint3
     if (!srv || !srv->running || !mac) return;
     for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
         s1_mini_tcp_conn_t *c = &srv->conns[i];
-        if (c->state != S1_TCP_ESTABLISHED || !c->is_ws) continue;
+        if (c->state == S1_TCP_CLOSED) continue;
         if (memcmp(c->peer_mac, mac, 6u) != 0) continue;
-        if (c->snd_nxt != c->snd_una && tcp_elapsed_ms(now_ms, c->last_tx_ms) >= 25u) {
-            c->snd_nxt = c->snd_una;
-            c->rto_start_ms = now_ms;
-            pump_tx(srv, c, now_ms);
+        if (c->state == S1_TCP_SYN_RCVD) {
+            if (tcp_elapsed_ms(now_ms, c->last_tx_ms) >= 25u) {
+                if (send_segment(srv, c, c->snd_una, c->rcv_nxt, TCP_FLAG_SYN | TCP_FLAG_ACK, NULL, 0, true)) {
+                    c->last_tx_ms = now_ms;
+                }
+            }
+        } else if (c->state == S1_TCP_FIN_WAIT_1 || c->state == S1_TCP_LAST_ACK) {
+            if (tcp_elapsed_ms(now_ms, c->last_tx_ms) >= 25u) {
+                if (send_segment(srv, c, c->snd_una, c->rcv_nxt, TCP_FLAG_FIN | TCP_FLAG_ACK, NULL, 0, false)) {
+                    c->last_tx_ms = now_ms;
+                }
+            }
+        } else if (c->state == S1_TCP_ESTABLISHED) {
+            if (c->snd_nxt != c->snd_una && tcp_elapsed_ms(now_ms, c->last_tx_ms) >= 25u) {
+                c->snd_nxt = c->snd_una;
+                c->rto_start_ms = now_ms;
+                pump_tx(srv, c, now_ms);
+            } else {
+                uint32_t total = c->is_ws ? (uint32_t)c->ws_tx_len : (c->hdr_len + c->body_len);
+                uint32_t base  = c->is_ws ? c->ws_tx_base_seq : c->stream_base_seq;
+                if ((total > 0u && (c->snd_nxt - base) < total) ||
+                    (!c->is_ws && c->close_after_tx && !c->fin_sent)) {
+                    pump_tx(srv, c, now_ms);
+                }
+            }
         }
     }
 }

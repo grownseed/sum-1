@@ -492,7 +492,7 @@ def cmd_wbench(client: S1Client, args: argparse.Namespace) -> None:
     rates = [r.strip() for r in args.rates.split(",") if r.strip()]
     lock = 0 if args.no_lock else 1
     rows = []
-    print(f"Running Wi-Fi bench on {client.host} (mode={args.mode}, mss={args.mss}, wnd={args.wnd}, lock={lock})")
+    print(f"Running Wi-Fi bench on {client.host} (mode={args.mode}, mss={args.mss}, wnd={args.wnd}, lock={lock})", flush=True)
     try:
         for rate in rates:
             st0 = client.call("status")
@@ -558,18 +558,30 @@ def cmd_wbench(client: S1Client, args: argparse.Namespace) -> None:
                 url = f"http://{client.host}/api/bench?kb={args.tcp_kb}"
                 want = args.tcp_kb * 1024
                 t0 = time.monotonic()
+                deadline = t0 + max(15.0, args.tcp_kb / 30.0)
                 got = 0
+                timed_out = False
                 try:
-                    with urllib.request.urlopen(url, timeout=max(10.0, args.tcp_kb / 20.0)) as resp:
+                    with urllib.request.urlopen(url, timeout=5.0) as resp:
                         while True:
+                            if time.monotonic() >= deadline:
+                                timed_out = True
+                                break
                             blk = resp.read(16384)
                             if not blk:
                                 break
                             got += len(blk)
                     dt = max(0.001, time.monotonic() - t0)
-                    row["tcp_kbs"] = f"{got / 1000.0 / dt:.1f}" + ("" if got == want else "!")
+                    if timed_out:
+                        row["tcp_kbs"] = f"{got / 1000.0 / dt:.1f}!T"
+                    else:
+                        row["tcp_kbs"] = f"{got / 1000.0 / dt:.1f}" + ("" if got == want else "!")
                 except Exception as exc:
-                    row["tcp_kbs"] = f"ERR({type(exc).__name__})"
+                    dt = max(0.001, time.monotonic() - t0)
+                    if got > 0:
+                        row["tcp_kbs"] = f"{got / 1000.0 / dt:.1f}!T"
+                    else:
+                        row["tcp_kbs"] = f"ERR({type(exc).__name__})"
                 wi = client.call("wrate")
                 row["tx_avg"] = str(wi.get("tx_us_avg", 0))
                 row["tx_max"] = str(wi.get("tx_us_max", 0))
@@ -584,7 +596,7 @@ def cmd_wbench(client: S1Client, args: argparse.Namespace) -> None:
             rows.append(row)
             print(f"  {row['rate']:>6s} | UDP {row['udp_kbs']:>7s} KB/s loss {row['loss']:>5s} gap {row['gap_ms']:>6s}ms "
                   f"| TCP {row['tcp_kbs']:>8s} KB/s | tx {row['tx_avg']:>5s}/{row['tx_max']:>5s}us "
-                  f"| fail={row['mfail']} err={row['txerr']} isr={row['isr']}us uerr={row['uerr']}")
+                  f"| fail={row['mfail']} err={row['txerr']} isr={row['isr']}us uerr={row['uerr']}", flush=True)
     finally:
         try:
             client.call("wbench stop")

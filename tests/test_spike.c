@@ -3308,9 +3308,12 @@ static void test_wr32be(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v;
 }
 
+static bool g_net_mock_tx_gate = true;
+
 static bool net_mock_tcp_tx(void *ctx, uint32_t dst_ip, const uint8_t dst_mac[6],
                             const uint8_t *tcp_seg, uint32_t tcp_len) {
     (void)ctx; (void)dst_ip; (void)dst_mac;
+    if (!g_net_mock_tx_gate) return false;
     if (g_net_mock.count < 64u && tcp_len <= 1600u) {
         memcpy(g_net_mock.frames[g_net_mock.count], tcp_seg, tcp_len);
         g_net_mock.lens[g_net_mock.count] = tcp_len;
@@ -3453,6 +3456,34 @@ static void test_mini_tcp(void) {
     s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 27u);
     assert(s1_mini_tcp_is_streaming(&srv));
     assert(g_net_mock.count == 4u); /* burst of 4 segments */
+    assert(strstr((const char *)(g_net_mock.frames[0] + 20), "Content-Length: 16384") != NULL);
+
+    /* 3c. SoftAP power-save pending check + poke_mac waking HTTP streams */
+    static const uint8_t other_mac[6] = { 0xDEu, 0xADu, 0xBEu, 0xEFu, 0x00u, 0x01u };
+    assert(s1_mini_tcp_has_pending_mac(&srv, cli_mac));
+    assert(!s1_mini_tcp_has_pending_mac(&srv, other_mac));
+
+    s1_mini_tcp_init(&srv, 80u, srv_ip, true, &cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
+    memset(&g_net_mock, 0, sizeof(g_net_mock));
+    g_net_mock_tx_gate = true;
+    c_seq = 8000u;
+    slen = build_tcp_seg(seg, 40005u, 80u, c_seq, 0u, 0x02u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 28u);
+    s_seq = test_rd32be(g_net_mock.frames[0] + 4) + 1u;
+    c_seq++;
+    slen = build_tcp_seg(seg, 40005u, 80u, c_seq, s_seq, 0x10u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 29u);
+    g_net_mock.count = 0u;
+    g_net_mock_tx_gate = false; /* Simulate sleeping SoftAP client */
+    slen = build_tcp_seg(seg, 40005u, 80u, c_seq, s_seq, 0x18u,
+                        (const uint8_t *)req_bench, strlen(req_bench));
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 30u);
+    assert(g_net_mock.count == 0u);
+    assert(s1_mini_tcp_has_pending_mac(&srv, cli_mac));
+    g_net_mock_tx_gate = true; /* Client wakes up / sends PS-Poll */
+    s1_mini_tcp_poke_mac(&srv, cli_mac, 31u);
+    assert(g_net_mock.count == 4u);
     assert(strstr((const char *)(g_net_mock.frames[0] + 20), "Content-Length: 16384") != NULL);
 
     /* 4. WebSocket /ws upgrade + masked binary RX + unmasked binary TX */

@@ -258,8 +258,8 @@ static uint32_t ap_build_info(struct wifi_ap *ap, uint8_t fc0, const uint8_t ra[
     uint32_t off;
     ap_hdr(ap, fc0, 0, ra, tx_buf);
     ap_le64(tx_buf + 24, tsf);                      /* Timestamp */
-    ap_le16(tx_buf + 32, 102u);                     /* Beacon interval: 102 TU */
-    ap_le16(tx_buf + 34, 0x0431u);                  /* ESS, Privacy, Short Preamble, Short Slot */
+    ap_le16(tx_buf + 32, 100u);                     /* Beacon interval: 100 TU (~102.4 ms) */
+    ap_le16(tx_buf + 34, 0x0011u);                  /* ESS, Privacy (Long Preamble, Long Slot) */
     off = 36;
     tx_buf[off++] = 0x00;                           /* Tag 0: SSID */
     tx_buf[off++] = (uint8_t)ap->ssid_len;
@@ -271,13 +271,16 @@ static uint32_t ap_build_info(struct wifi_ap *ap, uint8_t fc0, const uint8_t ra[
     tx_buf[off++] = 0x01;
     tx_buf[off++] = ap->channel;
     if (beacon) {
-        tx_buf[off++] = 0x05;                       /* Tag 5: TIM, DTIM count 0, period 1, no group traffic buffered */
+        tx_buf[off++] = 0x05;                       /* Tag 5: TIM, DTIM count 0, period 1, PVB from ap->tim_pvb */
         tx_buf[off++] = 0x04;
         tx_buf[off++] = 0x00;
         tx_buf[off++] = 0x01;
         tx_buf[off++] = 0x00;
-        tx_buf[off++] = 0x00;
+        tx_buf[off++] = ap->tim_pvb;
     }
+    tx_buf[off++] = 0x2A;                           /* Tag 42: ERP Information (Barker Preamble Mode) */
+    tx_buf[off++] = 0x01;
+    tx_buf[off++] = 0x04;
     memcpy(tx_buf + off, ap_ext_rates, sizeof(ap_ext_rates));
     off += sizeof(ap_ext_rates);
     memcpy(tx_buf + off, ap_rsn_ie, sizeof(ap_rsn_ie));
@@ -364,7 +367,7 @@ int wifi_ap_rx_mgmt(struct wifi_ap *ap, const uint8_t *frame, uint32_t len, uint
             return 0;
         cl->state = WIFI_AP_CL_ASSOC;
         ap_hdr(ap, 0x10u, 0, sa, tx_buf);
-        ap_le16(tx_buf + 24, 0x0431u);              /* Capability */
+        ap_le16(tx_buf + 24, 0x0011u);              /* Capability: ESS, Privacy (Long Preamble, Long Slot) */
         ap_le16(tx_buf + 26, 0u);                   /* Status 0 */
         ap_le16(tx_buf + 28, (uint16_t)(0xC000u | cl->aid));
         memcpy(tx_buf + 30, ap_rates, sizeof(ap_rates));          /* (a client leaves an answer without its rate set) */

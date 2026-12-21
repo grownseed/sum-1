@@ -85,6 +85,8 @@ static struct {
     struct wifi_ap      hs[WIFI_AP_CLIENTS];
     struct wifi_ap_dhcp dhcp;
     uint8_t             keyed[WIFI_AP_CLIENTS];
+    uint8_t             ap_ps[WIFI_AP_CLIENTS];
+    uint8_t             ap_ps_allow[WIFI_AP_CLIENTS];
     uint8_t             tries[WIFI_AP_CLIENTS];
     uint32_t            t_due[WIFI_AP_CLIENTS];
     uint32_t            t_beacon;
@@ -295,8 +297,18 @@ static bool s1w_send_frame(uint32_t len) {
 static bool s1w_tcp_tx_cb(void *ctx, uint32_t dst_ip, const uint8_t dst_mac[6],
                           const uint8_t *tcp_seg, uint32_t tcp_len) {
     (void)ctx;
+    int s = -1;
+    if (g_s1w.ap_up) {
+        s = s1w_ap_slot_of(dst_mac);
+        if (s < 0 || !g_s1w.keyed[s]) return false;
+        if (g_s1w.ap_ps[s] && g_s1w.ap_ps_allow[s] == 0u) return false;
+    }
     uint32_t flen = wifi_ip_send_tcp(&g_s1w.wip, dst_ip, dst_mac, tcp_seg, tcp_len, s1w_frame());
     if (flen == 0u) return false;
+    if (g_s1w.ap_up && g_s1w.ap_ps[s]) {
+        g_s1w.ap_ps_allow[s]--;
+        s1w_frame()[1] |= 0x20u; /* 802.11 More Data */
+    }
     return s1w_send_frame(flen);
 }
 
@@ -378,6 +390,8 @@ static void s1w_attach_services(void) {
 /* ---- SoftAP ---- */
 static void s1w_ap_client_drop(uint32_t i) {
     g_s1w.keyed[i] = 0u;
+    g_s1w.ap_ps[i] = 0u;
+    g_s1w.ap_ps_allow[i] = 0u;
     g_s1w.t_due[i] = 0u;
     g_s1w.tries[i] = 0u;
     s1w_key_clear(i + 1u);
@@ -434,6 +448,8 @@ static void s1w_ap_on_eapol(uint32_t i, const uint8_t *pkt, uint32_t n) {
         if (wifi_ap_rx_m4(h, pkt, n) != 0) return;
         s1w_key_install(i + 1u, g_s1w.ap.clients[i].mac, h->ptk.tk);
         g_s1w.keyed[i] = 1u;
+        g_s1w.ap_ps[i] = 0u;
+        g_s1w.ap_ps_allow[i] = 0u;
         g_s1w.t_due[i] = 0u;
     }
 }
@@ -442,6 +458,7 @@ static void s1w_ap_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_u
     if (len >= 16u && (f[0] & 0xFCu) == 0xA4u && memcmp(f + 4, g_s1w.ap.mac, 6u) == 0) {
         int s = s1w_ap_slot_of(f + 10);
         if (s >= 0 && g_s1w.keyed[s]) {
+            g_s1w.ap_ps_allow[s] = 1u;
             s1_mini_tcp_poke_mac(&g_s1w.tcp, f + 10, fm1_ms);
         }
         return;
@@ -489,8 +506,12 @@ static void s1w_ap_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_u
         return;
     }
     if (!g_s1w.keyed[s]) return;
+    bool pm = (f[1] & 0x10u) != 0u;
+    bool was_ps = (g_s1w.ap_ps[s] != 0u);
+    g_s1w.ap_ps[s] = pm ? 1u : 0u;
+    if (!pm) g_s1w.ap_ps_allow[s] = 0u;
     if ((f[0] & 0x7Cu) == 0x48u) {
-        if ((f[1] & 0x10u) == 0u) {
+        if (!pm) {
             s1_mini_tcp_poke_mac(&g_s1w.tcp, f + 10, fm1_ms);
         }
         return;
@@ -502,12 +523,16 @@ static void s1w_ap_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_u
     if (wifi_ip_rx_frame(&g_s1w.wip, f, len, now_us, s1w_frame(), &tx_len) == 1 && tx_len > 0u) {
         s1w_send_frame(tx_len);
     }
+    if (was_ps && !pm) {
+        s1_mini_tcp_poke_mac(&g_s1w.tcp, f + 10, fm1_ms);
+    }
 }
 
 static void s1w_ap_bring_up(void) {
     static const uint8_t k_srv_ip[4] = { 192u, 168u, 4u, 1u };
     s1w_init_mac();
     wifi_sta_set_mac_regs(g_s1w.mac, g_s1w.mac, S1_WA_CH);
+    fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_STA & ~(1u << 13));
     wifi_sta_clear_hw_keys();
     for (uint32_t i = 1u; i <= WIFI_AP_CLIENTS; i++) s1w_key_clear(i);
     s1w_key_clear(S1_WA_PLAIN);
@@ -518,15 +543,17 @@ static void s1w_ap_bring_up(void) {
     s1w_group_install();
     wifi_ap_dhcp_init(&g_s1w.dhcp, k_srv_ip);
     memset(g_s1w.keyed, 0, sizeof(g_s1w.keyed));
+    memset(g_s1w.ap_ps, 0, sizeof(g_s1w.ap_ps));
+    memset(g_s1w.ap_ps_allow, 0, sizeof(g_s1w.ap_ps_allow));
     memset(g_s1w.tries, 0, sizeof(g_s1w.tries));
     memset(g_s1w.t_due, 0, sizeof(g_s1w.t_due));
 
     wifi_ip_ap_init(&g_s1w.wip, g_s1w.mac, S1_WA_IP, s1w_rand);
     g_s1w.wip.udp_srv = s1w_ap_dhcp_srv;
     g_s1w.ip = S1_WA_IP;
+    g_s1w.ap_up = true;
     s1w_attach_services();
     g_s1w.t_beacon = fm1_ms;
-    g_s1w.ap_up = true;
     snprintf(g_s1w.status, sizeof(g_s1w.status), "AP 192.168.4.1");
 }
 
@@ -1059,6 +1086,15 @@ static void s1_wifi_poll(void) {
         uint32_t tnow = fm1_ms;
         if ((int32_t)(tnow - g_s1w.t_beacon) >= (int32_t)S1_WA_BEACON_MS) {
             g_s1w.t_beacon = tnow;
+            uint8_t pvb = 0u;
+            for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
+                uint16_t aid = g_s1w.ap.clients[i].aid;
+                if (g_s1w.keyed[i] && aid >= 1u && aid <= 7u &&
+                    s1_mini_tcp_has_pending_mac(&g_s1w.tcp, g_s1w.ap.clients[i].mac)) {
+                    pvb |= (uint8_t)(1u << aid);
+                }
+            }
+            g_s1w.ap.tim_pvb = pvb;
             uint32_t blen = wifi_ap_build_beacon(&g_s1w.ap, (uint64_t)s1w_now_us(), s1w_frame());
             s1w_tx_raw(blen, S1_WA_PLAIN, 0u, FM1_WIFI_RATE_CCK1);
         }
