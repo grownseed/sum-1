@@ -7,6 +7,10 @@ import {
 } from './protocol.js';
 import { Fm1Transport, getTransportAvailability } from './io.js';
 import { renderLcdCanvas } from './lcd.js';
+import {
+  REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
+  formatRecStamp, parseRecHeader,
+} from './rec.js';
 
 const $ = (id) => document.getElementById(id);
 const state = createDefaultState();
@@ -40,6 +44,17 @@ let heldWhiteKeyMask = 0;
 let vocKeysDom = [];
 let meterDom = null;
 let midiDeckOpen = false;
+let recDeckOpen = false;
+let recMask = 1; // bit 0 = MST, bits 1..4 = CH1..CH4
+let recTap = 'post';
+let recActive = false;
+let recAbort = null;
+let recStartMs = 0;
+let recBytes = 0;
+let recDrops = 0;
+let recTimer = null;
+let recStatusTimer = null;
+let recError = '';
 let viewMode = 'bbs';
 let lcdMode = 'auto';
 let lcdClean = false;
@@ -1858,6 +1873,244 @@ function releaseAllMidiNotes() {
     .forEach((el) => el.classList.remove('down'));
 }
 
+function syncRecTopButton() {
+  $('rec-top-dot')?.classList.toggle('live', recActive);
+  $('btn-rec-deck')?.classList.toggle('active', recDeckOpen || recActive);
+  const lbl = $('rec-top-lbl');
+  if (!lbl) return;
+  if (recActive) {
+    const s = Math.max(0, Math.floor((Date.now() - recStartMs) / 1000));
+    lbl.textContent = `REC ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  } else {
+    lbl.textContent = 'REC';
+  }
+}
+
+function formatRecStats() {
+  const ds = Math.max(0, (Date.now() - recStartMs) / 1000);
+  const mm = Math.floor(ds / 60);
+  const ss = Math.floor(ds % 60);
+  const tenths = Math.floor((ds * 10) % 10);
+  return {
+    time: `${mm}:${String(ss).padStart(2, '0')}.${tenths}`,
+    mb: (recBytes / (1024 * 1024)).toFixed(2),
+  };
+}
+
+function updateRecLiveDom() {
+  syncRecTopButton();
+  if (!recDeckOpen) return;
+  const st = formatRecStats();
+  const tEl = $('rec-time');
+  const bEl = $('rec-mb');
+  const dEl = $('rec-drops');
+  if (tEl) tEl.textContent = st.time;
+  if (bEl) bEl.textContent = `${st.mb} MB`;
+  if (dEl) {
+    dEl.textContent = `Drops: ${recDrops}`;
+    dEl.classList.toggle('warn', recDrops > 0);
+  }
+}
+
+function renderRecDeck() {
+  const deck = $('rec-deck');
+  if (!deck) return;
+  syncRecTopButton();
+  deck.classList.toggle('hidden', !recDeckOpen);
+  if (!recDeckOpen) return;
+
+  const isHttps = typeof location !== 'undefined' && location.protocol === 'https:';
+  let tracks = 0;
+  for (let b = 0; b < 5; b++) if (recMask & (1 << b)) tracks++;
+  const kbs = (tracks * 176.4).toFixed(1);
+  const st = formatRecStats();
+  const names = ['MST', 'CH1', 'CH2', 'CH3', 'CH4'];
+  const pills = names.map((nm, b) => {
+    const on = Boolean(recMask & (1 << b));
+    const live = b === 0 ? true : Boolean(state.ch[b - 1]?.active);
+    return `<button class="rec-pill ${on ? 'active' : ''}" data-rec-bit="${b}" ${recActive ? 'disabled' : ''}>` +
+      `<span class="dot ${live ? 'on' : ''}"></span>${nm}</button>`;
+  }).join('');
+
+  deck.innerHTML =
+    `<div class="rec-row" style="justify-content:space-between">` +
+      `<div class="rec-row"><strong>Lossless Recorder</strong><span class="muted">44.1 kHz / 16-bit stereo WAV</span></div>` +
+      `<div class="rec-row">` +
+        `<span class="pill ${tracks > 3 ? 'warn' : ''}">${tracks} track${tracks === 1 ? '' : 's'} · ${kbs} KB/s</span>` +
+        (recActive ? `<span id="rec-time" class="pill warn">${st.time}</span><span id="rec-mb" class="pill">${st.mb} MB</span>` : '') +
+        `<span id="rec-drops" class="pill ${recDrops > 0 ? 'warn' : ''}">Drops: ${recDrops}</span>` +
+      `</div>` +
+    `</div>` +
+    `<div class="rec-row">${pills}` +
+      `<button class="mini-btn" id="btn-rec-mst" ${recActive ? 'disabled' : ''}>Master</button>` +
+      `<button class="mini-btn" id="btn-rec-all" ${recActive ? 'disabled' : ''}>All Active</button>` +
+      `<button class="mini-btn ${recTap === 'post' ? 'active' : ''}" data-rec-tap="post" ${recActive ? 'disabled' : ''}>Post-Fader</button>` +
+      `<button class="mini-btn ${recTap === 'pre' ? 'active' : ''}" data-rec-tap="pre" ${recActive ? 'disabled' : ''}>Pre-Fader</button>` +
+      `<button id="btn-rec-go" class="rec-btn ${recActive ? 'active' : ''}" style="margin-left:auto" ${isHttps || tracks === 0 ? 'disabled' : ''}>` +
+        `${recActive ? '&#9632; Stop &amp; Save' : '&#9679; Record'}</button>` +
+    `</div>` +
+    (tracks > 3 ? `<div class="muted" style="color:#ffd080">Tip: ${kbs} KB/s needs strong OFDM54 Wi-Fi (or USB-NCM). 1–3 tracks fit comfortably even on SoftAP.</div>` : '') +
+    (isHttps ? `<div class="muted" style="color:#ffd080">Direct recording requires same-origin HTTP on SUM-1: open <a href="http://sum1.local/" style="color:var(--mint)">http://sum1.local</a>, <a href="http://192.168.4.1/" style="color:var(--mint)">http://192.168.4.1</a>, or USB-NCM <a href="http://192.168.8.1/" style="color:var(--mint)">http://192.168.8.1</a>.</div>` : '') +
+    (recError ? `<div class="muted" style="color:#ff8a97">${recError}</div>` : '');
+
+  deck.querySelectorAll('[data-rec-bit]').forEach((btn) => {
+    btn.onclick = () => {
+      if (recActive) return;
+      const b = Number(btn.dataset.recBit);
+      const next = recMask ^ (1 << b);
+      if (next !== 0) recMask = next;
+      recError = '';
+      renderRecDeck();
+    };
+  });
+  deck.querySelector('#btn-rec-mst')?.addEventListener('click', () => {
+    if (recActive) return;
+    recMask = 1;
+    renderRecDeck();
+  });
+  deck.querySelector('#btn-rec-all')?.addEventListener('click', () => {
+    if (recActive) return;
+    let m = 1;
+    for (let ch = 0; ch < 4; ch++) {
+      if (state.ch[ch]?.active) m |= (1 << (ch + 1));
+    }
+    recMask = m;
+    renderRecDeck();
+  });
+  deck.querySelectorAll('[data-rec-tap]').forEach((btn) => {
+    btn.onclick = () => {
+      if (recActive) return;
+      recTap = btn.dataset.recTap === 'pre' ? 'pre' : 'post';
+      renderRecDeck();
+    };
+  });
+  deck.querySelector('#btn-rec-go')?.addEventListener('click', () => {
+    if (recActive) stopAudioRecording();
+    else startAudioRecording();
+  });
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    a.remove();
+    URL.revokeObjectURL(url);
+  }, 5000);
+}
+
+function stopAudioRecording() {
+  if (recAbort) {
+    try { recAbort.abort(); } catch { /* noop */ }
+  }
+}
+
+async function startAudioRecording() {
+  if (recActive || recMask === 0) return;
+  recError = '';
+  recBytes = 0;
+  recDrops = 0;
+  recStartMs = Date.now();
+  recAbort = new AbortController();
+  recActive = true;
+  renderRecDeck();
+
+  recTimer = setInterval(updateRecLiveDom, 150);
+  recStatusTimer = setInterval(async () => {
+    try {
+      const r = await fetch('/api/status', { cache: 'no-store' });
+      if (r.ok) {
+        const j = await r.json();
+        if (typeof j.rec_drops === 'number') recDrops = j.rec_drops;
+      }
+    } catch { /* ignore transient status poll error */ }
+  }, 1000);
+
+  let demux = null;
+  let hdrBuf = new Uint8Array(0);
+  const stamp = formatRecStamp();
+  const tap = recTap;
+
+  try {
+    const resp = await fetch(`/api/rec?mask=${recMask}&tap=${tap}`, {
+      cache: 'no-store',
+      signal: recAbort.signal,
+    });
+    if (!resp.ok || !resp.body) {
+      recError = `Recorder failed (HTTP ${resp.status})`;
+      showToast(recError);
+      return;
+    }
+    const reader = resp.body.getReader();
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value || value.length === 0) continue;
+      if (!demux) {
+        const merged = new Uint8Array(hdrBuf.length + value.length);
+        merged.set(hdrBuf, 0);
+        merged.set(value, hdrBuf.length);
+        if (merged.length < REC_HEADER_BYTES) {
+          hdrBuf = merged;
+          continue;
+        }
+        const hdr = parseRecHeader(merged.subarray(0, REC_HEADER_BYTES));
+        if (!hdr) {
+          recError = 'Invalid S1R1 stream header';
+          showToast(recError);
+          break;
+        }
+        demux = new RecDemuxer(hdr);
+        if (merged.length > REC_HEADER_BYTES) {
+          demux.push(merged.subarray(REC_HEADER_BYTES));
+          recBytes = demux.totalBytes;
+        }
+      } else {
+        demux.push(value);
+        recBytes = demux.totalBytes;
+      }
+    }
+  } catch (err) {
+    if (err?.name !== 'AbortError') {
+      recError = `Stream error: ${err?.message || err}`;
+      showToast(recError);
+    }
+  } finally {
+    clearInterval(recTimer);
+    clearInterval(recStatusTimer);
+    recTimer = null;
+    recStatusTimer = null;
+    recAbort = null;
+    recActive = false;
+
+    if (demux && demux.totalFrames > 0) {
+      const pcmBytes = demux.trackPcmBytes();
+      const sr = demux.header.sampleRate || 44100;
+      const secs = (demux.totalFrames / sr).toFixed(1);
+      if (demux.numTracks === 1) {
+        const name = `sum1-${demux.trackNames[0]}-${stamp}.wav`;
+        const parts = buildWavBlobParts(demux.chunks[0], pcmBytes, sr);
+        triggerDownload(new Blob(parts, { type: 'audio/wav' }), name);
+        showToast(`Saved ${name} (${secs}s, ${recDrops} drops)`);
+      } else {
+        const entries = demux.trackNames.map((tn, idx) => ({
+          name: `sum1-${tn}-${stamp}.wav`,
+          parts: buildWavBlobParts(demux.chunks[idx], pcmBytes, sr),
+          size: 44 + pcmBytes,
+        }));
+        const zipName = `sum1-stems-${stamp}.zip`;
+        triggerDownload(new Blob(buildStoreZipParts(entries), { type: 'application/zip' }), zipName);
+        showToast(`Saved ${zipName} (${demux.numTracks} stems, ${secs}s, ${recDrops} drops)`);
+      }
+    }
+    renderRecDeck();
+  }
+}
+
 function syncMidiTopDot() {
   const anyConn = state.midi.ports.some((p) => p.connected);
   $('midi-top-dot')?.classList.toggle('live', anyConn);
@@ -2274,6 +2527,10 @@ function wireStaticControls() {
     midiDeckOpen = !midiDeckOpen;
     if (!midiDeckOpen) releaseAllMidiNotes();
     renderMidiDeck();
+  };
+  $('btn-rec-deck').onclick = () => {
+    recDeckOpen = !recDeckOpen;
+    renderRecDeck();
   };
   document.querySelectorAll('[data-view]').forEach((btn) => {
     btn.onclick = () => setViewMode(btn.dataset.view);

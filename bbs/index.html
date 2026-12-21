@@ -154,6 +154,17 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 #midi-deck{margin:8px 12px 0;padding:8px 10px;background:#0a1319;border:1px solid #264852;border-radius:7px;display:flex;flex-direction:column;gap:7px}
 #btn-midi-deck{display:inline-flex;align-items:center;gap:5px}
 #btn-midi-deck .fx-dot.live{background:var(--cyan);border-color:var(--cyan);box-shadow:0 0 5px var(--cyan)}
+#rec-deck{margin:8px 12px 0;padding:8px 10px;background:#160b0f;border:1px solid #592231;border-radius:7px;display:flex;flex-direction:column;gap:7px}
+#btn-rec-deck{display:inline-flex;align-items:center;gap:5px}
+#btn-rec-deck .fx-dot.live,.rec-dot.live{background:var(--red);border-color:var(--red);box-shadow:0 0 7px var(--red);animation:recPulse 1s infinite}
+@keyframes recPulse{0%,100%{opacity:1}50%{opacity:.35}}
+.rec-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rec-btn{background:#4f101a;border-color:var(--red);color:#ffe8ec;font-weight:700}
+.rec-btn.active{background:#8f182a;border-color:#ff8a97;color:#fff}
+.rec-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border:1px solid #354c54;border-radius:4px;background:#0f1920;font-size:11px;cursor:pointer;color:var(--muted)}
+.rec-pill.active{border-color:var(--amber);background:#2a200b;color:#ffe69e}
+.rec-pill .dot{width:6px;height:6px;border-radius:50%;background:#354c54}
+.rec-pill .dot.on{background:var(--mint)}
 .midi-hdr,.midi-route,.midi-banks{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .midi-ptab{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid #264049;border-radius:5px;background:#0f1b23;font-size:11px;cursor:pointer}
 .midi-ptab.active{border-color:var(--cyan);background:#122f3c;color:#e8fbff}
@@ -289,6 +300,7 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
 
       <div class="top-grp">
         <button id="btn-midi-deck" title="Toggle USB-MIDI Controller Deck"><span id="midi-top-dot" class="fx-dot"></span> MIDI</button>
+        <button id="btn-rec-deck" title="Wireless Lossless Audio Recorder"><span id="rec-top-dot" class="fx-dot"></span> <span id="rec-top-lbl">REC</span></button>
         <button id="btn-save" title="Save all settings to SUM-1 flash [Ctrl+S]">SAVE</button>
         <button id="btn-toggle-all" title="Collapse or expand all mixer strips">Collapse All</button>
         <button id="btn-glo-open" title="SUM-1 GLO settings and USB Tech diagnostics">GLO</button>
@@ -315,6 +327,7 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
     </section>
     <div id="bbs-pane">
       <section id="midi-deck" class="hidden" aria-label="USB-MIDI Controller Deck"></section>
+      <section id="rec-deck" class="hidden" aria-label="Wireless Audio Recorder"></section>
       <main id="mixer-strips" aria-label="SUM-1 Horizontal Mixer Strips"></main>
     </div>
   </div>

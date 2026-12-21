@@ -1,0 +1,198 @@
+// SUM-1 Lossless Wireless Audio Stream Demuxer & WAV/ZIP Writer (zero dependencies)
+
+export const REC_HEADER_BYTES = 16;
+export const REC_TRACK_NAMES = ['mst', 'ch1', 'ch2', 'ch3', 'ch4'];
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) ? ((c >>> 1) ^ 0xedb88320) : (c >>> 1);
+    }
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+export function crc32Update(crc, bytes) {
+  let c = (crc ^ 0xffffffff) >>> 0;
+  for (let i = 0; i < bytes.length; i++) {
+    c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+export function parseRecHeader(bytes) {
+  if (!bytes || bytes.length < REC_HEADER_BYTES) return null;
+  if (bytes[0] !== 0x53 || bytes[1] !== 0x31 || bytes[2] !== 0x52 || bytes[3] !== 0x31) {
+    return null; // "S1R1"
+  }
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, REC_HEADER_BYTES);
+  const sampleRate = dv.getUint32(4, true);
+  const mask = bytes[8] & 0x1f;
+  const numTracks = bytes[9];
+  const tap = bytes[10] ? 'pre' : 'post';
+  const frameBytes = dv.getUint32(12, true);
+  const trackNames = [];
+  for (let b = 0; b < 5; b++) {
+    if (mask & (1 << b)) trackNames.push(REC_TRACK_NAMES[b]);
+  }
+  if (numTracks === 0 || trackNames.length !== numTracks || frameBytes !== numTracks * 4) {
+    return null;
+  }
+  return { sampleRate, mask, numTracks, tap, frameBytes, trackNames };
+}
+
+export class RecDemuxer {
+  constructor(header) {
+    this.header = header;
+    this.numTracks = header.numTracks;
+    this.frameBytes = header.frameBytes;
+    this.trackNames = header.trackNames;
+    this.chunks = Array.from({ length: this.numTracks }, () => []);
+    this.carry = new Uint8Array(0);
+    this.totalFrames = 0;
+    this.totalBytes = 0;
+  }
+
+  push(chunk) {
+    if (!chunk || chunk.length === 0) return 0;
+    let buf = chunk;
+    if (this.carry.length > 0) {
+      buf = new Uint8Array(this.carry.length + chunk.length);
+      buf.set(this.carry, 0);
+      buf.set(chunk, this.carry.length);
+    }
+    const frames = Math.floor(buf.length / this.frameBytes);
+    const used = frames * this.frameBytes;
+    if (frames > 0) {
+      if (this.numTracks === 1) {
+        this.chunks[0].push(buf.slice(0, used));
+      } else {
+        const out = Array.from({ length: this.numTracks }, () => new Uint8Array(frames * 4));
+        const fb = this.frameBytes;
+        for (let f = 0; f < frames; f++) {
+          const base = f * fb;
+          const dstOff = f * 4;
+          for (let t = 0; t < this.numTracks; t++) {
+            const s = base + t * 4;
+            const d = out[t];
+            d[dstOff] = buf[s];
+            d[dstOff + 1] = buf[s + 1];
+            d[dstOff + 2] = buf[s + 2];
+            d[dstOff + 3] = buf[s + 3];
+          }
+        }
+        for (let t = 0; t < this.numTracks; t++) {
+          this.chunks[t].push(out[t]);
+        }
+      }
+      this.totalFrames += frames;
+      this.totalBytes += used;
+    }
+    this.carry = used < buf.length ? buf.slice(used) : new Uint8Array(0);
+    return frames;
+  }
+
+  trackPcmBytes() {
+    return this.totalFrames * 4;
+  }
+}
+
+export function buildWavBlobParts(chunks, pcmBytes, sampleRate = 44100) {
+  const hdr = new Uint8Array(44);
+  const dv = new DataView(hdr.buffer);
+  const byteRate = sampleRate * 4; // stereo 16-bit
+  hdr.set([0x52, 0x49, 0x46, 0x46], 0); // RIFF
+  dv.setUint32(4, 36 + pcmBytes, true);
+  hdr.set([0x57, 0x41, 0x56, 0x45], 8); // WAVE
+  hdr.set([0x66, 0x6d, 0x74, 0x20], 12); // fmt 
+  dv.setUint32(16, 16, true); // PCM chunk size
+  dv.setUint16(20, 1, true); // PCM format
+  dv.setUint16(22, 2, true); // stereo
+  dv.setUint32(24, sampleRate, true);
+  dv.setUint32(28, byteRate, true);
+  dv.setUint16(32, 4, true); // block align
+  dv.setUint16(34, 16, true); // bits per sample
+  hdr.set([0x64, 0x61, 0x74, 0x61], 36); // data
+  dv.setUint32(40, pcmBytes, true);
+  return [hdr, ...chunks];
+}
+
+export function buildStoreZipParts(entries) {
+  const enc = new TextEncoder();
+  const bodyParts = [];
+  const cdParts = [];
+  let offset = 0;
+  let cdSize = 0;
+
+  for (const e of entries) {
+    const nameBytes = enc.encode(e.name);
+    let crc = 0;
+    for (const p of e.parts) crc = crc32Update(crc, p);
+    const size = e.size >>> 0;
+
+    // Local file header (30 + nameLen)
+    const lh = new Uint8Array(30 + nameBytes.length);
+    const ldv = new DataView(lh.buffer);
+    ldv.setUint32(0, 0x04034b50, true);
+    ldv.setUint16(4, 20, true); // version needed
+    ldv.setUint16(6, 0, true);  // flags
+    ldv.setUint16(8, 0, true);  // method STORE
+    ldv.setUint16(10, 0, true); // mod time
+    ldv.setUint16(12, 0x5421, true); // mod date
+    ldv.setUint32(14, crc, true);
+    ldv.setUint32(18, size, true);
+    ldv.setUint32(22, size, true);
+    ldv.setUint16(26, nameBytes.length, true);
+    ldv.setUint16(28, 0, true);
+    lh.set(nameBytes, 30);
+
+    bodyParts.push(lh, ...e.parts);
+
+    // Central directory header (46 + nameLen)
+    const ch = new Uint8Array(46 + nameBytes.length);
+    const cdv = new DataView(ch.buffer);
+    cdv.setUint32(0, 0x02014b50, true);
+    cdv.setUint16(4, 20, true);
+    cdv.setUint16(6, 20, true);
+    cdv.setUint16(8, 0, true);
+    cdv.setUint16(10, 0, true); // method STORE
+    cdv.setUint16(12, 0, true);
+    cdv.setUint16(14, 0x5421, true);
+    cdv.setUint32(16, crc, true);
+    cdv.setUint32(20, size, true);
+    cdv.setUint32(24, size, true);
+    cdv.setUint16(28, nameBytes.length, true);
+    cdv.setUint16(30, 0, true);
+    cdv.setUint16(32, 0, true);
+    cdv.setUint16(34, 0, true);
+    cdv.setUint16(36, 0, true);
+    cdv.setUint32(38, 0, true);
+    cdv.setUint32(42, offset, true);
+    ch.set(nameBytes, 46);
+
+    cdParts.push(ch);
+    offset += lh.length + size;
+    cdSize += ch.length;
+  }
+
+  const eocd = new Uint8Array(22);
+  const edv = new DataView(eocd.buffer);
+  edv.setUint32(0, 0x06054b50, true);
+  edv.setUint16(4, 0, true);
+  edv.setUint16(6, 0, true);
+  edv.setUint16(8, entries.length, true);
+  edv.setUint16(10, entries.length, true);
+  edv.setUint32(12, cdSize, true);
+  edv.setUint32(16, offset, true);
+  edv.setUint16(20, 0, true);
+
+  return [...bodyParts, ...cdParts, eocd];
+}
+
+export function formatRecStamp(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}

@@ -431,6 +431,7 @@ def main() -> int:
         "-DFM1_CPU1=1",
         "-DFM1_CPU1_FALLBACK=1",
         "-DFM1_CPU1_USTACK_BYTES=3072",
+        "-DS1_NO_WIFI_OTA=1",
         f'-DS1_VERSION="{version}"',
         f'-DFELUCCA_ID="{product}"',
         *board_defs,
@@ -479,7 +480,8 @@ def main() -> int:
     if rt_size > 0x6000:
         raise SystemExit(f"ERROR: .ram_text size {rt_size} B exceeds 24,576 B RAMTEXT limit")
     print(f"      .ram_text: {rt_size} / 24576 bytes")
-    verify_ota_commit_no_xip(objdump, app_elf, syms)
+    if "-DS1_NO_WIFI_OTA=1" not in c_flags:
+        verify_ota_commit_no_xip(objdump, app_elf, syms)
 
     img = bytearray(text_bin.read_bytes())
     for at, part in sorted([(sym_addr("_rt_load"), rt_bin.read_bytes()), (sym_addr("_data_load"), data_bin.read_bytes())]):
@@ -494,7 +496,7 @@ def main() -> int:
     app_bin = out_dir / "sum1.bin"
     app_bin.write_bytes(img)
     print(f"      sum1.bin: {len(img)} bytes (slot max {slot_max:,} B)")
-    if args.board == "smk37":
+    if args.board == "smk37" and "-DS1_NO_WIFI_OTA=1" not in c_flags:
         ota_max = 65 * 4096 - 0x120
         ota_sec = (len(img) + 0x120 + 4095) // 4096
         print(f"      SMK-37 Wi-Fi OTA: {ota_sec}/65 sectors ({ota_max - len(img):+} B headroom)")

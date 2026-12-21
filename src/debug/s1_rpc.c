@@ -19,6 +19,7 @@ uint32_t s1_crc32(const uint8_t *p, size_t n) {
     return s1_crc32_update(0u, p, n);
 }
 
+#ifndef S1_NO_WIFI_OTA
 static void rpc_recompute_max_slots(s1_ota_stage_t *o) {
     uint32_t slots = 0u;
     if (o->stage_hi > o->stage_lo) {
@@ -30,8 +31,13 @@ static void rpc_recompute_max_slots(s1_ota_stage_t *o) {
     if (slots > S1_OTA_MAX_SLOTS) slots = S1_OTA_MAX_SLOTS;
     o->max_slots = (uint8_t)slots;
 }
+#endif
 
 uint32_t s1_ota_stage_slot_off(const s1_ota_stage_t *o, uint32_t slot) {
+#ifdef S1_NO_WIFI_OTA
+    (void)o; (void)slot;
+    return 0u;
+#else
     if (!o) return 0u;
     uint32_t n1 = (o->stage_hi > o->stage_lo)
                       ? ((o->stage_hi - o->stage_lo) / S1_OTA_SECTOR_SIZE) : 0u;
@@ -45,6 +51,7 @@ uint32_t s1_ota_stage_slot_off(const s1_ota_stage_t *o, uint32_t slot) {
         return o->stage2_lo + idx2 * S1_OTA_SECTOR_SIZE;
     }
     return 0u;
+#endif
 }
 
 void s1_rpc_init(s1_rpc_t *rpc, s1_sched_t *sched, s1_diag_t *diag,
@@ -54,22 +61,32 @@ void s1_rpc_init(s1_rpc_t *rpc, s1_sched_t *sched, s1_diag_t *diag,
     memset(rpc, 0, sizeof(*rpc));
     rpc->sched = sched;
     rpc->diag  = diag;
+#ifdef S1_NO_WIFI_OTA
+    (void)ota_sec_buf; (void)stage_lo; (void)stage_hi;
+    rpc->ota.cur_slot = 0xFFu;
+#else
     rpc->ota.sec_buf  = ota_sec_buf;
     rpc->ota.stage_lo = stage_lo;
     rpc->ota.stage_hi = stage_hi;
     rpc->ota.cur_slot = 0xFFu;
     rpc_recompute_max_slots(&rpc->ota);
+#endif
     if (ops) rpc->ops = *ops;
     rpc->ctx = ctx;
 }
 
 void s1_rpc_set_ota_stage2(s1_rpc_t *rpc, uint32_t stage2_lo, uint32_t stage2_hi) {
+#ifdef S1_NO_WIFI_OTA
+    (void)rpc; (void)stage2_lo; (void)stage2_hi;
+#else
     if (!rpc) return;
     rpc->ota.stage2_lo = stage2_lo;
     rpc->ota.stage2_hi = stage2_hi;
     rpc_recompute_max_slots(&rpc->ota);
+#endif
 }
 
+#ifndef S1_NO_WIFI_OTA
 static uint32_t ota_flash_sector_crc(const s1_rpc_t *rpc, uint32_t off, bool *ok) {
     uint8_t sbuf[512];
     uint32_t crc = 0u;
@@ -109,6 +126,7 @@ uint32_t s1_ota_stage_total_crc(const s1_rpc_t *rpc) {
     }
     return crc;
 }
+#endif /* S1_NO_WIFI_OTA */
 
 /* ---- small parsing & formatting helpers (zero stdlib dependencies) ---- */
 static bool is_space(char c) {
@@ -223,6 +241,7 @@ static size_t append_hex(char *buf, size_t cap, size_t pos, const uint8_t *p, si
     return pos;
 }
 
+#ifndef S1_NO_WIFI_OTA
 static bool ota_off_valid(uint32_t off) {
     return off >= S1_OTA_APP_LO && off < S1_OTA_APP_END &&
            (off & (S1_OTA_SECTOR_SIZE - 1u)) == 0u;
@@ -271,6 +290,7 @@ static size_t handle_ota_chunk(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
     return append_fmt(out, cap, 0u, "%04x {\"ok\":1,\"slot\":%u,\"chunk\":%u,\"mask\":%u}\n",
                       (unsigned)seq, (unsigned)slot, (unsigned)chunk, (unsigned)o->slot_mask[slot]);
 }
+#endif /* S1_NO_WIFI_OTA */
 
 /* ---- Main RPC entry point ---- */
 size_t s1_rpc_handle(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
@@ -280,12 +300,14 @@ size_t s1_rpc_handle(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
     char *out = (char *)out_u8;
     size_t cap = (out_cap > S1_RPC_MAX_REPLY) ? S1_RPC_MAX_REPLY : out_cap;
 
+#ifndef S1_NO_WIFI_OTA
     /* Binary OTA chunk? */
     if (in_len >= 4u && in[0] == 0x01u && in[1] == 'O' && in[2] == 'T' && in[3] == 'A') {
         size_t n = handle_ota_chunk(rpc, in, in_len, out, cap);
         if (n) rpc->tx_pkts++;
         return n;
     }
+#endif
 
     /* Copy ASCII command into NUL-terminated buffer */
     char req[192];
@@ -549,6 +571,7 @@ size_t s1_rpc_handle(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
             emitted++;
         }
         pos = append_fmt(out, cap, pos, "],\"next\":%u}\n", (unsigned)cursor);
+#ifndef S1_NO_WIFI_OTA
     } else if (strcmp(cmd, "ota_info") == 0) {
         pos = append_fmt(out, cap, pos,
             "{\"ok\":1,\"flash_ok\":%u,\"jedec\":\"%06x\",\"app_lo\":%u,\"app_end\":%u,"
@@ -689,6 +712,7 @@ size_t s1_rpc_handle(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
                 }
             }
         }
+#endif /* S1_NO_WIFI_OTA */
     } else if (strcmp(cmd, "wrate") == 0) {
         static const char *const k_rnames[8] = {
             "cck1", "cck2", "cck5", "cck11", "ofdm6", "ofdm12", "ofdm24", "ofdm54"
@@ -770,10 +794,12 @@ size_t s1_rpc_handle(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
                 }
             }
         }
+#ifndef S1_NO_WIFI_OTA
     } else if (strcmp(cmd, "ota_abort") == 0) {
         rpc->ota.active = 0u;
         rpc->ota.num_slots = 0u;
         pos = append_fmt(out, cap, pos, "{\"ok\":1}\n");
+#endif
     } else if (strcmp(cmd, "reboot") == 0) {
         if (rpc->ops.defer_act) rpc->ops.defer_act(rpc->ctx, S1_ACT_REBOOT);
         pos = append_fmt(out, cap, pos, "{\"ok\":1,\"reboot\":1}\n");

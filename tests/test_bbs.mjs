@@ -40,6 +40,10 @@ import {
 } from '../bbs/src/protocol.js';
 import { Fm1Transport, bleMidiDecodePacket, bleMidiEncodeSysex, getTransportAvailability } from '../bbs/src/io.js';
 import { renderLcdCanvas } from '../bbs/src/lcd.js';
+import {
+  REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
+  crc32Update, formatRecStamp, parseRecHeader,
+} from '../bbs/src/rec.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -738,5 +742,65 @@ assert.ok(Array.isArray(manifestJson.icons) && manifestJson.icons.some((i) => i.
 const swSrc = fs.readFileSync(path.join(siteBbsDir, 'sw.js'), 'utf-8');
 new vm.Script(swSrc);
 assert.ok(swSrc.includes('./index.html'), 'Service worker must precache ./index.html');
+
+// Wireless recorder demuxer, WAV header & STORE ZIP tests
+{
+  const hdr = new Uint8Array(REC_HEADER_BYTES);
+  const hdv = new DataView(hdr.buffer);
+  hdr.set([0x53, 0x31, 0x52, 0x31], 0); // "S1R1"
+  hdv.setUint32(4, 44100, true);
+  hdr[8] = 0b00111; // MST + CH1 + CH2
+  hdr[9] = 3;
+  hdr[10] = 0; // post
+  hdv.setUint32(12, 12, true);
+  const parsed = parseRecHeader(hdr);
+  assert.ok(parsed);
+  assert.equal(parsed.sampleRate, 44100);
+  assert.deepEqual(parsed.trackNames, ['mst', 'ch1', 'ch2']);
+
+  // Build 10 interleaved frames with distinct per-track byte patterns, push in unaligned splits
+  const raw = new Uint8Array(10 * 12);
+  for (let f = 0; f < 10; f++) {
+    for (let t = 0; t < 3; t++) {
+      const o = f * 12 + t * 4;
+      raw[o] = f; raw[o + 1] = t + 1; raw[o + 2] = f + 10; raw[o + 3] = t + 20;
+    }
+  }
+  const dmx = new RecDemuxer(parsed);
+  dmx.push(raw.subarray(0, 7));
+  dmx.push(raw.subarray(7, 31));
+  dmx.push(raw.subarray(31));
+  assert.equal(dmx.totalFrames, 10);
+  assert.equal(dmx.trackPcmBytes(), 40);
+  const concat = (arr) => {
+    const out = new Uint8Array(arr.reduce((s, a) => s + a.length, 0));
+    let p = 0;
+    for (const a of arr) { out.set(a, p); p += a.length; }
+    return out;
+  };
+  for (let t = 0; t < 3; t++) {
+    const tr = concat(dmx.chunks[t]);
+    assert.equal(tr.length, 40);
+    for (let f = 0; f < 10; f++) {
+      assert.deepEqual([...tr.subarray(f * 4, f * 4 + 4)], [f, t + 1, f + 10, t + 20]);
+    }
+  }
+  const wav = concat(buildWavBlobParts(dmx.chunks[0], 40, 44100));
+  assert.equal(wav.length, 84);
+  assert.equal(new TextDecoder().decode(wav.subarray(0, 4)), 'RIFF');
+  assert.equal(new TextDecoder().decode(wav.subarray(8, 12)), 'WAVE');
+  assert.equal(new DataView(wav.buffer).getUint32(40, true), 40);
+
+  const zBytes = concat(buildStoreZipParts([
+    { name: 'a.wav', parts: [wav], size: wav.length },
+    { name: 'b.wav', parts: [wav], size: wav.length },
+  ]));
+  const zdv = new DataView(zBytes.buffer);
+  assert.equal(zdv.getUint32(0, true), 0x04034b50); // local header
+  assert.equal(zdv.getUint32(14, true), crc32Update(0, wav));
+  assert.equal(zdv.getUint32(zBytes.length - 22, true), 0x06054b50); // EOCD
+  assert.equal(zdv.getUint16(zBytes.length - 12, true), 2);
+  assert.match(formatRecStamp(new Date(2026, 11, 21, 9, 5, 3)), /^20261221-090503$/);
+}
 
 console.log(`PASS: SUM-1 BBS & protocol tests (gzip=${(gzBytes.length / 1024).toFixed(1)} kB)`);

@@ -1066,9 +1066,71 @@ typedef struct {
     int8_t          sc_ch;
     uint32_t        sc_len;
     int16_t         sc_mono[S1_BLOCK_FRAMES];
+    uint8_t         rec_post_mask;
 } s1_c1_job_t;
 
 static s1_c1_job_t s_c1_job;
+static uint8_t s_rec_ring[S1_REC_RING_BYTES];
+static int16_t s_rec_ch_l[S1_MAX_CH][S1_BLOCK_FRAMES];
+static int16_t s_rec_ch_r[S1_MAX_CH][S1_BLOCK_FRAMES];
+
+static __attribute__((noinline)) void rec_capture_pre_block(const int32_t *l32, const int32_t *r32,
+                                                             const int16_t *l16, const int16_t *r16,
+                                                             uint32_t got, uint8_t in_mode,
+                                                             int32_t pre_q12,
+                                                             int16_t *out_l, int16_t *out_r) {
+    for (uint32_t i = 0u; i < got; i++) {
+        int32_t sl = l32 ? l32[i] : (int32_t)l16[i];
+        int32_t sr = r32 ? r32[i] : (int32_t)r16[i];
+        if (in_mode == S1_IN_LEFT)       { sr = sl; }
+        else if (in_mode == S1_IN_RIGHT) { sl = sr; }
+        else if (in_mode == S1_IN_MONO)  { int32_t mm = (sl + sr) >> 1; sl = mm; sr = mm; }
+        if (pre_q12 != 4096) {
+            sl = clamp32((sl * pre_q12) >> 12, -32768, 32767);
+            sr = clamp32((sr * pre_q12) >> 12, -32768, 32767);
+        }
+        out_l[i] = (int16_t)clamp32(sl, -32768, 32767);
+        out_r[i] = (int16_t)clamp32(sr, -32768, 32767);
+    }
+}
+
+static __attribute__((noinline)) void rec_push_block(s1_mixer_t *m, uint8_t rec_mask,
+                                                     uint8_t rec_tracks,
+                                                     const int32_t *outp, uint32_t n) {
+    if (!rec_mask || rec_tracks == 0u || n == 0u) return;
+    uint32_t w = m->rec_w;
+    uint32_t r = m->rec_r;
+    uint32_t need = n * (uint32_t)rec_tracks * 4u;
+    if ((S1_REC_RING_BYTES - (w - r)) < need) {
+        m->rec_drops += n;
+        return;
+    }
+    for (uint32_t i = 0u; i < n; i++) {
+        if (rec_mask & S1_REC_BIT_MST) {
+            int16_t ml = (int16_t)clamp32(outp[i * 2u] >> 8, -32768, 32767);
+            int16_t mr = (int16_t)clamp32(outp[i * 2u + 1u] >> 8, -32768, 32767);
+            uint32_t p = w & S1_REC_RING_MASK;
+            s_rec_ring[p] = (uint8_t)((uint16_t)ml & 0xFFu);
+            s_rec_ring[(p + 1u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)ml >> 8);
+            s_rec_ring[(p + 2u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)mr & 0xFFu);
+            s_rec_ring[(p + 3u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)mr >> 8);
+            w += 4u;
+        }
+        for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+            if (!(rec_mask & S1_REC_BIT_CH(ch))) continue;
+            int16_t sl = s_rec_ch_l[ch][i];
+            int16_t sr = s_rec_ch_r[ch][i];
+            uint32_t p = w & S1_REC_RING_MASK;
+            s_rec_ring[p] = (uint8_t)((uint16_t)sl & 0xFFu);
+            s_rec_ring[(p + 1u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)sl >> 8);
+            s_rec_ring[(p + 2u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)sr & 0xFFu);
+            s_rec_ring[(p + 3u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)sr >> 8);
+            w += 4u;
+        }
+    }
+    __asm__ volatile("" ::: "memory");
+    m->rec_w = w;
+}
 
 static S1_RAMFN uint32_t resample_ch_block(s1_mix_ch_t *c, uint32_t *step_q16,
                                            int32_t *bl32, int32_t *br32,
@@ -1235,6 +1297,7 @@ static S1_RAMFN void process_channel_dsp(s1_mixer_t *m, uint8_t ch,
                                          int32_t *sum_l, int32_t *sum_r,
                                          int32_t *echo_blk, int32_t *rev_blk,
                                          int16_t *sc_mono_out,
+                                         int16_t *rec_l, int16_t *rec_r,
                                          uint16_t *out_pl, uint16_t *out_pr,
                                          uint8_t *out_clip) {
     s1_mix_ch_t *c = &m->ch[ch];
@@ -1353,6 +1416,10 @@ static S1_RAMFN void process_channel_dsp(s1_mixer_t *m, uint8_t ch,
             if (sc_mono_out) {
                 sc_mono_out[i] = (int16_t)clamp32((sl + sr) >> 1, -32768, 32767);
             }
+            if (rec_l) {
+                rec_l[i] = (int16_t)clamp32(sl, -32768, 32767);
+                rec_r[i] = (int16_t)clamp32(sr, -32768, 32767);
+            }
             uint16_t al = abs16(sl), ar = abs16(sr);
             if (al >= 32500u || ar >= 32500u) cclip = 1u;
             if (al > pl) pl = al;
@@ -1389,6 +1456,9 @@ static S1_RAMFN void s1_c1_channel_worker(uint32_t arg) {
             ch_r[i] = (int32_t)j->in_r[k][i];
         }
         int16_t *sc_out = (j->sc_ch == (int8_t)j->ch_id[k]) ? j->sc_mono : NULL;
+        uint8_t rch = j->ch_id[k];
+        int16_t *rl = (j->rec_post_mask & S1_REC_BIT_CH(rch)) ? s_rec_ch_l[rch] : NULL;
+        int16_t *rr = rl ? s_rec_ch_r[rch] : NULL;
         process_channel_dsp(j->m, j->ch_id[k], &s_at_scratch_c1,
                             &j->in_snap[k], &j->eq_snap[k], j->fx_snap[k], j->fx_mask[k],
                             &j->eff_voc[k], j->voc_ch, j->tuner_ch, j->voc_notes,
@@ -1397,7 +1467,7 @@ static S1_RAMFN void s1_c1_channel_worker(uint32_t arg) {
                             &j->cur_gl[k], &j->cur_gr[k],
                             ch_l, ch_r, got,
                             j->sum_l, j->sum_r, j->echo_blk, j->rev_blk,
-                            sc_out,
+                            sc_out, rl, rr,
                             &j->pl[k], &j->pr[k], &j->clip[k]);
         if (sc_out) j->sc_len = got;
     }
@@ -1638,6 +1708,10 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
     s1_duck_snap_t dcfg;
     S1_FAR(duck_snap_cfg)(m, &dcfg);
 
+    uint8_t rec_mask   = m->rec_mask;
+    uint8_t rec_tap    = m->rec_tap;
+    uint8_t rec_tracks = m->rec_tracks;
+
     int32_t m_pot  = (!m->dac_enabled || m->master_mute) ? 0 : level_to_gain_q15(m->master_vol);
     int32_t m_trim = level_to_gain_q15(m->master_trim);
     int32_t m_gain = (m_pot * (m_trim >> 1)) >> 14; /* Q15 */
@@ -1730,6 +1804,7 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
             s_c1_job.count      = c1_cnt;
             s_c1_job.sc_ch      = (dcfg.on && dcfg.mode != 2u) ? dcfg.ch : -1;
             s_c1_job.sc_len     = 0u;
+            s_c1_job.rec_post_mask = (rec_mask && rec_tap == S1_REC_TAP_POST) ? rec_mask : 0u;
         }
     }
     if (!use_c1) {
@@ -1770,14 +1845,33 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
             echo_blk[i] = 0;
             rev_blk[i]  = 0;
         }
+        if (rec_mask & 0x1Eu) {
+            for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+                if (!(rec_mask & S1_REC_BIT_CH(ch))) continue;
+                for (uint32_t i = 0u; i < n; i++) {
+                    s_rec_ch_l[ch][i] = 0;
+                    s_rec_ch_r[ch][i] = 0;
+                }
+            }
+        }
 
-        /* Drain muted / zero-level active channels without running FX (except PRE ghost key) */
+        /* Drain muted / zero-level active channels without running FX (except PRE ghost key / PRE rec) */
         for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
             if (step_q16[ch] > 0u && !ch_audible[ch]) {
-                if (dcfg.on && dcfg.mode == 2u && (int8_t)ch == dcfg.ch) {
+                bool want_sc  = (dcfg.on && dcfg.mode == 2u && (int8_t)ch == dcfg.ch);
+                bool want_rec = (rec_tap == S1_REC_TAP_PRE && (rec_mask & S1_REC_BIT_CH(ch)));
+                if (want_sc || want_rec) {
                     uint32_t got = resample_ch_block(&m->ch[ch], &step_q16[ch], ch_l, ch_r, NULL, NULL, n);
-                    S1_FAR(duck_capture_pre_block)(ch_l, ch_r, NULL, NULL, got, dcfg.in_mode, dcfg.pre_q12, sc_mono);
-                    sc_len = got;
+                    int32_t pdb = clamp32((int32_t)m->ch[ch].in_cfg.pre_db, -12, 18);
+                    if (want_sc) {
+                        S1_FAR(duck_capture_pre_block)(ch_l, ch_r, NULL, NULL, got, dcfg.in_mode, dcfg.pre_q12, sc_mono);
+                        sc_len = got;
+                    }
+                    if (want_rec) {
+                        S1_FAR(rec_capture_pre_block)(ch_l, ch_r, NULL, NULL, got,
+                                                      m->ch[ch].in_cfg.in_mode, (int32_t)k_db_q12[pdb + 12],
+                                                      s_rec_ch_l[ch], s_rec_ch_r[ch]);
+                    }
                 } else {
                     (void)resample_ch_block(&m->ch[ch], &step_q16[ch], NULL, NULL, NULL, NULL, n);
                 }
@@ -1806,6 +1900,11 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
                                                        got, dcfg.in_mode, dcfg.pre_q12, sc_mono);
                         sc_len = got;
                     }
+                    if (rec_tap == S1_REC_TAP_PRE && (rec_mask & S1_REC_BIT_CH(ch))) {
+                        S1_FAR(rec_capture_pre_block)(NULL, NULL, s_c1_job.in_l[k], s_c1_job.in_r[k],
+                                                      got, ch_in_snap[ch].in_mode, ch_in_snap[ch].pre_gain_q12,
+                                                      s_rec_ch_l[ch], s_rec_ch_r[ch]);
+                    }
                 }
             }
             if (c1_has_work) {
@@ -1822,7 +1921,14 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
                 S1_FAR(duck_capture_pre_block)(ch_l, ch_r, NULL, NULL, got, dcfg.in_mode, dcfg.pre_q12, sc_mono);
                 sc_len = got;
             }
+            if (rec_tap == S1_REC_TAP_PRE && (rec_mask & S1_REC_BIT_CH(ch))) {
+                S1_FAR(rec_capture_pre_block)(ch_l, ch_r, NULL, NULL, got,
+                                              ch_in_snap[ch].in_mode, ch_in_snap[ch].pre_gain_q12,
+                                              s_rec_ch_l[ch], s_rec_ch_r[ch]);
+            }
             int16_t *sc_out = (dcfg.on && dcfg.mode != 2u && (int8_t)ch == dcfg.ch) ? sc_mono : NULL;
+            int16_t *rl = (rec_tap == S1_REC_TAP_POST && (rec_mask & S1_REC_BIT_CH(ch))) ? s_rec_ch_l[ch] : NULL;
+            int16_t *rr = rl ? s_rec_ch_r[ch] : NULL;
             process_channel_dsp(m, ch, &m->at_scratch,
                                 &ch_in_snap[ch], &ch_eq_snap[ch], ch_fx_snap[ch], ch_fx_mask[ch],
                                 &ch_voc_snap[ch], voc_ch, tuner_ch, voc_notes,
@@ -1831,7 +1937,7 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
                                 &m->ch[ch].cur_gl, &m->ch[ch].cur_gr,
                                 ch_l, ch_r, got,
                                 blk_l, blk_r, echo_blk, rev_blk,
-                                sc_out,
+                                sc_out, rl, rr,
                                 &ch_pl[ch], &ch_pr[ch], &ch_clip[ch]);
             if (sc_out) sc_len = got;
         }
@@ -1963,6 +2069,9 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
             m->master_cur_gl   = m_cgl;
             m->master_cur_gr   = m_cgr;
             m->master_fade_q20 = fade_q20;
+            if (rec_mask != 0u) {
+                S1_FAR(rec_push_block)(m, rec_mask, rec_tracks, outp, n);
+            }
         }
     }
 
@@ -2151,4 +2260,60 @@ void s1_duck_format_rel(uint8_t rel, char *out, size_t cap) {
     } else {
         snprintf(out, cap, "%um", (unsigned)ms);
     }
+}
+
+bool s1_mixer_rec_start(s1_mixer_t *m, uint8_t mask, uint8_t tap) {
+    if (!m) return false;
+    mask &= 0x1Fu;
+    if (mask == 0u) return false;
+    uint8_t tracks = 0u;
+    for (uint8_t b = 0u; b < 5u; b++) {
+        if (mask & (1u << b)) tracks++;
+    }
+    m->rec_mask   = 0u;
+    __asm__ volatile("" ::: "memory");
+    m->rec_w      = 0u;
+    m->rec_r      = 0u;
+    m->rec_drops  = 0u;
+    m->rec_tap    = (tap == S1_REC_TAP_PRE) ? S1_REC_TAP_PRE : S1_REC_TAP_POST;
+    m->rec_tracks = tracks;
+    __asm__ volatile("" ::: "memory");
+    m->rec_mask   = mask;
+    return true;
+}
+
+void s1_mixer_rec_stop(s1_mixer_t *m) {
+    if (!m) return;
+    m->rec_mask = 0u;
+}
+
+uint32_t s1_mixer_rec_avail(const s1_mixer_t *m) {
+    if (!m) return 0u;
+    return m->rec_w - m->rec_r;
+}
+
+uint32_t s1_mixer_rec_peek(const s1_mixer_t *m, uint32_t offset, uint8_t *dst, uint32_t len) {
+    if (!m || !dst || len == 0u) return 0u;
+    uint32_t r = m->rec_r;
+    uint32_t w = m->rec_w;
+    uint32_t avail = w - r;
+    if (offset >= avail) return 0u;
+    uint32_t take = avail - offset;
+    if (take > len) take = len;
+    uint32_t pos = (r + offset) & S1_REC_RING_MASK;
+    uint32_t first = S1_REC_RING_BYTES - pos;
+    if (first >= take) {
+        memcpy(dst, s_rec_ring + pos, take);
+    } else {
+        memcpy(dst, s_rec_ring + pos, first);
+        memcpy(dst + first, s_rec_ring, take - first);
+    }
+    return take;
+}
+
+void s1_mixer_rec_consume(s1_mixer_t *m, uint32_t bytes) {
+    if (!m || bytes == 0u) return;
+    uint32_t avail = m->rec_w - m->rec_r;
+    if (bytes > avail) bytes = avail;
+    m->rec_r += bytes;
 }

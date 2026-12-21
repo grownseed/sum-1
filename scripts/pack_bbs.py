@@ -29,6 +29,7 @@ MODULES = [
     "protocol.js",
     "io.js",
     "lcd.js",
+    "rec.js",
     "app.js",
 ]
 

@@ -103,7 +103,9 @@ static s1_ui_t   g_s1_ui;
 static s1_diag_t g_s1_diag;
 static s1_rpc_t  g_s1_rpc;
 static s1_store_t g_s1_store;
+#ifndef S1_NO_WIFI_OTA
 static uint8_t   g_ota_sec_buf[S1_OTA_SECTOR_SIZE] __attribute__((aligned(4)));
+#endif
 static int32_t   g_alnk_buf[2u * S1_AUDIO_HALF_WORDS] __attribute__((aligned(16)));
 
 static void s1_on_usb_ch_added(uint8_t ch, uint64_t dev_id);
@@ -784,6 +786,36 @@ static bool s1_net_wifi_provision_cb(const char *ssid, const char *pass, void *c
     return ok;
 }
 
+static bool s1_net_rec_start_cb(uint8_t mask, uint8_t tap, void *ctx) {
+    if (!s1_mixer_rec_start(&g_s1_mixer, mask, tap)) return false;
+    if (ctx == (void *)1) {
+        s1_wifi_set_rec_mode(true, g_s1_mixer.rec_tracks);
+    }
+    return true;
+}
+
+static void s1_net_rec_stop_cb(void *ctx) {
+    s1_mixer_rec_stop(&g_s1_mixer);
+    if (ctx == (void *)1) {
+        s1_wifi_set_rec_mode(false, 0u);
+    }
+}
+
+static uint32_t s1_net_rec_avail_cb(void *ctx) {
+    (void)ctx;
+    return s1_mixer_rec_avail(&g_s1_mixer);
+}
+
+static uint32_t s1_net_rec_peek_cb(uint32_t offset, uint8_t *dst, uint32_t len, void *ctx) {
+    (void)ctx;
+    return s1_mixer_rec_peek(&g_s1_mixer, offset, dst, len);
+}
+
+static void s1_net_rec_consume_cb(uint32_t bytes, void *ctx) {
+    (void)ctx;
+    s1_mixer_rec_consume(&g_s1_mixer, bytes);
+}
+
 static void s1_net_status_json_cb(char *buf, size_t cap, void *ctx) {
     (void)ctx;
     s1_sys_status_t sys;
@@ -794,14 +826,18 @@ static void s1_net_status_json_cb(char *buf, size_t cap, void *ctx) {
              "{\"product\":\"SUM-1\",\"version\":\"%s\",\"ip\":\"%s\","
              "\"wifi_mode\":%u,\"wifi_link\":%u,\"usb_host\":%u,"
              "\"ble_on\":%u,\"ble_conn\":%u,\"ble_name\":\"%s\","
-             "\"bpm\":%u,\"ws_clients\":%u,\"isr_max_us\":%u,\"alnk_max_us\":%u}",
+             "\"bpm\":%u,\"ws_clients\":%u,\"isr_max_us\":%u,\"alnk_max_us\":%u,"
+             "\"rec\":%u,\"rec_mask\":%u,\"rec_drops\":%u}",
              S1_VERSION,
              sys.wifi_ip_str ? sys.wifi_ip_str : "0.0.0.0",
              (unsigned)sys.wifi_mode, (unsigned)sys.wifi_link, (unsigned)sys.usb_in_host,
              (unsigned)sys.ble_enabled, (unsigned)sys.ble_connected,
              sys.ble_name ? sys.ble_name : "SUM-1",
              (unsigned)g_s1_mixer.bpm, (unsigned)ws_cnt,
-             (unsigned)sys.isr_max_us, (unsigned)sys.alnk_max_us);
+             (unsigned)sys.isr_max_us, (unsigned)sys.alnk_max_us,
+             (unsigned)(g_s1_mixer.rec_mask ? 1u : 0u),
+             (unsigned)g_s1_mixer.rec_mask,
+             (unsigned)g_s1_mixer.rec_drops);
 }
 
 static void s1_sx_rx_feed_pkt(s1_sx_rx_t *rx, uint32_t pkt, s1_bbs_src_t src, uint32_t now_ms) {
@@ -906,6 +942,7 @@ static void s1_drain_ble_midi_bbs(uint32_t now_ms) {
     prev_ble_conn = conn ? 1u : 0u;
 }
 
+#ifndef S1_NO_WIFI_OTA
 /* ---------------- RAM-resident Wi-Fi OTA commit (zero XIP fetches) ---------------- */
 static RAMFN void s1_ota_commit_ram(uint8_t *sec_buf,
                                     uint32_t stage_lo, uint32_t stage_hi,
@@ -940,6 +977,7 @@ static RAMFN void s1_ota_commit_ram(uint8_t *sec_buf,
     }
     fm1_core_reset();
 }
+#endif /* S1_NO_WIFI_OTA */
 
 /* ---------------- CPU1 parallel DSP hooks ---------------- */
 static int s1_c1_run_hook(s1_c1_job_fn fn, uint32_t arg) {
@@ -1075,6 +1113,7 @@ static int s1_board_trim_read(uint32_t off, void *dst, uint32_t len) {
     return fl_read(off, (uint8_t *)dst, len);
 }
 
+#ifndef S1_NO_WIFI_OTA
 static bool s1_ota_stage_range_ok(uint32_t off, uint32_t n) {
     if (off >= S1_OTA_STAGE_LO && off <= S1_OTA_STAGE_HI && n <= (S1_OTA_STAGE_HI - off)) return true;
     if (S1_OTA_STAGE2_HI > S1_OTA_STAGE2_LO &&
@@ -1110,6 +1149,7 @@ static int rpc_flash_write(void *ctx, uint32_t off, const void *src, uint32_t n)
     s1h_bus_unlock(was_run);
     return rc;
 }
+#endif /* S1_NO_WIFI_OTA */
 
 typedef struct {
     bool usb_was_run;
@@ -1423,6 +1463,7 @@ static void s1_run_deferred_action(void) {
         g_boot_guard.pending = 0;
         g_boot_guard.failed = 0;
         fm1_enter_uboot();
+#ifndef S1_NO_WIFI_OTA
     } else if (act == S1_ACT_OTA_COMMIT) {
         s1_fill(g_fb, 0, 0, S1_FB_W, S1_FB_H, s1_rgb(8, 24, 32));
         s1_text(g_fb, 12, 80, "WIFI OTA FLASHING", s1_rgb(40, 220, 175), 2);
@@ -1439,6 +1480,7 @@ static void s1_run_deferred_action(void) {
                                   g_s1_rpc.ota.stage_lo, g_s1_rpc.ota.stage_hi,
                                   g_s1_rpc.ota.stage2_lo, g_s1_rpc.ota.stage2_hi,
                                   g_s1_rpc.ota.slot_off, g_s1_rpc.ota.num_slots);
+#endif
     }
 }
 
@@ -1523,8 +1565,13 @@ static void s1_main(void) {
         .reset_stats   = rpc_reset_stats,
         .start_cap     = rpc_start_cap,
         .flash_read    = rpc_flash_read,
+#ifndef S1_NO_WIFI_OTA
         .flash_erase4k = rpc_flash_erase4k,
         .flash_write   = rpc_flash_write,
+#else
+        .flash_erase4k = NULL,
+        .flash_write   = NULL,
+#endif
         .get_hw        = rpc_get_hw,
         .defer_act     = rpc_defer_act,
         .wifi_tune     = rpc_wifi_tune,
@@ -1534,20 +1581,35 @@ static void s1_main(void) {
         .on_ws_packet       = s1_wifi_ws_cb,
         .on_wifi_provision  = s1_net_wifi_provision_cb,
         .on_get_status_json = s1_net_status_json_cb,
-        .ctx                = NULL,
+        .on_rec_start       = s1_net_rec_start_cb,
+        .on_rec_stop        = s1_net_rec_stop_cb,
+        .on_rec_avail       = s1_net_rec_avail_cb,
+        .on_rec_peek        = s1_net_rec_peek_cb,
+        .on_rec_consume     = s1_net_rec_consume_cb,
+        .ctx                = (void *)1,
     };
     static const s1_net_cb_t k_ncm_net_cb = {
         .on_ws_packet       = s1_ncm_ws_cb,
         .on_wifi_provision  = s1_net_wifi_provision_cb,
         .on_get_status_json = s1_net_status_json_cb,
+        .on_rec_start       = s1_net_rec_start_cb,
+        .on_rec_stop        = s1_net_rec_stop_cb,
+        .on_rec_avail       = s1_net_rec_avail_cb,
+        .on_rec_peek        = s1_net_rec_peek_cb,
+        .on_rec_consume     = s1_net_rec_consume_cb,
         .ctx                = NULL,
     };
     static const uint8_t k_ncm_dev_mac[6] = { 0x02u, 0x53u, 0x55u, 0x4Du, 0x31u, 0x01u };
     s1_usb_ncm_init(&g_s1_ncm, k_ncm_dev_mac, 80u, &k_ncm_net_cb, s1_ncm_eth_tx, NULL);
 
+#ifndef S1_NO_WIFI_OTA
     s1_rpc_init(&g_s1_rpc, &s1h_sched, &g_s1_diag,
                 g_ota_sec_buf, S1_OTA_STAGE_LO, S1_OTA_STAGE_HI, &k_rpc_ops, NULL);
     s1_rpc_set_ota_stage2(&g_s1_rpc, S1_OTA_STAGE2_LO, S1_OTA_STAGE2_HI);
+#else
+    s1_rpc_init(&g_s1_rpc, &s1h_sched, &g_s1_diag,
+                NULL, 0u, 0u, &k_rpc_ops, NULL);
+#endif
     s1_wifi_init(&g_s1_rpc, &k_wifi_net_cb);
     s1_diag_log(&g_s1_diag, fm1_ms, "BOOT %s FL=%06x C1=%s(%u)", S1_VERSION,
                 (unsigned)g_flash_jedec, fm1_cpu1_on ? "ON" : "OFF", (unsigned)fm1_cpu1_gave_up);
@@ -1944,6 +2006,8 @@ static void s1_main(void) {
         /* ~30 Hz boot splash / ~15 Hz (10 Hz heavy DSP, 5 Hz static UI, 4 Hz HTML stream) TFT render */
         bool http_streaming = s1_mini_tcp_is_streaming(&g_s1w.tcp) ||
                               (!s1h_active() && s1_usb_ncm_is_streaming(&g_s1_ncm));
+        bool rec_streaming  = s1_mini_tcp_is_recording(&g_s1w.tcp) ||
+                              (!s1h_active() && s1_mini_tcp_is_recording(&g_s1_ncm.tcp));
         bool meters_quiet = (g_s1_mixer.master_peak_l < 64u && g_s1_mixer.master_peak_r < 64u);
         for (uint32_t c = 0u; c < S1_MAX_CH && meters_quiet; c++) {
             if (g_s1_mixer.ch[c].peak_l >= 64u || g_s1_mixer.ch[c].peak_r >= 64u) {
@@ -1951,7 +2015,7 @@ static void s1_main(void) {
             }
         }
         bool hud_on = (g_s1_ui.hud_msg[0] != '\0' && (int32_t)(g_s1_ui.hud_until_ms - now) > 0);
-        bool ui_static = !splash_active && !http_streaming && meters_quiet && !hud_on &&
+        bool ui_static = !splash_active && !http_streaming && !rec_streaming && meters_quiet && !hud_on &&
                          (g_s1_mixer.tuner_ch < 0) && !g_s1_mixer.bpm_running &&
                          ((uint32_t)(now - last_ui_act_ms) >= 500u);
         uint32_t draw_period = splash_active ? 33u :
@@ -1973,7 +2037,7 @@ static void s1_main(void) {
             s1_flush_bands(true, false);
         }
         s1_board_flush_post_lcd();
-        if (!http_streaming && g_defer_act == S1_ACT_NONE) {
+        if (!http_streaming && !rec_streaming && g_defer_act == S1_ACT_NONE) {
             __asm__ volatile("idle" ::: "memory");
         }
     }

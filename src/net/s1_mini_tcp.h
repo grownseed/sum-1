@@ -33,10 +33,15 @@ typedef enum {
 } s1_tcp_state_t;
 
 typedef struct {
-    void (*on_ws_packet)(uint8_t conn_id, const uint8_t *data, size_t len, void *ctx);
-    bool (*on_wifi_provision)(const char *ssid, const char *pass, void *ctx);
-    void (*on_get_status_json)(char *buf, size_t cap, void *ctx);
-    void *ctx;
+    void     (*on_ws_packet)(uint8_t conn_id, const uint8_t *data, size_t len, void *ctx);
+    bool     (*on_wifi_provision)(const char *ssid, const char *pass, void *ctx);
+    void     (*on_get_status_json)(char *buf, size_t cap, void *ctx);
+    bool     (*on_rec_start)(uint8_t mask, uint8_t tap, void *ctx);
+    void     (*on_rec_stop)(void *ctx);
+    uint32_t (*on_rec_avail)(void *ctx);
+    uint32_t (*on_rec_peek)(uint32_t offset, uint8_t *dst, uint32_t len, void *ctx);
+    void     (*on_rec_consume)(uint32_t bytes, void *ctx);
+    void     *ctx;
 } s1_net_cb_t;
 
 typedef struct {
@@ -57,6 +62,7 @@ typedef struct {
     uint8_t          dup_acks;
 
     bool             is_ws;
+    bool             is_rec;
     bool             close_after_tx;
     bool             fin_sent;
 
@@ -142,8 +148,11 @@ bool s1_mini_tcp_broadcast_bin_except(s1_mini_tcp_server_t *srv, uint8_t skip_co
 /* Count currently connected WebSocket clients */
 uint8_t s1_mini_tcp_ws_client_count(const s1_mini_tcp_server_t *srv);
 
-/* True while an HTTP response body > 1 KB is actively streaming */
+/* True while an HTTP response body > 1 KB is actively streaming (excludes live /api/rec) */
 bool s1_mini_tcp_is_streaming(const s1_mini_tcp_server_t *srv);
+
+/* True while a live GET /api/rec audio recording stream is active */
+bool s1_mini_tcp_is_recording(const s1_mini_tcp_server_t *srv);
 
 /* 802.11 power-save helpers: check pending TX bytes, pump, and poke on wakeup */
 bool s1_mini_tcp_has_pending_mac(const s1_mini_tcp_server_t *srv, const uint8_t mac[6]);

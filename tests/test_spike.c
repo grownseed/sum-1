@@ -5806,6 +5806,181 @@ static void test_midi_in(void) {
     assert(s1_midi_in_parse_byte(&bp, 127u, &pkt) && pkt == s1_midi_ump_cc(0u, 15u, 80u, 127u));
 }
 
+static s1_mixer_t g_test_rec_mix;
+static uint32_t   g_test_rec_stops = 0u;
+static uint32_t   g_test_rec_consumed = 0u;
+static bool tr_rec_start(uint8_t mask, uint8_t tap, void *ctx) {
+    (void)ctx;
+    return s1_mixer_rec_start(&g_test_rec_mix, mask, tap);
+}
+static void tr_rec_stop(void *ctx) {
+    (void)ctx;
+    g_test_rec_stops++;
+    s1_mixer_rec_stop(&g_test_rec_mix);
+}
+static uint32_t tr_rec_avail(void *ctx) {
+    (void)ctx;
+    return s1_mixer_rec_avail(&g_test_rec_mix);
+}
+static uint32_t tr_rec_peek(uint32_t off, uint8_t *dst, uint32_t len, void *ctx) {
+    (void)ctx;
+    return s1_mixer_rec_peek(&g_test_rec_mix, off, dst, len);
+}
+static void tr_rec_consume(uint32_t bytes, void *ctx) {
+    (void)ctx;
+    g_test_rec_consumed += bytes;
+    s1_mixer_rec_consume(&g_test_rec_mix, bytes);
+}
+
+static void test_mixer_rec_and_http(void) {
+    static int32_t dac_out[512 * 2];
+    static uint8_t pcm_in[2048];
+    for (uint32_t i = 0u; i < 512u; i++) {
+        int16_t vl = (int16_t)12000;
+        int16_t vr = (int16_t)-8000;
+        pcm_in[i * 4u + 0u] = (uint8_t)((uint16_t)vl & 0xFFu);
+        pcm_in[i * 4u + 1u] = (uint8_t)((uint16_t)vl >> 8);
+        pcm_in[i * 4u + 2u] = (uint8_t)((uint16_t)vr & 0xFFu);
+        pcm_in[i * 4u + 3u] = (uint8_t)((uint16_t)vr >> 8);
+    }
+
+    /* 1. POST tap: MST + CH1 + CH2 interleaved, verify muted CH2 is zero while CH1 is non-zero */
+    s1_mixer_init(&g_test_rec_mix);
+    g_test_rec_mix.master_vol = 200u;
+    g_test_rec_mix.master_trim = 200u;
+    g_test_rec_mix.dac_enabled = 1u;
+    s1_mixer_set_channel_source(&g_test_rec_mix, 0u, true, 44100u);
+    s1_mixer_set_channel_source(&g_test_rec_mix, 1u, true, 44100u);
+    g_test_rec_mix.ch[1].mute = 1u;
+    s1_mixer_push_pcm(&g_test_rec_mix, 0u, pcm_in, 2048u, 2u, 2u);
+    s1_mixer_push_pcm(&g_test_rec_mix, 1u, pcm_in, 2048u, 2u, 2u);
+    s1_mixer_push_pcm(&g_test_rec_mix, 0u, pcm_in, 2048u, 2u, 2u);
+    s1_mixer_push_pcm(&g_test_rec_mix, 1u, pcm_in, 2048u, 2u, 2u);
+    assert(s1_mixer_rec_start(&g_test_rec_mix, S1_REC_BIT_MST | S1_REC_BIT_CH(0) | S1_REC_BIT_CH(1), S1_REC_TAP_POST));
+    s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
+    assert(s1_mixer_rec_avail(&g_test_rec_mix) == 256u * 3u * 4u);
+    uint8_t peek_buf[32];
+    assert(s1_mixer_rec_peek(&g_test_rec_mix, 100u * 12u, peek_buf, 12u) == 12u);
+    int16_t mst_l = (int16_t)(peek_buf[0] | (peek_buf[1] << 8));
+    int16_t ch1_l = (int16_t)(peek_buf[4] | (peek_buf[5] << 8));
+    int16_t ch2_l = (int16_t)(peek_buf[8] | (peek_buf[9] << 8));
+    assert(mst_l > 2000 && ch1_l > 2000 && ch2_l == 0);
+
+    /* 2. PRE tap: muted CH2 still captures raw pre-fader PCM */
+    assert(s1_mixer_rec_start(&g_test_rec_mix, S1_REC_BIT_CH(1), S1_REC_TAP_PRE));
+    s1_mixer_push_pcm(&g_test_rec_mix, 1u, pcm_in, 2048u, 2u, 2u);
+    s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
+    assert(s1_mixer_rec_peek(&g_test_rec_mix, 100u * 4u, peek_buf, 4u) == 4u);
+    int16_t pre_ch2_l = (int16_t)(peek_buf[0] | (peek_buf[1] << 8));
+    assert(pre_ch2_l > 5000);
+
+    /* 3. Ring overflow records drops without corrupting pointers */
+    assert(s1_mixer_rec_start(&g_test_rec_mix, 0x1Fu, S1_REC_TAP_POST));
+    for (int k = 0; k < 20; k++) {
+        s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
+    }
+    assert(g_test_rec_mix.rec_drops > 0u);
+    assert(s1_mixer_rec_avail(&g_test_rec_mix) <= S1_REC_RING_BYTES);
+    s1_mixer_rec_stop(&g_test_rec_mix);
+
+    /* 4. HTTP GET /api/rec: S1R1 header, PCM stream, ACK consume, 409 busy, fast retx, RST stop */
+    static const s1_net_cb_t rec_cb = {
+        .on_ws_packet       = net_mock_ws_rx,
+        .on_wifi_provision  = net_mock_wifi_prov,
+        .on_get_status_json = net_mock_status,
+        .on_rec_start       = tr_rec_start,
+        .on_rec_stop        = tr_rec_stop,
+        .on_rec_avail       = tr_rec_avail,
+        .on_rec_peek        = tr_rec_peek,
+        .on_rec_consume     = tr_rec_consume,
+        .ctx                = NULL,
+    };
+    s1_mini_tcp_server_t srv;
+    const uint32_t srv_ip = 0xC0A80401u, cli_ip = 0xC0A80402u;
+    const uint8_t cli_mac[6] = { 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF };
+    uint8_t seg[256];
+    g_test_rec_stops = 0u;
+    g_test_rec_consumed = 0u;
+    g_net_mock_tx_gate = true;
+    memset(&g_net_mock, 0, sizeof(g_net_mock));
+    s1_mini_tcp_init(&srv, 80u, srv_ip, true, &rec_cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
+
+    /* Client 1 connects and starts /api/rec?mask=3&tap=post */
+    uint32_t c1_seq = 1000u;
+    size_t slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, 0u, 0x02u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 10u);
+    uint32_t s1_seq = test_rd32be(g_net_mock.frames[0] + 4) + 1u;
+    c1_seq++;
+    slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 11u);
+    g_net_mock.count = 0u;
+    static const char req_rec[] = "GET /api/rec?mask=3&tap=post HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n";
+    slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x18u, (const uint8_t *)req_rec, strlen(req_rec));
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 12u);
+    c1_seq += (uint32_t)strlen(req_rec);
+    assert(s1_mini_tcp_is_recording(&srv));
+    assert(!s1_mini_tcp_is_streaming(&srv));
+    assert(g_net_mock.count == 1u);
+    const char *hdr_end = strstr((const char *)(g_net_mock.frames[0] + 20), "\r\n\r\n");
+    assert(hdr_end != NULL);
+    const uint8_t *s1r1 = (const uint8_t *)(hdr_end + 4);
+    assert(memcmp(s1r1, "S1R1", 4u) == 0);
+    assert(s1r1[8] == 3u && s1r1[9] == 2u && s1r1[10] == 0u);
+    uint32_t seg0_len = g_net_mock.lens[0] - 20u;
+    s1_seq += seg0_len;
+    /* ACK header segment -> body not yet consumed */
+    slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 13u);
+    assert(g_test_rec_consumed == 0u);
+
+    /* Push 256 frames (2048 B) into ring and poll -> sends 1 full 1360 B segment */
+    s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
+    assert(s1_mixer_rec_avail(&g_test_rec_mix) == 2048u);
+    g_net_mock.count = 0u;
+    s1_mini_tcp_poll(&srv, 14u);
+    assert(g_net_mock.count == 1u);
+    assert(g_net_mock.lens[0] == 20u + 1360u);
+
+    /* 3 DUP-ACKs trigger exactly 1 single-segment retransmit at snd_una */
+    g_net_mock.count = 0u;
+    for (uint32_t k = 0u; k < 3u; k++) {
+        slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
+        s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 15u + k);
+    }
+    assert(g_net_mock.count == 1u);
+    assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
+
+    /* ACK those 1360 B -> advances rec_r by 1360 B */
+    s1_seq += 1360u;
+    slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 20u);
+    assert(g_test_rec_consumed == 1360u);
+    assert(s1_mixer_rec_avail(&g_test_rec_mix) == 2048u - 1360u);
+
+    /* Client 2 gets 409 Conflict while Client 1 is recording */
+    g_net_mock.count = 0u;
+    uint32_t c2_seq = 2000u;
+    slen = build_tcp_seg(seg, 50002u, 80u, c2_seq, 0u, 0x02u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 21u);
+    uint32_t s2_seq = test_rd32be(g_net_mock.frames[0] + 4) + 1u;
+    c2_seq++;
+    slen = build_tcp_seg(seg, 50002u, 80u, c2_seq, s2_seq, 0x10u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 22u);
+    g_net_mock.count = 0u;
+    slen = build_tcp_seg(seg, 50002u, 80u, c2_seq, s2_seq, 0x18u, (const uint8_t *)req_rec, strlen(req_rec));
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 23u);
+    assert(g_net_mock.count == 1u);
+    assert(strstr((const char *)(g_net_mock.frames[0] + 20), "409 Conflict") != NULL);
+
+    /* Client 1 sends RST -> stops recorder */
+    slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x04u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 24u);
+    assert(!s1_mini_tcp_is_recording(&srv));
+    assert(g_test_rec_stops == 1u);
+    assert(g_test_rec_mix.rec_mask == 0u);
+}
+
 int main(void) {
     test_fm1_descriptor();
     test_scheduler_round_robin();
@@ -5838,6 +6013,7 @@ int main(void) {
     test_usb_ncm_net();
     test_smk37_flash_ota_and_tier2();
     test_midi_in();
-    printf("PASS: SUM-1 host tests (UAC1, scheduler, peaks, budget, stats, text, Wi-Fi cfg/mDNS, diag/capture, RPC/OTA, SMK-37 split-OTA/Tier2, 4-ch mixer/FX, UI/GLO/LEDs, flash persistence, vocoder, autotune, choir, boot splash, s1_proto, mini_tcp, usb_ncm)\n");
+    test_mixer_rec_and_http();
+    printf("PASS: SUM-1 host tests (UAC1, scheduler, peaks, budget, stats, text, Wi-Fi cfg/mDNS, diag/capture, RPC/OTA, SMK-37 split-OTA/Tier2, 4-ch mixer/FX, UI/GLO/LEDs, flash persistence, vocoder, autotune, choir, boot splash, s1_proto, mini_tcp, usb_ncm, rec)\n");
     return 0;
 }

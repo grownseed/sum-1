@@ -210,9 +210,41 @@ static void send_rst_direct(s1_mini_tcp_server_t *srv,
     (void)srv->tx_fn(srv->tx_ctx, peer_ip, peer_mac, seg, 20u);
 }
 
-static void conn_reset(s1_mini_tcp_conn_t *c) {
+static void conn_reset(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c) {
+    if (c->is_rec && srv && srv->cb.on_rec_stop) {
+        c->is_rec = false;
+        srv->cb.on_rec_stop(srv->cb.ctx);
+    }
     memset(c, 0, sizeof(*c));
     c->state = S1_TCP_CLOSED;
+}
+
+static uint32_t rec_read_chunk(const s1_mini_tcp_server_t *srv, const s1_mini_tcp_conn_t *c,
+                               uint32_t seq_off, uint8_t *out, uint32_t max_len) {
+    uint32_t copied = 0u;
+    if (seq_off < c->hdr_len) {
+        uint32_t hn = c->hdr_len - seq_off;
+        if (hn > max_len) hn = max_len;
+        memcpy(out, c->hdr_buf + seq_off, hn);
+        copied += hn;
+        seq_off += hn;
+    }
+    if (copied < max_len && srv->cb.on_rec_peek) {
+        uint32_t una_off = c->snd_una - c->stream_base_seq;
+        uint32_t ring_base = (una_off > c->hdr_len) ? una_off : c->hdr_len;
+        if (seq_off >= ring_base) {
+            uint32_t ring_off = seq_off - ring_base;
+            copied += srv->cb.on_rec_peek(ring_off, out + copied, max_len - copied, srv->cb.ctx);
+        }
+    }
+    return copied;
+}
+
+static uint32_t rec_total_seq(const s1_mini_tcp_server_t *srv, const s1_mini_tcp_conn_t *c) {
+    uint32_t una_off = c->snd_una - c->stream_base_seq;
+    uint32_t ring_base = (una_off > c->hdr_len) ? una_off : c->hdr_len;
+    uint32_t avail = (srv->cb.on_rec_avail) ? srv->cb.on_rec_avail(srv->cb.ctx) : 0u;
+    return ring_base + avail;
 }
 
 static uint32_t stream_read_chunk(const s1_mini_tcp_conn_t *c, uint32_t offset, uint8_t *out, uint32_t max_len) {
@@ -265,14 +297,15 @@ static void retransmit_one(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uin
         return;
     }
     uint32_t off = c->snd_una - c->stream_base_seq;
-    uint32_t total = c->hdr_len + c->body_len;
+    uint32_t total = c->is_rec ? rec_total_seq(srv, c) : (c->hdr_len + c->body_len);
     if (off >= total) return;
     uint32_t want = total - off;
     if (want > inflight) want = inflight;
     if (want > mss) want = mss;
-    uint32_t n = stream_read_chunk(c, off, s_tcp_chunk, want);
+    uint32_t n = c->is_rec ? rec_read_chunk(srv, c, off, s_tcp_chunk, want)
+                           : stream_read_chunk(c, off, s_tcp_chunk, want);
     if (n == 0u) return;
-    uint8_t fl = TCP_FLAG_ACK | ((off + n >= total) ? TCP_FLAG_PSH : 0u);
+    uint8_t fl = TCP_FLAG_ACK | ((!c->is_rec && (off + n >= total)) ? TCP_FLAG_PSH : 0u);
     if (send_segment(srv, c, c->snd_una, c->rcv_nxt, fl, s_tcp_chunk, n, false)) {
         c->last_tx_ms = now_ms;
         c->rto_start_ms = now_ms;
@@ -300,7 +333,7 @@ static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t n
         return;
     }
 
-    uint32_t total = c->hdr_len + c->body_len;
+    uint32_t total = c->is_rec ? rec_total_seq(srv, c) : (c->hdr_len + c->body_len);
     if (total == 0u) return;
 
     uint32_t wnd_cap = c->peer_wnd ? c->peer_wnd : mss;
@@ -312,14 +345,20 @@ static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t n
         uint32_t inflight = c->snd_nxt - c->snd_una;
         uint32_t sent = c->snd_nxt - c->stream_base_seq;
         if (inflight >= wnd_cap || sent >= total) break;
+        uint32_t avail_unsent = total - sent;
+        if (c->is_rec && sent >= c->hdr_len && avail_unsent < mss &&
+            tcp_elapsed_ms(now_ms, c->last_tx_ms) < 12u) {
+            break;
+        }
         uint32_t room = wnd_cap - inflight;
-        uint32_t want = total - sent;
+        uint32_t want = avail_unsent;
         if (want > mss) want = mss;
         if (want > room) want = room;
 
-        uint32_t n = stream_read_chunk(c, sent, s_tcp_chunk, want);
+        uint32_t n = c->is_rec ? rec_read_chunk(srv, c, sent, s_tcp_chunk, want)
+                               : stream_read_chunk(c, sent, s_tcp_chunk, want);
         if (n == 0u) break;
-        bool is_last = (sent + n >= total);
+        bool is_last = (!c->is_rec && (sent + n >= total));
         bool was_idle = (c->snd_nxt == c->snd_una);
         uint8_t fl = TCP_FLAG_ACK | (is_last ? TCP_FLAG_PSH : 0u);
         if (!send_segment(srv, c, c->snd_nxt, c->rcv_nxt, fl, s_tcp_chunk, n, false)) break;
@@ -329,7 +368,7 @@ static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t n
     }
 
     uint32_t acked = c->snd_una - c->stream_base_seq;
-    if (c->close_after_tx && acked >= total && !c->fin_sent) {
+    if (!c->is_rec && c->close_after_tx && acked >= total && !c->fin_sent) {
         if (send_segment(srv, c, c->snd_nxt, c->rcv_nxt, TCP_FLAG_FIN | TCP_FLAG_ACK, NULL, 0, false)) {
             c->snd_nxt += 1u;
             c->fin_sent = true;
@@ -534,12 +573,88 @@ static void handle_http_request(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c
         snprintf(hdr, sizeof(hdr),
                  "HTTP/1.1 200 OK\r\n"
                  "Content-Type: application/json\r\n"
+                 "Access-Control-Allow-Origin: *\r\n"
                  "Content-Length: %u\r\n"
                  "Connection: close\r\n\r\n",
                  (unsigned)strlen(s_status_json));
         c->rx_len = 0u;
         start_http_reply(srv, c, hdr, (const uint8_t *)s_status_json,
                          (uint32_t)strlen(s_status_json), true, now_ms);
+        return;
+    }
+
+    /* 3a. GET /api/rec[?mask=N&tap=post|pre] — live lossless 44.1 kHz / 16-bit stereo PCM stream */
+    if (strcmp(path, "/api/rec") == 0 || strncmp(path, "/api/rec?", 9) == 0) {
+        uint8_t mask = 1u;
+        uint8_t tap = 0u;
+        const char *qm = strstr(path, "mask=");
+        if (qm) {
+            uint32_t v = 0u;
+            for (qm += 5; *qm >= '0' && *qm <= '9'; qm++) v = v * 10u + (uint32_t)(*qm - '0');
+            mask = (uint8_t)(v & 0x1Fu);
+        }
+        if (strstr(path, "tap=pre") != NULL) tap = 1u;
+        if (mask == 0u || !srv->cb.on_rec_start || !srv->cb.on_rec_avail ||
+            !srv->cb.on_rec_peek || !srv->cb.on_rec_consume ||
+            s1_mini_tcp_is_recording(srv) ||
+            !srv->cb.on_rec_start(mask, tap, srv->cb.ctx)) {
+            static const char k_busy[] = "{\"ok\":false,\"err\":\"busy\"}";
+            char hdr[192];
+            snprintf(hdr, sizeof(hdr),
+                     "HTTP/1.1 409 Conflict\r\n"
+                     "Content-Type: application/json\r\n"
+                     "Access-Control-Allow-Origin: *\r\n"
+                     "Cache-Control: no-store\r\n"
+                     "Content-Length: %u\r\n"
+                     "Connection: close\r\n\r\n",
+                     (unsigned)strlen(k_busy));
+            c->rx_len = 0u;
+            start_http_reply(srv, c, hdr, (const uint8_t *)k_busy,
+                             (uint32_t)strlen(k_busy), true, now_ms);
+            return;
+        }
+        uint8_t tracks = 0u;
+        for (uint8_t b = 0u; b < 5u; b++) {
+            if (mask & (1u << b)) tracks++;
+        }
+        int hn = snprintf(c->hdr_buf, S1_MINI_TCP_HDR_CAP - 16u,
+                          "HTTP/1.1 200 OK\r\n"
+                          "Content-Type: application/octet-stream\r\n"
+                          "Cache-Control: no-store\r\n"
+                          "Access-Control-Allow-Origin: *\r\n"
+                          "X-S1-Rec-Rate: 44100\r\n"
+                          "X-S1-Rec-Mask: %u\r\n"
+                          "X-S1-Rec-Tracks: %u\r\n"
+                          "X-S1-Rec-Tap: %s\r\n"
+                          "Connection: close\r\n\r\n",
+                          (unsigned)mask, (unsigned)tracks, tap ? "pre" : "post");
+        if (hn < 0) hn = 0;
+        if ((uint32_t)hn > S1_MINI_TCP_HDR_CAP - 16u) hn = (int)(S1_MINI_TCP_HDR_CAP - 16u);
+        uint8_t *sh = (uint8_t *)c->hdr_buf + hn;
+        uint32_t frame_bytes = (uint32_t)tracks * 4u;
+        sh[0]  = 'S'; sh[1] = '1'; sh[2] = 'R'; sh[3] = '1';
+        sh[4]  = (uint8_t)(44100u & 0xFFu);
+        sh[5]  = (uint8_t)((44100u >> 8) & 0xFFu);
+        sh[6]  = (uint8_t)((44100u >> 16) & 0xFFu);
+        sh[7]  = (uint8_t)((44100u >> 24) & 0xFFu);
+        sh[8]  = mask;
+        sh[9]  = tracks;
+        sh[10] = tap;
+        sh[11] = 0u;
+        sh[12] = (uint8_t)(frame_bytes & 0xFFu);
+        sh[13] = (uint8_t)((frame_bytes >> 8) & 0xFFu);
+        sh[14] = (uint8_t)((frame_bytes >> 16) & 0xFFu);
+        sh[15] = (uint8_t)((frame_bytes >> 24) & 0xFFu);
+        c->hdr_len = (uint32_t)hn + 16u;
+        c->body_ptr = NULL;
+        c->body_len = 0u;
+        c->stream_base_seq = c->snd_nxt;
+        c->is_rec = true;
+        c->close_after_tx = false;
+        c->fin_sent = false;
+        c->retries = 0u;
+        c->rx_len = 0u;
+        pump_tx(srv, c, now_ms);
         return;
     }
 
@@ -704,7 +819,7 @@ static void handle_ws_rx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint3
         }
         uint32_t total = off + (masked ? 4u : 0u) + plen;
         if (total > S1_MINI_TCP_RX_CAP) {
-            conn_reset(c);
+            conn_reset(srv, c);
             return;
         }
         if (c->rx_len < total) return;
@@ -787,7 +902,7 @@ void s1_mini_tcp_stop(s1_mini_tcp_server_t *srv) {
     if (!srv) return;
     srv->running = false;
     for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
-        conn_reset(&srv->conns[i]);
+        conn_reset(srv, &srv->conns[i]);
     }
 }
 
@@ -819,12 +934,12 @@ static s1_mini_tcp_conn_t *alloc_conn(s1_mini_tcp_server_t *srv, uint32_t now_ms
         }
     }
     if (victim >= 0) {
-        conn_reset(&srv->conns[victim]);
+        conn_reset(srv, &srv->conns[victim]);
         return &srv->conns[victim];
     }
     for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
         const s1_mini_tcp_conn_t *c = &srv->conns[i];
-        bool active_stream = (c->state == S1_TCP_ESTABLISHED && (c->hdr_len + c->body_len) > 0u);
+        bool active_stream = (c->state == S1_TCP_ESTABLISHED && (c->is_rec || (c->hdr_len + c->body_len) > 0u));
         uint32_t age = tcp_elapsed_ms(now_ms, c->last_rx_ms);
         if (!c->is_ws && !active_stream && (victim < 0 || age > oldest)) {
             victim = (int)i;
@@ -834,14 +949,14 @@ static s1_mini_tcp_conn_t *alloc_conn(s1_mini_tcp_server_t *srv, uint32_t now_ms
     if (victim < 0) {
         for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
             uint32_t age = tcp_elapsed_ms(now_ms, srv->conns[i].last_rx_ms);
-            if (!srv->conns[i].is_ws && (victim < 0 || age > oldest)) {
+            if (!srv->conns[i].is_ws && !srv->conns[i].is_rec && (victim < 0 || age > oldest)) {
                 victim = (int)i;
                 oldest = age;
             }
         }
     }
     if (victim < 0) victim = 0;
-    conn_reset(&srv->conns[victim]);
+    conn_reset(srv, &srv->conns[victim]);
     return &srv->conns[victim];
 }
 
@@ -879,7 +994,7 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
     s1_mini_tcp_conn_t *c = find_conn(srv, src_ip, src_port);
 
     if (flags & TCP_FLAG_RST) {
-        if (c) conn_reset(c);
+        if (c) conn_reset(srv, c);
         return;
     }
 
@@ -889,9 +1004,9 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
             c->last_tx_ms = now_ms;
             return;
         }
-        if (c) conn_reset(c);
+        if (c) conn_reset(srv, c);
         c = alloc_conn(srv, now_ms);
-        conn_reset(c);
+        conn_reset(srv, c);
         c->state = S1_TCP_SYN_RCVD;
         c->peer_ip = src_ip;
         c->peer_port = src_port;
@@ -930,7 +1045,19 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
             if (c->state == S1_TCP_ESTABLISHED) {
                 srv->bytes_acked += (uint32_t)adv;
             }
+            uint32_t old_una = c->snd_una;
             c->snd_una = ack;
+            if (c->is_rec && srv->cb.on_rec_consume) {
+                uint32_t old_off = old_una - c->stream_base_seq;
+                uint32_t new_off = c->snd_una - c->stream_base_seq;
+                if (new_off > c->hdr_len) {
+                    uint32_t old_body = (old_off > c->hdr_len) ? (old_off - c->hdr_len) : 0u;
+                    uint32_t new_body = new_off - c->hdr_len;
+                    if (new_body > old_body) {
+                        srv->cb.on_rec_consume(new_body - old_body, srv->cb.ctx);
+                    }
+                }
+            }
             c->retries = 0u;
             c->dup_acks = 0u;
             c->rto_start_ms = now_ms;
@@ -941,14 +1068,14 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
                 if (flags & TCP_FLAG_FIN) {
                     c->rcv_nxt = seq + payload_len + 1u;
                     send_segment(srv, c, c->snd_nxt, c->rcv_nxt, TCP_FLAG_ACK, NULL, 0, false);
-                    conn_reset(c);
+                    conn_reset(srv, c);
                 } else {
                     c->state = S1_TCP_FIN_WAIT_2;
                     c->last_rx_ms = now_ms;
                 }
                 return;
             } else if (c->state == S1_TCP_LAST_ACK && c->snd_una == c->snd_nxt) {
-                conn_reset(c);
+                conn_reset(srv, c);
                 return;
             }
         } else if (adv == 0 && max_adv > 0 && payload_len == 0u && c->state == S1_TCP_ESTABLISHED) {
@@ -965,7 +1092,7 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
         if (flags & TCP_FLAG_FIN) {
             c->rcv_nxt = seq + payload_len + 1u;
             send_segment(srv, c, c->snd_nxt, c->rcv_nxt, TCP_FLAG_ACK, NULL, 0, false);
-            conn_reset(c);
+            conn_reset(srv, c);
         }
         return;
     }
@@ -1021,24 +1148,25 @@ void s1_mini_tcp_poll(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
         uint32_t idle_limit = (c->state == S1_TCP_FIN_WAIT_2) ? 2000u :
                               (c->is_ws ? S1_TCP_WS_IDLE : S1_TCP_HTTP_IDLE);
         if (tcp_elapsed_ms(now_ms, c->last_rx_ms) > idle_limit) {
-            conn_reset(c);
+            conn_reset(srv, c);
             continue;
         }
 
         if (c->state == S1_TCP_SYN_RCVD) {
             if (tcp_elapsed_ms(now_ms, c->last_tx_ms) >= S1_TCP_RTO_MS) {
-                if (++c->retries > S1_TCP_MAX_RETRIES) { conn_reset(c); continue; }
+                if (++c->retries > S1_TCP_MAX_RETRIES) { conn_reset(srv, c); continue; }
                 send_segment(srv, c, c->snd_una, c->rcv_nxt, TCP_FLAG_SYN | TCP_FLAG_ACK, NULL, 0, true);
                 c->last_tx_ms = now_ms;
             }
         } else if (c->state == S1_TCP_FIN_WAIT_1 || c->state == S1_TCP_LAST_ACK) {
             if (tcp_elapsed_ms(now_ms, c->last_tx_ms) >= S1_TCP_RTO_MS) {
-                if (++c->retries > 4u) { conn_reset(c); continue; }
+                if (++c->retries > 4u) { conn_reset(srv, c); continue; }
                 send_segment(srv, c, c->snd_una, c->rcv_nxt, TCP_FLAG_FIN | TCP_FLAG_ACK, NULL, 0, false);
                 c->last_tx_ms = now_ms;
             }
         } else if (c->state == S1_TCP_ESTABLISHED) {
-            uint32_t total = c->is_ws ? (uint32_t)c->ws_tx_len : (c->hdr_len + c->body_len);
+            uint32_t total = c->is_ws ? (uint32_t)c->ws_tx_len
+                           : (c->is_rec ? rec_total_seq(srv, c) : (c->hdr_len + c->body_len));
             uint32_t base  = c->is_ws ? c->ws_tx_base_seq : c->stream_base_seq;
             uint32_t sent  = c->snd_nxt - base;
             uint32_t inflight = c->snd_nxt - c->snd_una;
@@ -1054,10 +1182,17 @@ void s1_mini_tcp_poll(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
             if (rto_ms > 1500u) rto_ms = 1500u;
             uint8_t max_r = c->is_ws ? S1_TCP_WS_MAX_RETRIES : S1_TCP_MAX_RETRIES;
             if (c->snd_nxt != c->snd_una && tcp_elapsed_ms(now_ms, c->rto_start_ms) >= rto_ms) {
-                if (++c->retries > max_r) { conn_reset(c); continue; }
+                if (++c->retries > max_r) { conn_reset(srv, c); continue; }
                 c->snd_nxt = c->snd_una;
                 c->rto_start_ms = now_ms;
                 pump_tx(srv, c, now_ms);
+            } else if (c->is_rec) {
+                uint32_t avail_unsent = (total > sent) ? (total - sent) : 0u;
+                if (inflight < wnd_cap && avail_unsent > 0u &&
+                    (avail_unsent >= mss || sent < c->hdr_len ||
+                     tcp_elapsed_ms(now_ms, c->last_tx_ms) >= 12u)) {
+                    pump_tx(srv, c, now_ms);
+                }
             } else if (total > 0u && sent < total && inflight < wnd_cap &&
                        tcp_elapsed_ms(now_ms, c->last_tx_ms) >= S1_TCP_PACE_MS) {
                 pump_tx(srv, c, now_ms);
@@ -1114,7 +1249,18 @@ bool s1_mini_tcp_is_streaming(const s1_mini_tcp_server_t *srv) {
     if (!srv || !srv->running) return false;
     for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
         const s1_mini_tcp_conn_t *c = &srv->conns[i];
-        if (c->state == S1_TCP_ESTABLISHED && !c->is_ws && c->body_len > 1024u) {
+        if (c->state == S1_TCP_ESTABLISHED && !c->is_ws && !c->is_rec && c->body_len > 1024u) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool s1_mini_tcp_is_recording(const s1_mini_tcp_server_t *srv) {
+    if (!srv || !srv->running) return false;
+    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+        const s1_mini_tcp_conn_t *c = &srv->conns[i];
+        if (c->state == S1_TCP_ESTABLISHED && c->is_rec) {
             return true;
         }
     }
@@ -1128,7 +1274,8 @@ bool s1_mini_tcp_has_pending_mac(const s1_mini_tcp_server_t *srv, const uint8_t 
         if (c->state == S1_TCP_CLOSED || memcmp(c->peer_mac, mac, 6u) != 0) continue;
         if (c->snd_nxt != c->snd_una) return true;
         if (c->state == S1_TCP_ESTABLISHED) {
-            uint32_t total = c->is_ws ? (uint32_t)c->ws_tx_len : (c->hdr_len + c->body_len);
+            uint32_t total = c->is_ws ? (uint32_t)c->ws_tx_len
+                           : (c->is_rec ? rec_total_seq(srv, c) : (c->hdr_len + c->body_len));
             uint32_t base  = c->is_ws ? c->ws_tx_base_seq : c->stream_base_seq;
             if ((c->snd_nxt - base) < total) return true;
         }
@@ -1169,10 +1316,11 @@ void s1_mini_tcp_poke_mac(s1_mini_tcp_server_t *srv, const uint8_t mac[6], uint3
                 c->rto_start_ms = now_ms;
                 pump_tx(srv, c, now_ms);
             } else {
-                uint32_t total = c->is_ws ? (uint32_t)c->ws_tx_len : (c->hdr_len + c->body_len);
+                uint32_t total = c->is_ws ? (uint32_t)c->ws_tx_len
+                               : (c->is_rec ? rec_total_seq(srv, c) : (c->hdr_len + c->body_len));
                 uint32_t base  = c->is_ws ? c->ws_tx_base_seq : c->stream_base_seq;
                 if ((total > 0u && (c->snd_nxt - base) < total) ||
-                    (!c->is_ws && c->close_after_tx && !c->fin_sent)) {
+                    (!c->is_ws && !c->is_rec && c->close_after_tx && !c->fin_sent)) {
                     pump_tx(srv, c, now_ms);
                 }
             }

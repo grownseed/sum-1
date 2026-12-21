@@ -329,7 +329,22 @@ typedef struct {
 
     /* Shared YIN analysis scratch for per-channel Auto-Tune (used inside ALNK0 ISR) */
     s1_at_scratch_t   at_scratch;
+
+    /* Lock-free SPSC PCM recorder state (ring buffer lives in file-scope .bss) */
+    volatile uint8_t  rec_mask;
+    volatile uint8_t  rec_tap;
+    volatile uint8_t  rec_tracks;
+    volatile uint32_t rec_w;
+    volatile uint32_t rec_r;
+    volatile uint32_t rec_drops;
 } s1_mixer_t;
+
+#define S1_REC_RING_BYTES 65536u
+#define S1_REC_RING_MASK  (S1_REC_RING_BYTES - 1u)
+#define S1_REC_BIT_MST    0x01u
+#define S1_REC_BIT_CH(c)  (1u << ((c) + 1u))
+#define S1_REC_TAP_POST   0u
+#define S1_REC_TAP_PRE    1u
 
 void s1_mixer_init(s1_mixer_t *m);
 void s1_mixer_reset_fx_slot(s1_fx_slot_t *slot, uint8_t fx_id);
@@ -376,5 +391,12 @@ const char *s1_low_cut_name(uint8_t lc);
 void s1_eq_format_frq(uint8_t frq, char *out, size_t cap);
 void s1_duck_format_src(uint8_t src, char *out, size_t cap);
 void s1_duck_format_rel(uint8_t rel, char *out, size_t cap);
+
+/* Lock-free SPSC lossless 44.1 kHz / 16-bit stereo PCM recorder */
+bool     s1_mixer_rec_start(s1_mixer_t *m, uint8_t mask, uint8_t tap);
+void     s1_mixer_rec_stop(s1_mixer_t *m);
+uint32_t s1_mixer_rec_avail(const s1_mixer_t *m);
+uint32_t s1_mixer_rec_peek(const s1_mixer_t *m, uint32_t offset, uint8_t *dst, uint32_t len);
+void     s1_mixer_rec_consume(s1_mixer_t *m, uint32_t bytes);
 
 #endif /* S1_MIXER_H */
