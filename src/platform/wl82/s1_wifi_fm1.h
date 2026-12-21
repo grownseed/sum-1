@@ -157,7 +157,9 @@ static struct {
     bool                ap_tx_deferred;
     bool                rec_mode;
     uint8_t             rec_target_idx;
+    uint8_t             rec_min_idx;
     uint8_t             rec_clean_s;
+    uint32_t            rec_tx_prev;
     char                status[28];
 } g_s1w;
 
@@ -1126,11 +1128,13 @@ static void s1_wifi_poll(void) {
             uint32_t fails = fm1_wifi_mac_rd(0x170Cu) & 0xFFFFu;
             g_s1w.mac_tx_fail += fails;
             if (g_s1w.rec_mode) {
-                if (fails >= 3u) {
-                    if (g_s1w.tx_rate_idx > 4u) g_s1w.tx_rate_idx--; /* down to ofdm6 */
+                uint32_t sent = g_s1w.tx_cnt - g_s1w.rec_tx_prev;
+                g_s1w.rec_tx_prev = g_s1w.tx_cnt;
+                if (fails >= 12u && (sent == 0u || fails * 20u >= sent)) {
+                    if (g_s1w.tx_rate_idx > g_s1w.rec_min_idx) g_s1w.tx_rate_idx--;
                     g_s1w.rec_clean_s = 0u;
-                } else if (fails == 0u && g_s1w.tx_rate_idx < g_s1w.rec_target_idx) {
-                    if (++g_s1w.rec_clean_s >= 5u) {
+                } else if (fails <= 2u && g_s1w.tx_rate_idx < g_s1w.rec_target_idx) {
+                    if (++g_s1w.rec_clean_s >= 3u) {
                         g_s1w.tx_rate_idx++;
                         g_s1w.rec_clean_s = 0u;
                     }
@@ -1210,16 +1214,19 @@ static void s1_wifi_bench_step(uint32_t now) {
     }
 }
 
-static void s1_wifi_set_rec_mode(bool on, uint8_t tracks) {
+static void s1_wifi_set_rec_mode(bool on, uint8_t frame_bytes) {
     if (on) {
-        uint8_t tgt = (tracks >= 3u) ? 7u : 6u; /* ofdm54 for 3-5 tracks, ofdm24 for 1-2 */
+        bool heavy = (frame_bytes >= 10u); /* >= 441 KB/s (e.g. 3+ ST or 2 ST + 2 MO) */
+        uint8_t tgt = heavy ? 7u : 6u;     /* ofdm54 for heavy, ofdm24 for light */
         g_s1w.rec_mode       = true;
         g_s1w.rec_target_idx = tgt;
+        g_s1w.rec_min_idx    = heavy ? 5u : 4u; /* ofdm12 floor for heavy, ofdm6 for light */
         g_s1w.rec_clean_s    = 0u;
+        g_s1w.rec_tx_prev    = g_s1w.tx_cnt;
         g_s1w.tx_rate_idx    = tgt;
         g_s1w.tx_rate_lock   = 1u;
         g_s1w.slow_until_ms  = 0u;
-        s1_mini_tcp_set_tuning(&g_s1w.tcp, 1360u, 6u);
+        s1_mini_tcp_set_tuning(&g_s1w.tcp, 1360u, heavy ? 10u : 8u);
     } else {
         g_s1w.rec_mode       = false;
         g_s1w.rec_clean_s    = 0u;

@@ -341,7 +341,8 @@ static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t n
     uint32_t max_w = eff_wnd_segs(srv) * (uint32_t)mss;
     if (wnd_cap > max_w) wnd_cap = max_w;
 
-    for (uint8_t burst = 0u; burst < 4u; burst++) {
+    uint8_t max_burst = c->is_rec ? 8u : 4u;
+    for (uint8_t burst = 0u; burst < max_burst; burst++) {
         uint32_t inflight = c->snd_nxt - c->snd_una;
         uint32_t sent = c->snd_nxt - c->stream_base_seq;
         if (inflight >= wnd_cap || sent >= total) break;
@@ -583,9 +584,10 @@ static void handle_http_request(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c
         return;
     }
 
-    /* 3a. GET /api/rec[?mask=N&tap=post|pre] — live lossless 44.1 kHz / 16-bit stereo PCM stream */
+    /* 3a. GET /api/rec[?mask=N&mono=M&tap=post|pre] — live lossless 44.1 kHz / 16-bit PCM stream */
     if (strcmp(path, "/api/rec") == 0 || strncmp(path, "/api/rec?", 9) == 0) {
         uint8_t mask = 1u;
+        uint8_t mono_mask = 0u;
         uint8_t tap = 0u;
         const char *qm = strstr(path, "mask=");
         if (qm) {
@@ -593,11 +595,17 @@ static void handle_http_request(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c
             for (qm += 5; *qm >= '0' && *qm <= '9'; qm++) v = v * 10u + (uint32_t)(*qm - '0');
             mask = (uint8_t)(v & 0x1Fu);
         }
+        const char *qmo = strstr(path, "mono=");
+        if (qmo) {
+            uint32_t v = 0u;
+            for (qmo += 5; *qmo >= '0' && *qmo <= '9'; qmo++) v = v * 10u + (uint32_t)(*qmo - '0');
+            mono_mask = (uint8_t)(v & mask);
+        }
         if (strstr(path, "tap=pre") != NULL) tap = 1u;
         if (mask == 0u || !srv->cb.on_rec_start || !srv->cb.on_rec_avail ||
             !srv->cb.on_rec_peek || !srv->cb.on_rec_consume ||
             s1_mini_tcp_is_recording(srv) ||
-            !srv->cb.on_rec_start(mask, tap, srv->cb.ctx)) {
+            !srv->cb.on_rec_start(mask, mono_mask, tap, srv->cb.ctx)) {
             static const char k_busy[] = "{\"ok\":false,\"err\":\"busy\"}";
             char hdr[192];
             snprintf(hdr, sizeof(hdr),
@@ -614,8 +622,13 @@ static void handle_http_request(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c
             return;
         }
         uint8_t tracks = 0u;
+        uint32_t frame_bytes = 0u;
         for (uint8_t b = 0u; b < 5u; b++) {
-            if (mask & (1u << b)) tracks++;
+            uint8_t bit = (uint8_t)(1u << b);
+            if (mask & bit) {
+                tracks++;
+                frame_bytes += (mono_mask & bit) ? 2u : 4u;
+            }
         }
         int hn = snprintf(c->hdr_buf, S1_MINI_TCP_HDR_CAP - 16u,
                           "HTTP/1.1 200 OK\r\n"
@@ -624,14 +637,14 @@ static void handle_http_request(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c
                           "Access-Control-Allow-Origin: *\r\n"
                           "X-S1-Rec-Rate: 44100\r\n"
                           "X-S1-Rec-Mask: %u\r\n"
+                          "X-S1-Rec-Mono: %u\r\n"
                           "X-S1-Rec-Tracks: %u\r\n"
                           "X-S1-Rec-Tap: %s\r\n"
                           "Connection: close\r\n\r\n",
-                          (unsigned)mask, (unsigned)tracks, tap ? "pre" : "post");
+                          (unsigned)mask, (unsigned)mono_mask, (unsigned)tracks, tap ? "pre" : "post");
         if (hn < 0) hn = 0;
         if ((uint32_t)hn > S1_MINI_TCP_HDR_CAP - 16u) hn = (int)(S1_MINI_TCP_HDR_CAP - 16u);
         uint8_t *sh = (uint8_t *)c->hdr_buf + hn;
-        uint32_t frame_bytes = (uint32_t)tracks * 4u;
         sh[0]  = 'S'; sh[1] = '1'; sh[2] = 'R'; sh[3] = '1';
         sh[4]  = (uint8_t)(44100u & 0xFFu);
         sh[5]  = (uint8_t)((44100u >> 8) & 0xFFu);
@@ -640,7 +653,7 @@ static void handle_http_request(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c
         sh[8]  = mask;
         sh[9]  = tracks;
         sh[10] = tap;
-        sh[11] = 0u;
+        sh[11] = mono_mask;
         sh[12] = (uint8_t)(frame_bytes & 0xFFu);
         sh[13] = (uint8_t)((frame_bytes >> 8) & 0xFFu);
         sh[14] = (uint8_t)((frame_bytes >> 16) & 0xFFu);
@@ -893,7 +906,7 @@ void s1_mini_tcp_set_tuning(s1_mini_tcp_server_t *srv, uint16_t mss, uint8_t wnd
         srv->tx_mss = mss;
     }
     if (wnd_segs > 0u) {
-        if (wnd_segs > 8u) wnd_segs = 8u;
+        if (wnd_segs > 12u) wnd_segs = 12u;
         srv->wnd_segs = wnd_segs;
     }
 }
@@ -1176,7 +1189,7 @@ void s1_mini_tcp_poll(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
             uint32_t max_w = c->is_ws ? S1_MINI_TCP_WS_TX_CAP : (eff_wnd_segs(srv) * (uint32_t)mss);
             if (wnd_cap > max_w) wnd_cap = max_w;
 
-            uint32_t base_rto = c->is_ws ? S1_TCP_WS_RTO_MS : S1_TCP_RTO_MS;
+            uint32_t base_rto = c->is_rec ? 80u : (c->is_ws ? S1_TCP_WS_RTO_MS : S1_TCP_RTO_MS);
             uint32_t shift = (c->retries < 4u) ? (uint32_t)c->retries : 4u;
             uint32_t rto_ms = base_rto << shift;
             if (rto_ms > 1500u) rto_ms = 1500u;

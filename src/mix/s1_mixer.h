@@ -332,15 +332,18 @@ typedef struct {
 
     /* Lock-free SPSC PCM recorder state (ring buffer lives in file-scope .bss) */
     volatile uint8_t  rec_mask;
+    volatile uint8_t  rec_mono_mask;
     volatile uint8_t  rec_tap;
     volatile uint8_t  rec_tracks;
+    volatile uint8_t  rec_frame_bytes;
     volatile uint32_t rec_w;
     volatile uint32_t rec_r;
+    uint32_t          rec_w_pos;
+    uint32_t          rec_r_pos;
     volatile uint32_t rec_drops;
 } s1_mixer_t;
 
-#define S1_REC_RING_BYTES 65536u
-#define S1_REC_RING_MASK  (S1_REC_RING_BYTES - 1u)
+#define S1_REC_RING_BYTES 114688u /* 112 KiB: ~163 ms @ 4 ST (705.6 KB/s), ~650 ms @ 1 ST */
 #define S1_REC_BIT_MST    0x01u
 #define S1_REC_BIT_CH(c)  (1u << ((c) + 1u))
 #define S1_REC_TAP_POST   0u
@@ -392,8 +395,8 @@ void s1_eq_format_frq(uint8_t frq, char *out, size_t cap);
 void s1_duck_format_src(uint8_t src, char *out, size_t cap);
 void s1_duck_format_rel(uint8_t rel, char *out, size_t cap);
 
-/* Lock-free SPSC lossless 44.1 kHz / 16-bit stereo PCM recorder */
-bool     s1_mixer_rec_start(s1_mixer_t *m, uint8_t mask, uint8_t tap);
+/* Lock-free SPSC lossless 44.1 kHz / 16-bit stereo+mono PCM recorder */
+bool     s1_mixer_rec_start(s1_mixer_t *m, uint8_t mask, uint8_t mono_mask, uint8_t tap);
 void     s1_mixer_rec_stop(s1_mixer_t *m);
 uint32_t s1_mixer_rec_avail(const s1_mixer_t *m);
 uint32_t s1_mixer_rec_peek(const s1_mixer_t *m, uint32_t offset, uint8_t *dst, uint32_t len);

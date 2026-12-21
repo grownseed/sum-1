@@ -36,7 +36,7 @@ typedef struct {
     void     (*on_ws_packet)(uint8_t conn_id, const uint8_t *data, size_t len, void *ctx);
     bool     (*on_wifi_provision)(const char *ssid, const char *pass, void *ctx);
     void     (*on_get_status_json)(char *buf, size_t cap, void *ctx);
-    bool     (*on_rec_start)(uint8_t mask, uint8_t tap, void *ctx);
+    bool     (*on_rec_start)(uint8_t mask, uint8_t mono_mask, uint8_t tap, void *ctx);
     void     (*on_rec_stop)(void *ctx);
     uint32_t (*on_rec_avail)(void *ctx);
     uint32_t (*on_rec_peek)(uint32_t offset, uint8_t *dst, uint32_t len, void *ctx);

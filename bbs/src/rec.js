@@ -33,15 +33,24 @@ export function parseRecHeader(bytes) {
   const mask = bytes[8] & 0x1f;
   const numTracks = bytes[9];
   const tap = bytes[10] ? 'pre' : 'post';
+  const monoMask = bytes[11] & mask;
   const frameBytes = dv.getUint32(12, true);
   const trackNames = [];
+  const trackChannels = [];
+  let expectedFrameBytes = 0;
   for (let b = 0; b < 5; b++) {
-    if (mask & (1 << b)) trackNames.push(REC_TRACK_NAMES[b]);
+    const bit = 1 << b;
+    if (mask & bit) {
+      const ch = (monoMask & bit) ? 1 : 2;
+      trackNames.push(REC_TRACK_NAMES[b]);
+      trackChannels.push(ch);
+      expectedFrameBytes += ch * 2;
+    }
   }
-  if (numTracks === 0 || trackNames.length !== numTracks || frameBytes !== numTracks * 4) {
+  if (numTracks === 0 || trackNames.length !== numTracks || frameBytes !== expectedFrameBytes) {
     return null;
   }
-  return { sampleRate, mask, numTracks, tap, frameBytes, trackNames };
+  return { sampleRate, mask, monoMask, numTracks, tap, frameBytes, trackNames, trackChannels };
 }
 
 export class RecDemuxer {
@@ -50,6 +59,8 @@ export class RecDemuxer {
     this.numTracks = header.numTracks;
     this.frameBytes = header.frameBytes;
     this.trackNames = header.trackNames;
+    this.trackChannels = header.trackChannels || Array.from({ length: this.numTracks }, () => 2);
+    this.trackBytes = this.trackChannels.map((c) => c * 2);
     this.chunks = Array.from({ length: this.numTracks }, () => []);
     this.carry = new Uint8Array(0);
     this.totalFrames = 0;
@@ -70,18 +81,28 @@ export class RecDemuxer {
       if (this.numTracks === 1) {
         this.chunks[0].push(buf.slice(0, used));
       } else {
-        const out = Array.from({ length: this.numTracks }, () => new Uint8Array(frames * 4));
+        const tb = this.trackBytes;
+        const out = tb.map((n) => new Uint8Array(frames * n));
         const fb = this.frameBytes;
+        const offsets = new Array(this.numTracks);
+        let cur = 0;
+        for (let t = 0; t < this.numTracks; t++) {
+          offsets[t] = cur;
+          cur += tb[t];
+        }
         for (let f = 0; f < frames; f++) {
           const base = f * fb;
-          const dstOff = f * 4;
           for (let t = 0; t < this.numTracks; t++) {
-            const s = base + t * 4;
+            const n = tb[t];
+            const s = base + offsets[t];
             const d = out[t];
+            const dstOff = f * n;
             d[dstOff] = buf[s];
             d[dstOff + 1] = buf[s + 1];
-            d[dstOff + 2] = buf[s + 2];
-            d[dstOff + 3] = buf[s + 3];
+            if (n === 4) {
+              d[dstOff + 2] = buf[s + 2];
+              d[dstOff + 3] = buf[s + 3];
+            }
           }
         }
         for (let t = 0; t < this.numTracks; t++) {
@@ -95,25 +116,26 @@ export class RecDemuxer {
     return frames;
   }
 
-  trackPcmBytes() {
-    return this.totalFrames * 4;
+  trackPcmBytes(idx = 0) {
+    return this.totalFrames * (this.trackBytes[idx] || 4);
   }
 }
 
-export function buildWavBlobParts(chunks, pcmBytes, sampleRate = 44100) {
+export function buildWavBlobParts(chunks, pcmBytes, sampleRate = 44100, channels = 2) {
   const hdr = new Uint8Array(44);
   const dv = new DataView(hdr.buffer);
-  const byteRate = sampleRate * 4; // stereo 16-bit
+  const blockAlign = channels * 2;
+  const byteRate = sampleRate * blockAlign;
   hdr.set([0x52, 0x49, 0x46, 0x46], 0); // RIFF
   dv.setUint32(4, 36 + pcmBytes, true);
   hdr.set([0x57, 0x41, 0x56, 0x45], 8); // WAVE
   hdr.set([0x66, 0x6d, 0x74, 0x20], 12); // fmt 
   dv.setUint32(16, 16, true); // PCM chunk size
   dv.setUint16(20, 1, true); // PCM format
-  dv.setUint16(22, 2, true); // stereo
+  dv.setUint16(22, channels, true);
   dv.setUint32(24, sampleRate, true);
   dv.setUint32(28, byteRate, true);
-  dv.setUint16(32, 4, true); // block align
+  dv.setUint16(32, blockAlign, true);
   dv.setUint16(34, 16, true); // bits per sample
   hdr.set([0x64, 0x61, 0x74, 0x61], 36); // data
   dv.setUint32(40, pcmBytes, true);

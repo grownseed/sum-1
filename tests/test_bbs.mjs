@@ -801,6 +801,48 @@ assert.ok(swSrc.includes('./index.html'), 'Service worker must precache ./index.
   assert.equal(zdv.getUint32(zBytes.length - 22, true), 0x06054b50); // EOCD
   assert.equal(zdv.getUint16(zBytes.length - 12, true), 2);
   assert.match(formatRecStamp(new Date(2026, 11, 21, 9, 5, 3)), /^20261221-090503$/);
+
+  // Mixed stereo + mono S1R1 stream (MST ST + CH1 ST + CH2 MO = 10 B/frame)
+  const mHdr = new Uint8Array(REC_HEADER_BYTES);
+  const mhdv = new DataView(mHdr.buffer);
+  mHdr.set([0x53, 0x31, 0x52, 0x31], 0);
+  mhdv.setUint32(4, 44100, true);
+  mHdr[8] = 0b00111; // MST + CH1 + CH2
+  mHdr[9] = 3;
+  mHdr[10] = 0;
+  mHdr[11] = 0b00100; // CH2 mono
+  mhdv.setUint32(12, 10, true);
+  const mParsed = parseRecHeader(mHdr);
+  assert.ok(mParsed);
+  assert.equal(mParsed.monoMask, 0b00100);
+  assert.equal(mParsed.frameBytes, 10);
+  assert.deepEqual(mParsed.trackChannels, [2, 2, 1]);
+
+  const mRaw = new Uint8Array(10 * 10);
+  for (let f = 0; f < 10; f++) {
+    const base = f * 10;
+    mRaw[base + 0] = f; mRaw[base + 1] = 1; mRaw[base + 2] = f + 10; mRaw[base + 3] = 2;
+    mRaw[base + 4] = f; mRaw[base + 5] = 3; mRaw[base + 6] = f + 20; mRaw[base + 7] = 4;
+    mRaw[base + 8] = f + 30; mRaw[base + 9] = 5;
+  }
+  const mDmx = new RecDemuxer(mParsed);
+  mDmx.push(mRaw.subarray(0, 13));
+  mDmx.push(mRaw.subarray(13, 47));
+  mDmx.push(mRaw.subarray(47));
+  assert.equal(mDmx.totalFrames, 10);
+  assert.equal(mDmx.trackPcmBytes(0), 40);
+  assert.equal(mDmx.trackPcmBytes(2), 20);
+  const ch2Pcm = concat(mDmx.chunks[2]);
+  assert.equal(ch2Pcm.length, 20);
+  for (let f = 0; f < 10; f++) {
+    assert.deepEqual([...ch2Pcm.subarray(f * 2, f * 2 + 2)], [f + 30, 5]);
+  }
+  const mWav = concat(buildWavBlobParts(mDmx.chunks[2], 20, 44100, 1));
+  const mwdv = new DataView(mWav.buffer);
+  assert.equal(mWav.length, 64);
+  assert.equal(mwdv.getUint16(22, true), 1); // mono
+  assert.equal(mwdv.getUint32(28, true), 88200); // byteRate = 44100 * 2
+  assert.equal(mwdv.getUint16(32, true), 2); // blockAlign
 }
 
 console.log(`PASS: SUM-1 BBS & protocol tests (gzip=${(gzBytes.length / 1024).toFixed(1)} kB)`);

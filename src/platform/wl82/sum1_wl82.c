@@ -786,10 +786,10 @@ static bool s1_net_wifi_provision_cb(const char *ssid, const char *pass, void *c
     return ok;
 }
 
-static bool s1_net_rec_start_cb(uint8_t mask, uint8_t tap, void *ctx) {
-    if (!s1_mixer_rec_start(&g_s1_mixer, mask, tap)) return false;
+static bool s1_net_rec_start_cb(uint8_t mask, uint8_t mono_mask, uint8_t tap, void *ctx) {
+    if (!s1_mixer_rec_start(&g_s1_mixer, mask, mono_mask, tap)) return false;
     if (ctx == (void *)1) {
-        s1_wifi_set_rec_mode(true, g_s1_mixer.rec_tracks);
+        s1_wifi_set_rec_mode(true, g_s1_mixer.rec_frame_bytes);
     }
     return true;
 }
@@ -827,7 +827,7 @@ static void s1_net_status_json_cb(char *buf, size_t cap, void *ctx) {
              "\"wifi_mode\":%u,\"wifi_link\":%u,\"usb_host\":%u,"
              "\"ble_on\":%u,\"ble_conn\":%u,\"ble_name\":\"%s\","
              "\"bpm\":%u,\"ws_clients\":%u,\"isr_max_us\":%u,\"alnk_max_us\":%u,"
-             "\"rec\":%u,\"rec_mask\":%u,\"rec_drops\":%u}",
+             "\"rec\":%u,\"rec_mask\":%u,\"rec_mono\":%u,\"rec_drops\":%u,\"wifi_rate\":%u}",
              S1_VERSION,
              sys.wifi_ip_str ? sys.wifi_ip_str : "0.0.0.0",
              (unsigned)sys.wifi_mode, (unsigned)sys.wifi_link, (unsigned)sys.usb_in_host,
@@ -837,7 +837,9 @@ static void s1_net_status_json_cb(char *buf, size_t cap, void *ctx) {
              (unsigned)sys.isr_max_us, (unsigned)sys.alnk_max_us,
              (unsigned)(g_s1_mixer.rec_mask ? 1u : 0u),
              (unsigned)g_s1_mixer.rec_mask,
-             (unsigned)g_s1_mixer.rec_drops);
+             (unsigned)g_s1_mixer.rec_mono_mask,
+             (unsigned)g_s1_mixer.rec_drops,
+             (unsigned)g_s1w.tx_rate_idx);
 }
 
 static void s1_sx_rx_feed_pkt(s1_sx_rx_t *rx, uint32_t pkt, s1_bbs_src_t src, uint32_t now_ms) {
@@ -1918,8 +1920,9 @@ static void s1_main(void) {
         if ((uint32_t)(now - last_meters_ms) >= 60u) {
             last_meters_ms = now;
             if (s1_bbs_has_clients()) {
-                bool wifi_stream = s1_mini_tcp_is_streaming(&g_s1w.tcp);
-                bool ncm_stream  = !s1h_active() && s1_usb_ncm_is_streaming(&g_s1_ncm);
+                bool wifi_stream    = s1_mini_tcp_is_streaming(&g_s1w.tcp);
+                bool wifi_rec_heavy = s1_mini_tcp_is_recording(&g_s1w.tcp) && (g_s1_mixer.rec_frame_bytes >= 10u);
+                bool ncm_stream     = !s1h_active() && s1_usb_ncm_is_streaming(&g_s1_ncm);
 
                 if (g_hw_dirty_mask) {
                     uint8_t snap[S1_PKT_CH_SNAP_LEN];
@@ -1949,7 +1952,7 @@ static void s1_main(void) {
                 s1_sys_status_t sys;
                 s1_fill_sys_status(&sys);
                 if (s1_proto_pack_meters(mpkt, ++g_bbs_meter_seq, &g_s1_mixer, &g_s1_ui, &sys) > 0u) {
-                    if (g_s1w.tcp.running && !wifi_stream) {
+                    if (g_s1w.tcp.running && !wifi_stream && !wifi_rec_heavy) {
                         (void)s1_mini_tcp_broadcast_bin(&g_s1w.tcp, mpkt, S1_PKT_METERS_LEN, now);
                     }
                     if (!s1h_active() && g_s1_ncm.running && usb_ncm_ready() && !ncm_stream) {
@@ -1973,7 +1976,7 @@ static void s1_main(void) {
                     g_diag_dirty = 0u;
                     uint8_t dpkt[S1_PKT_DIAG_LEN];
                     if (s1_proto_pack_sys_diag(dpkt, &g_s1_mixer, &s1h_sched, &sys) > 0u) {
-                        if (g_s1w.tcp.running && !wifi_stream) {
+                        if (g_s1w.tcp.running && !wifi_stream && !wifi_rec_heavy) {
                             (void)s1_mini_tcp_broadcast_bin(&g_s1w.tcp, dpkt, S1_PKT_DIAG_LEN, now);
                         }
                         if (!s1h_active() && g_s1_ncm.running && usb_ncm_ready() && !ncm_stream) {
@@ -2008,6 +2011,7 @@ static void s1_main(void) {
                               (!s1h_active() && s1_usb_ncm_is_streaming(&g_s1_ncm));
         bool rec_streaming  = s1_mini_tcp_is_recording(&g_s1w.tcp) ||
                               (!s1h_active() && s1_mini_tcp_is_recording(&g_s1_ncm.tcp));
+        bool rec_heavy      = rec_streaming && (g_s1_mixer.rec_frame_bytes >= 10u);
         bool meters_quiet = (g_s1_mixer.master_peak_l < 64u && g_s1_mixer.master_peak_r < 64u);
         for (uint32_t c = 0u; c < S1_MAX_CH && meters_quiet; c++) {
             if (g_s1_mixer.ch[c].peak_l >= 64u || g_s1_mixer.ch[c].peak_r >= 64u) {
@@ -2020,8 +2024,9 @@ static void s1_main(void) {
                          ((uint32_t)(now - last_ui_act_ms) >= 500u);
         uint32_t draw_period = splash_active ? 33u :
                                (http_streaming ? 250u :
-                                (ui_static ? 200u :
-                                 (g_s1_diag.alnk_last_us > 3500u ? 100u : 66u)));
+                                (rec_heavy ? 150u :
+                                 (ui_static ? 200u :
+                                  (g_s1_diag.alnk_last_us > 3500u ? 100u : 66u))));
         if ((uint32_t)(now - last_draw_ms) >= draw_period) {
             last_draw_ms = now;
             if (splash_active) {

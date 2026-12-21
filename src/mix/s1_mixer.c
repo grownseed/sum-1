@@ -1094,42 +1094,54 @@ static __attribute__((noinline)) void rec_capture_pre_block(const int32_t *l32, 
     }
 }
 
+static inline uint32_t rec_wr_i16(uint32_t p, int16_t v) {
+    s_rec_ring[p]      = (uint8_t)((uint16_t)v & 0xFFu);
+    s_rec_ring[p + 1u] = (uint8_t)((uint16_t)v >> 8);
+    p += 2u;
+    if (p >= S1_REC_RING_BYTES) p = 0u;
+    return p;
+}
+
 static __attribute__((noinline)) void rec_push_block(s1_mixer_t *m, uint8_t rec_mask,
-                                                     uint8_t rec_tracks,
+                                                     uint8_t rec_mono_mask,
+                                                     uint8_t rec_frame_bytes,
                                                      const int32_t *outp, uint32_t n) {
-    if (!rec_mask || rec_tracks == 0u || n == 0u) return;
+    if (!rec_mask || rec_frame_bytes == 0u || n == 0u) return;
     uint32_t w = m->rec_w;
     uint32_t r = m->rec_r;
-    uint32_t need = n * (uint32_t)rec_tracks * 4u;
+    uint32_t need = n * (uint32_t)rec_frame_bytes;
     if ((S1_REC_RING_BYTES - (w - r)) < need) {
         m->rec_drops += n;
         return;
     }
+    uint32_t p = m->rec_w_pos;
     for (uint32_t i = 0u; i < n; i++) {
         if (rec_mask & S1_REC_BIT_MST) {
             int16_t ml = (int16_t)clamp32(outp[i * 2u] >> 8, -32768, 32767);
             int16_t mr = (int16_t)clamp32(outp[i * 2u + 1u] >> 8, -32768, 32767);
-            uint32_t p = w & S1_REC_RING_MASK;
-            s_rec_ring[p] = (uint8_t)((uint16_t)ml & 0xFFu);
-            s_rec_ring[(p + 1u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)ml >> 8);
-            s_rec_ring[(p + 2u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)mr & 0xFFu);
-            s_rec_ring[(p + 3u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)mr >> 8);
-            w += 4u;
+            if (rec_mono_mask & S1_REC_BIT_MST) {
+                p = rec_wr_i16(p, (int16_t)(((int32_t)ml + (int32_t)mr) >> 1));
+            } else {
+                p = rec_wr_i16(p, ml);
+                p = rec_wr_i16(p, mr);
+            }
         }
         for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
-            if (!(rec_mask & S1_REC_BIT_CH(ch))) continue;
+            uint8_t bit = (uint8_t)S1_REC_BIT_CH(ch);
+            if (!(rec_mask & bit)) continue;
             int16_t sl = s_rec_ch_l[ch][i];
             int16_t sr = s_rec_ch_r[ch][i];
-            uint32_t p = w & S1_REC_RING_MASK;
-            s_rec_ring[p] = (uint8_t)((uint16_t)sl & 0xFFu);
-            s_rec_ring[(p + 1u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)sl >> 8);
-            s_rec_ring[(p + 2u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)sr & 0xFFu);
-            s_rec_ring[(p + 3u) & S1_REC_RING_MASK] = (uint8_t)((uint16_t)sr >> 8);
-            w += 4u;
+            if (rec_mono_mask & bit) {
+                p = rec_wr_i16(p, (int16_t)(((int32_t)sl + (int32_t)sr) >> 1));
+            } else {
+                p = rec_wr_i16(p, sl);
+                p = rec_wr_i16(p, sr);
+            }
         }
     }
+    m->rec_w_pos = p;
     __asm__ volatile("" ::: "memory");
-    m->rec_w = w;
+    m->rec_w = w + need;
 }
 
 static S1_RAMFN uint32_t resample_ch_block(s1_mix_ch_t *c, uint32_t *step_q16,
@@ -1708,9 +1720,10 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
     s1_duck_snap_t dcfg;
     S1_FAR(duck_snap_cfg)(m, &dcfg);
 
-    uint8_t rec_mask   = m->rec_mask;
-    uint8_t rec_tap    = m->rec_tap;
-    uint8_t rec_tracks = m->rec_tracks;
+    uint8_t rec_mask        = m->rec_mask;
+    uint8_t rec_mono_mask   = m->rec_mono_mask;
+    uint8_t rec_tap         = m->rec_tap;
+    uint8_t rec_frame_bytes = m->rec_frame_bytes;
 
     int32_t m_pot  = (!m->dac_enabled || m->master_mute) ? 0 : level_to_gain_q15(m->master_vol);
     int32_t m_trim = level_to_gain_q15(m->master_trim);
@@ -2070,7 +2083,7 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
             m->master_cur_gr   = m_cgr;
             m->master_fade_q20 = fade_q20;
             if (rec_mask != 0u) {
-                S1_FAR(rec_push_block)(m, rec_mask, rec_tracks, outp, n);
+                S1_FAR(rec_push_block)(m, rec_mask, rec_mono_mask, rec_frame_bytes, outp, n);
             }
         }
     }
@@ -2262,23 +2275,33 @@ void s1_duck_format_rel(uint8_t rel, char *out, size_t cap) {
     }
 }
 
-bool s1_mixer_rec_start(s1_mixer_t *m, uint8_t mask, uint8_t tap) {
+bool s1_mixer_rec_start(s1_mixer_t *m, uint8_t mask, uint8_t mono_mask, uint8_t tap) {
     if (!m) return false;
     mask &= 0x1Fu;
     if (mask == 0u) return false;
+    mono_mask &= mask;
     uint8_t tracks = 0u;
+    uint8_t frame_bytes = 0u;
     for (uint8_t b = 0u; b < 5u; b++) {
-        if (mask & (1u << b)) tracks++;
+        uint8_t bit = (uint8_t)(1u << b);
+        if (mask & bit) {
+            tracks++;
+            frame_bytes = (uint8_t)(frame_bytes + ((mono_mask & bit) ? 2u : 4u));
+        }
     }
-    m->rec_mask   = 0u;
+    m->rec_mask        = 0u;
     __asm__ volatile("" ::: "memory");
-    m->rec_w      = 0u;
-    m->rec_r      = 0u;
-    m->rec_drops  = 0u;
-    m->rec_tap    = (tap == S1_REC_TAP_PRE) ? S1_REC_TAP_PRE : S1_REC_TAP_POST;
-    m->rec_tracks = tracks;
+    m->rec_w           = 0u;
+    m->rec_r           = 0u;
+    m->rec_w_pos       = 0u;
+    m->rec_r_pos       = 0u;
+    m->rec_drops       = 0u;
+    m->rec_tap         = (tap == S1_REC_TAP_PRE) ? S1_REC_TAP_PRE : S1_REC_TAP_POST;
+    m->rec_tracks      = tracks;
+    m->rec_mono_mask   = mono_mask;
+    m->rec_frame_bytes = frame_bytes;
     __asm__ volatile("" ::: "memory");
-    m->rec_mask   = mask;
+    m->rec_mask        = mask;
     return true;
 }
 
@@ -2300,7 +2323,8 @@ uint32_t s1_mixer_rec_peek(const s1_mixer_t *m, uint32_t offset, uint8_t *dst, u
     if (offset >= avail) return 0u;
     uint32_t take = avail - offset;
     if (take > len) take = len;
-    uint32_t pos = (r + offset) & S1_REC_RING_MASK;
+    uint32_t pos = m->rec_r_pos + offset;
+    while (pos >= S1_REC_RING_BYTES) pos -= S1_REC_RING_BYTES;
     uint32_t first = S1_REC_RING_BYTES - pos;
     if (first >= take) {
         memcpy(dst, s_rec_ring + pos, take);
@@ -2315,5 +2339,9 @@ void s1_mixer_rec_consume(s1_mixer_t *m, uint32_t bytes) {
     if (!m || bytes == 0u) return;
     uint32_t avail = m->rec_w - m->rec_r;
     if (bytes > avail) bytes = avail;
+    uint32_t rp = m->rec_r_pos + bytes;
+    while (rp >= S1_REC_RING_BYTES) rp -= S1_REC_RING_BYTES;
+    m->rec_r_pos = rp;
+    __asm__ volatile("" ::: "memory");
     m->rec_r += bytes;
 }

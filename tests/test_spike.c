@@ -5809,9 +5809,9 @@ static void test_midi_in(void) {
 static s1_mixer_t g_test_rec_mix;
 static uint32_t   g_test_rec_stops = 0u;
 static uint32_t   g_test_rec_consumed = 0u;
-static bool tr_rec_start(uint8_t mask, uint8_t tap, void *ctx) {
+static bool tr_rec_start(uint8_t mask, uint8_t mono_mask, uint8_t tap, void *ctx) {
     (void)ctx;
-    return s1_mixer_rec_start(&g_test_rec_mix, mask, tap);
+    return s1_mixer_rec_start(&g_test_rec_mix, mask, mono_mask, tap);
 }
 static void tr_rec_stop(void *ctx) {
     (void)ctx;
@@ -5856,7 +5856,7 @@ static void test_mixer_rec_and_http(void) {
     s1_mixer_push_pcm(&g_test_rec_mix, 1u, pcm_in, 2048u, 2u, 2u);
     s1_mixer_push_pcm(&g_test_rec_mix, 0u, pcm_in, 2048u, 2u, 2u);
     s1_mixer_push_pcm(&g_test_rec_mix, 1u, pcm_in, 2048u, 2u, 2u);
-    assert(s1_mixer_rec_start(&g_test_rec_mix, S1_REC_BIT_MST | S1_REC_BIT_CH(0) | S1_REC_BIT_CH(1), S1_REC_TAP_POST));
+    assert(s1_mixer_rec_start(&g_test_rec_mix, S1_REC_BIT_MST | S1_REC_BIT_CH(0) | S1_REC_BIT_CH(1), 0u, S1_REC_TAP_POST));
     s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
     assert(s1_mixer_rec_avail(&g_test_rec_mix) == 256u * 3u * 4u);
     uint8_t peek_buf[32];
@@ -5867,19 +5867,44 @@ static void test_mixer_rec_and_http(void) {
     assert(mst_l > 2000 && ch1_l > 2000 && ch2_l == 0);
 
     /* 2. PRE tap: muted CH2 still captures raw pre-fader PCM */
-    assert(s1_mixer_rec_start(&g_test_rec_mix, S1_REC_BIT_CH(1), S1_REC_TAP_PRE));
+    assert(s1_mixer_rec_start(&g_test_rec_mix, S1_REC_BIT_CH(1), 0u, S1_REC_TAP_PRE));
     s1_mixer_push_pcm(&g_test_rec_mix, 1u, pcm_in, 2048u, 2u, 2u);
     s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
     assert(s1_mixer_rec_peek(&g_test_rec_mix, 100u * 4u, peek_buf, 4u) == 4u);
     int16_t pre_ch2_l = (int16_t)(peek_buf[0] | (peek_buf[1] << 8));
     assert(pre_ch2_l > 5000);
 
+    /* 2b. Mixed stereo + mono capture (MST ST + CH1 ST + CH2 MO = 10 B/frame) & mono fold */
+    assert(s1_mixer_rec_start(&g_test_rec_mix, 7u, 4u, S1_REC_TAP_PRE));
+    assert(g_test_rec_mix.rec_frame_bytes == 10u);
+    s1_mixer_push_pcm(&g_test_rec_mix, 0u, pcm_in, 2048u, 2u, 2u);
+    s1_mixer_push_pcm(&g_test_rec_mix, 1u, pcm_in, 2048u, 2u, 2u);
+    s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
+    assert(s1_mixer_rec_avail(&g_test_rec_mix) == 256u * 10u);
+    assert(s1_mixer_rec_peek(&g_test_rec_mix, 100u * 10u, peek_buf, 10u) == 10u);
+    int16_t m_ch2 = (int16_t)(peek_buf[8] | (peek_buf[9] << 8));
+    assert(m_ch2 > 1500 && m_ch2 < 2500); /* (12000 + -8000) >> 1 = 2000 */
+
     /* 3. Ring overflow records drops without corrupting pointers */
-    assert(s1_mixer_rec_start(&g_test_rec_mix, 0x1Fu, S1_REC_TAP_POST));
-    for (int k = 0; k < 20; k++) {
+    assert(s1_mixer_rec_start(&g_test_rec_mix, 0x1Fu, 0u, S1_REC_TAP_POST));
+    for (int k = 0; k < 30; k++) {
         s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
     }
     assert(g_test_rec_mix.rec_drops > 0u);
+    assert(s1_mixer_rec_avail(&g_test_rec_mix) <= S1_REC_RING_BYTES);
+
+    /* 3b. Non-power-of-2 (112 KiB) ring wraparound with odd-byte consume split */
+    assert(S1_REC_RING_BYTES == 114688u);
+    assert(s1_mixer_rec_start(&g_test_rec_mix, S1_REC_BIT_MST, 0u, S1_REC_TAP_POST));
+    for (int k = 0; k < 130; k++) {
+        s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
+        if (s1_mixer_rec_avail(&g_test_rec_mix) >= 1359u) {
+            static uint8_t wrap_tmp[1359];
+            assert(s1_mixer_rec_peek(&g_test_rec_mix, 0u, wrap_tmp, 1359u) == 1359u);
+            s1_mixer_rec_consume(&g_test_rec_mix, 1359u);
+        }
+    }
+    assert(g_test_rec_mix.rec_drops == 0u);
     assert(s1_mixer_rec_avail(&g_test_rec_mix) <= S1_REC_RING_BYTES);
     s1_mixer_rec_stop(&g_test_rec_mix);
 
@@ -5906,7 +5931,7 @@ static void test_mixer_rec_and_http(void) {
     s1_mini_tcp_init(&srv, 80u, srv_ip, true, &rec_cb, net_mock_tcp_tx, NULL);
     s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
 
-    /* Client 1 connects and starts /api/rec?mask=3&tap=post */
+    /* Client 1 connects and starts /api/rec?mask=7&mono=4&tap=post (MST ST + CH1 ST + CH2 MO) */
     uint32_t c1_seq = 1000u;
     size_t slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, 0u, 0x02u, NULL, 0u);
     s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 10u);
@@ -5915,7 +5940,7 @@ static void test_mixer_rec_and_http(void) {
     slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
     s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 11u);
     g_net_mock.count = 0u;
-    static const char req_rec[] = "GET /api/rec?mask=3&tap=post HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n";
+    static const char req_rec[] = "GET /api/rec?mask=7&mono=4&tap=post HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n";
     slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x18u, (const uint8_t *)req_rec, strlen(req_rec));
     s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 12u);
     c1_seq += (uint32_t)strlen(req_rec);
@@ -5924,9 +5949,10 @@ static void test_mixer_rec_and_http(void) {
     assert(g_net_mock.count == 1u);
     const char *hdr_end = strstr((const char *)(g_net_mock.frames[0] + 20), "\r\n\r\n");
     assert(hdr_end != NULL);
+    assert(strstr((const char *)(g_net_mock.frames[0] + 20), "X-S1-Rec-Mono: 4\r\n") != NULL);
     const uint8_t *s1r1 = (const uint8_t *)(hdr_end + 4);
     assert(memcmp(s1r1, "S1R1", 4u) == 0);
-    assert(s1r1[8] == 3u && s1r1[9] == 2u && s1r1[10] == 0u);
+    assert(s1r1[8] == 7u && s1r1[9] == 3u && s1r1[10] == 0u && s1r1[11] == 4u && s1r1[12] == 10u);
     uint32_t seg0_len = g_net_mock.lens[0] - 20u;
     s1_seq += seg0_len;
     /* ACK header segment -> body not yet consumed */
@@ -5934,9 +5960,9 @@ static void test_mixer_rec_and_http(void) {
     s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 13u);
     assert(g_test_rec_consumed == 0u);
 
-    /* Push 256 frames (2048 B) into ring and poll -> sends 1 full 1360 B segment */
+    /* Push 256 frames (2560 B @ 10 B/frame) into ring and poll -> sends 1 full 1360 B segment */
     s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
-    assert(s1_mixer_rec_avail(&g_test_rec_mix) == 2048u);
+    assert(s1_mixer_rec_avail(&g_test_rec_mix) == 2560u);
     g_net_mock.count = 0u;
     s1_mini_tcp_poll(&srv, 14u);
     assert(g_net_mock.count == 1u);
@@ -5951,12 +5977,24 @@ static void test_mixer_rec_and_http(void) {
     assert(g_net_mock.count == 1u);
     assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
 
+    /* 80 ms RTO fast recovery on c->is_rec (retransmits at t=98ms, well under 250ms) */
+    g_net_mock.count = 0u;
+    s1_mini_tcp_poll(&srv, 50u);
+    /* Tail 1200 B flushes after 12 ms idle, NOT a retransmit of s1_seq */
+    assert(g_net_mock.count == 1u);
+    assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq + 1360u);
+    assert(g_net_mock.lens[0] == 20u + 1200u);
+    g_net_mock.count = 0u;
+    s1_mini_tcp_poll(&srv, 98u);
+    assert(g_net_mock.count >= 1u);
+    assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
+
     /* ACK those 1360 B -> advances rec_r by 1360 B */
     s1_seq += 1360u;
     slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
-    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 20u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 100u);
     assert(g_test_rec_consumed == 1360u);
-    assert(s1_mixer_rec_avail(&g_test_rec_mix) == 2048u - 1360u);
+    assert(s1_mixer_rec_avail(&g_test_rec_mix) == 2560u - 1360u);
 
     /* Client 2 gets 409 Conflict while Client 1 is recording */
     g_net_mock.count = 0u;
