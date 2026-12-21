@@ -331,6 +331,21 @@ static void m_get_hw(void *ctx, s1_hw_info_t *out) {
     out->version = "0.2.0-dbg";
 }
 static void m_defer(void *ctx, s1_deferred_act_t act) { ((mock_ctx_t *)ctx)->act = act; }
+static uint8_t g_mock_wr_idx, g_mock_wr_lock;
+static uint16_t g_mock_wr_mss, g_mock_wb_port, g_mock_wb_len, g_mock_wb_dur;
+static uint32_t g_mock_wb_ip, g_mock_wb_kbps;
+static void m_wifi_tune(void *ctx, int ridx, int lock, int mss, int wnd, int rst, s1_wifi_bench_info_t *out) {
+    (void)ctx; (void)rst;
+    if (ridx >= 0) g_mock_wr_idx = (uint8_t)ridx;
+    if (lock >= 0) g_mock_wr_lock = (uint8_t)lock;
+    if (mss > 0) g_mock_wr_mss = (uint16_t)mss;
+    out->rate_idx = g_mock_wr_idx; out->rate_lock = g_mock_wr_lock;
+    out->tx_mss = g_mock_wr_mss ? g_mock_wr_mss : 504u;
+    out->wnd_segs = (wnd > 0) ? (uint8_t)wnd : 3u;
+}
+static void m_wifi_bench(void *ctx, uint32_t ip, uint16_t port, uint16_t plen, uint32_t kbps, uint16_t dur) {
+    (void)ctx; g_mock_wb_ip = ip; g_mock_wb_port = port; g_mock_wb_len = plen; g_mock_wb_kbps = kbps; g_mock_wb_dur = dur;
+}
 
 static void test_diag_rpc_and_ota(void) {
     /* Verify IEEE 802.3 CRC32 matches Python zlib.crc32("123456789") = 0xCBF43926 */
@@ -365,7 +380,8 @@ static void test_diag_rpc_and_ota(void) {
         .now_ms = m_now, .set_mode = m_set_mode, .rescan = m_rescan,
         .set_host = m_set_host, .reset_stats = m_reset, .start_cap = NULL,
         .flash_read = m_flash_rd, .flash_erase4k = m_flash_erase4k,
-        .flash_write = m_flash_write, .get_hw = m_get_hw, .defer_act = m_defer
+        .flash_write = m_flash_write, .get_hw = m_get_hw, .defer_act = m_defer,
+        .wifi_tune = m_wifi_tune, .wifi_bench = m_wifi_bench
     };
     s1_rpc_t rpc;
     s1_rpc_init(&rpc, &sched, &diag, ota_sec_buf,
@@ -407,6 +423,17 @@ static void test_diag_rpc_and_ota(void) {
     assert(n > 0u && strstr((char *)rep, "\"hex\":\"09022000\"") != NULL);
     n = s1_rpc_handle(&rpc, (const uint8_t *)"0007 logs 0", 11u, rep, sizeof(rep));
     assert(n > 0u && strstr((char *)rep, "CAP DONE") != NULL);
+
+    /* Phase 1 Wi-Fi rate tune & UDP bench RPCs */
+    rpc.last_src_ip = 0xC0A80110u;
+    n = s1_rpc_handle(&rpc, (const uint8_t *)"0008 wrate cck11 1 1360 6 1", 27u, rep, sizeof(rep));
+    assert(n > 0u && strstr((char *)rep, "\"rate\":\"cck11\"") != NULL &&
+           strstr((char *)rep, "\"mss\":1360") != NULL && g_mock_wr_idx == 3u && g_mock_wr_lock == 1u);
+    n = s1_rpc_handle(&rpc, (const uint8_t *)"0009 wbench 12345 1360 180 5", 28u, rep, sizeof(rep));
+    assert(n > 0u && g_mock_wb_ip == 0xC0A80110u && g_mock_wb_port == 12345u &&
+           g_mock_wb_len == 1360u && g_mock_wb_kbps == 180u && g_mock_wb_dur == 5u);
+    n = s1_rpc_handle(&rpc, (const uint8_t *)"000a wbench stop", 16u, rep, sizeof(rep));
+    assert(n > 0u && g_mock_wb_ip == 0u);
 
     /* End-to-end flash-staged Wi-Fi OTA (2 sectors at 0x4000 and 0x5000) */
     uint8_t sec0[S1_OTA_SECTOR_SIZE], sec1[S1_OTA_SECTOR_SIZE];
@@ -3405,6 +3432,28 @@ static void test_mini_tcp(void) {
     assert(s1_mini_tcp_is_streaming(&srv));
     assert(g_net_mock.count >= 1u);
     assert(strstr((const char *)(g_net_mock.frames[0] + 20), "Content-Encoding: gzip") != NULL);
+
+    /* 3b. Dynamic MSS/window + GET /api/bench?kb=16 synthetic stream */
+    s1_mini_tcp_init(&srv, 80u, srv_ip, false, &cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
+    assert(srv.tx_mss == 1360u && srv.wnd_segs == 6u);
+    memset(&g_net_mock, 0, sizeof(g_net_mock));
+    c_seq = 7000u;
+    slen = build_tcp_seg(seg, 40004u, 80u, c_seq, 0u, 0x02u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 25u);
+    assert(test_rd16be(g_net_mock.frames[0] + 22) == 1360u); /* MSS option */
+    s_seq = test_rd32be(g_net_mock.frames[0] + 4) + 1u;
+    c_seq++;
+    slen = build_tcp_seg(seg, 40004u, 80u, c_seq, s_seq, 0x10u, NULL, 0u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 26u);
+    static const char req_bench[] = "GET /api/bench?kb=16 HTTP/1.1\r\nHost: sum1.local\r\n\r\n";
+    g_net_mock.count = 0u;
+    slen = build_tcp_seg(seg, 40004u, 80u, c_seq, s_seq, 0x18u,
+                        (const uint8_t *)req_bench, strlen(req_bench));
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 27u);
+    assert(s1_mini_tcp_is_streaming(&srv));
+    assert(g_net_mock.count == 4u); /* burst of 4 segments */
+    assert(strstr((const char *)(g_net_mock.frames[0] + 20), "Content-Length: 16384") != NULL);
 
     /* 4. WebSocket /ws upgrade + masked binary RX + unmasked binary TX */
     s1_mini_tcp_init(&srv, 80u, srv_ip, false, &cb, net_mock_tcp_tx, NULL);

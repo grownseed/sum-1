@@ -91,6 +91,22 @@ typedef struct {
 } s1_ota_stage_t;
 
 typedef struct {
+    uint8_t  rate_idx;
+    uint8_t  rate_lock;
+    uint8_t  slow_active;
+    uint8_t  bench_active;
+    uint16_t tx_mss;
+    uint8_t  wnd_segs;
+    uint32_t tx_cnt;
+    uint32_t tx_us_avg;
+    uint32_t tx_us_max;
+    uint32_t tx_err;
+    uint32_t mac_tx_fail;
+    uint32_t bench_seq;
+    uint32_t bench_bytes;
+} s1_wifi_bench_info_t;
+
+typedef struct {
     uint32_t (*now_ms)(void *ctx);
     void     (*set_mode)(void *ctx, s1_poll_mode_t mode);
     void     (*rescan)(void *ctx);
@@ -102,6 +118,10 @@ typedef struct {
     int      (*flash_write)(void *ctx, uint32_t off, const void *src, uint32_t n);
     void     (*get_hw)(void *ctx, s1_hw_info_t *out);
     void     (*defer_act)(void *ctx, s1_deferred_act_t act);
+    void     (*wifi_tune)(void *ctx, int rate_idx, int lock, int mss, int wnd,
+                          int reset_cnts, s1_wifi_bench_info_t *out);
+    void     (*wifi_bench)(void *ctx, uint32_t dst_ip, uint16_t dst_port,
+                           uint16_t pkt_len, uint32_t kbps, uint16_t dur_s);
 } s1_rpc_ops_t;
 
 typedef struct {
@@ -112,6 +132,8 @@ typedef struct {
     void            *ctx;
     uint32_t         rx_pkts;
     uint32_t         tx_pkts;
+    uint32_t         last_src_ip;
+    uint16_t         last_src_port;
 } s1_rpc_t;
 
 uint32_t s1_crc32_update(uint32_t crc, const uint8_t *p, size_t n);

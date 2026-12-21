@@ -144,6 +144,15 @@ static uint16_t calc_rx_window(const s1_mini_tcp_conn_t *c) {
     return (uint16_t)(avail > 4096u ? 4096u : avail);
 }
 
+static uint16_t eff_mss(const s1_mini_tcp_server_t *srv) {
+    return (srv && srv->tx_mss >= 256u && srv->tx_mss <= S1_MINI_TCP_MSS_MAX)
+               ? srv->tx_mss : (uint16_t)S1_MINI_TCP_MSS;
+}
+
+static uint32_t eff_wnd_segs(const s1_mini_tcp_server_t *srv) {
+    return (srv && srv->wnd_segs >= 1u && srv->wnd_segs <= 8u) ? (uint32_t)srv->wnd_segs : 3u;
+}
+
 static bool send_segment(s1_mini_tcp_server_t *srv,
                          s1_mini_tcp_conn_t *c,
                          uint32_t seq,
@@ -153,9 +162,10 @@ static bool send_segment(s1_mini_tcp_server_t *srv,
                          uint32_t payload_len,
                          bool add_mss_opt) {
     if (!srv || !srv->tx_fn || !c) return false;
-    uint8_t seg[24u + S1_MINI_TCP_MSS];
+    static uint8_t seg[24u + S1_MINI_TCP_MSS_MAX];
+    uint16_t mss = eff_mss(srv);
     uint32_t hlen = add_mss_opt ? 24u : 20u;
-    if (payload_len > S1_MINI_TCP_MSS) payload_len = S1_MINI_TCP_MSS;
+    if (payload_len > mss) payload_len = mss;
 
     memset(seg, 0, hlen);
     wr_be16(seg + 0, srv->listen_port);
@@ -168,7 +178,7 @@ static bool send_segment(s1_mini_tcp_server_t *srv,
     if (add_mss_opt) {
         seg[20] = 2u; /* Kind: MSS */
         seg[21] = 4u; /* Length: 4 */
-        wr_be16(seg + 22, S1_MINI_TCP_MSS);
+        wr_be16(seg + 22, mss);
     }
     if (payload && payload_len > 0) {
         memcpy(seg + hlen, payload, payload_len);
@@ -219,10 +229,16 @@ static uint32_t stream_read_chunk(const s1_mini_tcp_conn_t *c, uint32_t offset, 
         copied += hn;
         offset += hn;
     }
-    if (copied < rem && c->body_ptr) {
+    if (copied < rem) {
         uint32_t boff = offset - c->hdr_len;
         uint32_t bn = rem - copied;
-        memcpy(out + copied, c->body_ptr + boff, bn);
+        if (c->body_ptr) {
+            memcpy(out + copied, c->body_ptr + boff, bn);
+        } else {
+            for (uint32_t i = 0; i < bn; i++) {
+                out[copied + i] = (uint8_t)((boff + i) ^ 0x5Au);
+            }
+        }
         copied += bn;
     }
     return copied;
@@ -231,12 +247,13 @@ static uint32_t stream_read_chunk(const s1_mini_tcp_conn_t *c, uint32_t offset, 
 static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t now_ms) {
     if (c->state != S1_TCP_ESTABLISHED) return;
 
+    uint16_t mss = eff_mss(srv);
     if (c->is_ws) {
         uint32_t total = c->ws_tx_len;
         uint32_t sent = c->snd_nxt - c->ws_tx_base_seq;
         if (sent < total) {
             uint32_t n = total - sent;
-            if (n > S1_MINI_TCP_MSS) n = S1_MINI_TCP_MSS;
+            if (n > mss) n = mss;
             bool was_idle = (c->snd_nxt == c->snd_una);
             if (send_segment(srv, c, c->snd_nxt, c->rcv_nxt, TCP_FLAG_ACK | TCP_FLAG_PSH,
                              c->ws_tx + sent, n, false)) {
@@ -251,30 +268,30 @@ static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t n
     uint32_t total = c->hdr_len + c->body_len;
     if (total == 0u) return;
 
-    uint32_t wnd_cap = c->peer_wnd ? c->peer_wnd : S1_MINI_TCP_MSS;
-    if (wnd_cap < S1_MINI_TCP_MSS) wnd_cap = S1_MINI_TCP_MSS;
-    if (wnd_cap > 3u * S1_MINI_TCP_MSS) wnd_cap = 3u * S1_MINI_TCP_MSS;
+    uint32_t wnd_cap = c->peer_wnd ? c->peer_wnd : mss;
+    if (wnd_cap < mss) wnd_cap = mss;
+    uint32_t max_w = eff_wnd_segs(srv) * (uint32_t)mss;
+    if (wnd_cap > max_w) wnd_cap = max_w;
 
-    uint32_t inflight = c->snd_nxt - c->snd_una;
-    uint32_t sent = c->snd_nxt - c->stream_base_seq;
-    if (inflight < wnd_cap && sent < total) {
+    for (uint8_t burst = 0u; burst < 4u; burst++) {
+        uint32_t inflight = c->snd_nxt - c->snd_una;
+        uint32_t sent = c->snd_nxt - c->stream_base_seq;
+        if (inflight >= wnd_cap || sent >= total) break;
         uint32_t room = wnd_cap - inflight;
         uint32_t want = total - sent;
-        if (want > S1_MINI_TCP_MSS) want = S1_MINI_TCP_MSS;
+        if (want > mss) want = mss;
         if (want > room) want = room;
 
-        uint8_t chunk[S1_MINI_TCP_MSS];
+        static uint8_t chunk[S1_MINI_TCP_MSS_MAX];
         uint32_t n = stream_read_chunk(c, sent, chunk, want);
-        if (n > 0u) {
-            bool is_last = (sent + n >= total);
-            bool was_idle = (c->snd_nxt == c->snd_una);
-            uint8_t fl = TCP_FLAG_ACK | (is_last ? TCP_FLAG_PSH : 0u);
-            if (send_segment(srv, c, c->snd_nxt, c->rcv_nxt, fl, chunk, n, false)) {
-                c->snd_nxt += n;
-                c->last_tx_ms = now_ms;
-                if (was_idle) c->rto_start_ms = now_ms;
-            }
-        }
+        if (n == 0u) break;
+        bool is_last = (sent + n >= total);
+        bool was_idle = (c->snd_nxt == c->snd_una);
+        uint8_t fl = TCP_FLAG_ACK | (is_last ? TCP_FLAG_PSH : 0u);
+        if (!send_segment(srv, c, c->snd_nxt, c->rcv_nxt, fl, chunk, n, false)) break;
+        c->snd_nxt += n;
+        c->last_tx_ms = now_ms;
+        if (was_idle) c->rto_start_ms = now_ms;
     }
 
     uint32_t acked = c->snd_una - c->stream_base_seq;
@@ -492,6 +509,31 @@ static void handle_http_request(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c
         return;
     }
 
+    /* 3b. GET /api/bench[?kb=N] — synthetic octet-stream for Wi-Fi throughput testing */
+    if (strcmp(path, "/api/bench") == 0 || strncmp(path, "/api/bench?", 11) == 0) {
+        uint32_t kb = 1024u;
+        const char *q = strstr(path, "kb=");
+        if (q) {
+            uint32_t v = 0u;
+            for (q += 3; *q >= '0' && *q <= '9'; q++) v = v * 10u + (uint32_t)(*q - '0');
+            if (v > 0u) kb = v;
+        }
+        if (kb < 16u) kb = 16u;
+        if (kb > 8192u) kb = 8192u;
+        uint32_t blen = kb * 1024u;
+        char hdr[192];
+        snprintf(hdr, sizeof(hdr),
+                 "HTTP/1.1 200 OK\r\n"
+                 "Content-Type: application/octet-stream\r\n"
+                 "Content-Length: %u\r\n"
+                 "Cache-Control: no-store\r\n"
+                 "Connection: close\r\n\r\n",
+                 (unsigned)blen);
+        c->rx_len = 0u;
+        start_http_reply(srv, c, hdr, NULL, blen, true, now_ms);
+        return;
+    }
+
     /* 4. GET /docs -> redirect into BBS User Guide */
     if (strcmp(path, "/docs") == 0 || strcmp(path, "/docs/") == 0) {
         const char *hdr =
@@ -686,10 +728,25 @@ void s1_mini_tcp_init(s1_mini_tcp_server_t *srv,
     srv->tx_fn = tx_fn;
     srv->tx_ctx = tx_ctx;
     srv->iss_seed = 0x13572468u;
+    srv->tx_mss = S1_MINI_TCP_MSS;
+    srv->wnd_segs = 3u;
 }
 
 void s1_mini_tcp_set_local_ip(s1_mini_tcp_server_t *srv, uint32_t local_ip) {
     if (srv) srv->local_ip = local_ip;
+}
+
+void s1_mini_tcp_set_tuning(s1_mini_tcp_server_t *srv, uint16_t mss, uint8_t wnd_segs) {
+    if (!srv) return;
+    if (mss > 0u) {
+        if (mss < 256u) mss = 256u;
+        if (mss > S1_MINI_TCP_MSS_MAX) mss = S1_MINI_TCP_MSS_MAX;
+        srv->tx_mss = mss;
+    }
+    if (wnd_segs > 0u) {
+        if (wnd_segs > 8u) wnd_segs = 8u;
+        srv->wnd_segs = wnd_segs;
+    }
 }
 
 void s1_mini_tcp_stop(s1_mini_tcp_server_t *srv) {
@@ -805,7 +862,7 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
         c->peer_ip = src_ip;
         c->peer_port = src_port;
         if (src_mac) memcpy(c->peer_mac, src_mac, 6u);
-        c->peer_wnd = wnd ? wnd : S1_MINI_TCP_MSS;
+        c->peer_wnd = wnd ? wnd : eff_mss(srv);
         c->rcv_nxt = seq + 1u;
         srv->iss_seed = srv->iss_seed * 1664525u + 1013904223u + now_ms;
         c->snd_una = srv->iss_seed;
@@ -830,7 +887,7 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
 
     c->last_rx_ms = now_ms;
     if (src_mac) memcpy(c->peer_mac, src_mac, 6u);
-    c->peer_wnd = wnd ? wnd : S1_MINI_TCP_MSS;
+    c->peer_wnd = wnd ? wnd : eff_mss(srv);
 
     if (flags & TCP_FLAG_ACK) {
         int32_t adv = (int32_t)(ack - c->snd_una);
@@ -953,9 +1010,10 @@ void s1_mini_tcp_poll(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
             uint32_t base  = c->is_ws ? c->ws_tx_base_seq : c->stream_base_seq;
             uint32_t sent  = c->snd_nxt - base;
             uint32_t inflight = c->snd_nxt - c->snd_una;
-            uint32_t wnd_cap = c->peer_wnd ? c->peer_wnd : S1_MINI_TCP_MSS;
-            if (wnd_cap < S1_MINI_TCP_MSS) wnd_cap = S1_MINI_TCP_MSS;
-            uint32_t max_w = c->is_ws ? S1_MINI_TCP_WS_TX_CAP : (3u * S1_MINI_TCP_MSS);
+            uint16_t mss = eff_mss(srv);
+            uint32_t wnd_cap = c->peer_wnd ? c->peer_wnd : mss;
+            if (wnd_cap < mss) wnd_cap = mss;
+            uint32_t max_w = c->is_ws ? S1_MINI_TCP_WS_TX_CAP : (eff_wnd_segs(srv) * (uint32_t)mss);
             if (wnd_cap > max_w) wnd_cap = max_w;
 
             uint32_t base_rto = c->is_ws ? S1_TCP_WS_RTO_MS : S1_TCP_RTO_MS;

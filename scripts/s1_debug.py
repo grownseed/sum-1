@@ -23,6 +23,7 @@ import socket
 import struct
 import sys
 import time
+import urllib.request
 import zlib
 from pathlib import Path
 
@@ -487,6 +488,116 @@ def cmd_ota(client: S1Client, args: argparse.Namespace) -> None:
     print("WARNING: FM-1 did not reply within 30s (check TFT for IP or fault)", file=sys.stderr)
 
 
+def cmd_wbench(client: S1Client, args: argparse.Namespace) -> None:
+    rates = [r.strip() for r in args.rates.split(",") if r.strip()]
+    lock = 0 if args.no_lock else 1
+    rows = []
+    print(f"Running Wi-Fi bench on {client.host} (mode={args.mode}, mss={args.mss}, wnd={args.wnd}, lock={lock})")
+    try:
+        for rate in rates:
+            st0 = client.call("status")
+            client.call(f"wrate {rate} {lock} {args.mss} {args.wnd} 1")
+            row = {"rate": rate, "udp_kbs": "-", "loss": "-", "gap_ms": "-",
+                   "tcp_kbs": "-", "tx_avg": "-", "tx_max": "-", "mfail": 0, "txerr": 0,
+                   "isr": st0.get("isr_max_us", 0), "uerr": 0}
+            if args.mode in ("udp", "both"):
+                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                sock.bind(("0.0.0.0", 0))
+                sock.settimeout(0.5)
+                lport = sock.getsockname()[1]
+                client.call(f"wbench {lport} {args.pkt_len} {args.kbps} {args.dur}")
+                rx_bytes = 0
+                rx_pkts = 0
+                last_seq = -1
+                max_seq = -1
+                t_first = None
+                t_last = None
+                max_gap = 0.0
+                deadline = time.monotonic() + args.dur + 1.0
+                while time.monotonic() < deadline:
+                    try:
+                        pkt, _ = sock.recvfrom(2048)
+                    except socket.timeout:
+                        if t_first is not None and (time.monotonic() - t_last) > 0.6:
+                            break
+                        continue
+                    if len(pkt) < 12 or pkt[:4] != b"S1WB":
+                        continue
+                    now = time.monotonic()
+                    seq = struct.unpack_from("<I", pkt, 4)[0]
+                    if t_first is None:
+                        t_first = now
+                    else:
+                        gap = (now - t_last) * 1000.0
+                        if gap > max_gap:
+                            max_gap = gap
+                    t_last = now
+                    rx_bytes += len(pkt)
+                    rx_pkts += 1
+                    if seq > max_seq:
+                        max_seq = seq
+                    last_seq = seq
+                sock.close()
+                client.call("wbench stop")
+                wi = client.call("wrate")
+                elapsed = max(0.001, (t_last - t_first)) if (t_first and t_last) else args.dur
+                sent = wi.get("b_seq", max_seq + 1)
+                loss = ((sent - rx_pkts) * 100.0 / sent) if sent > 0 else 100.0
+                row["udp_kbs"] = f"{rx_bytes / 1000.0 / elapsed:.1f}"
+                row["loss"] = f"{max(0.0, loss):.1f}%"
+                row["gap_ms"] = f"{max_gap:.1f}"
+                row["tx_avg"] = str(wi.get("tx_us_avg", 0))
+                row["tx_max"] = str(wi.get("tx_us_max", 0))
+                row["mfail"] = wi.get("mac_fail", 0)
+                row["txerr"] = wi.get("tx_err", 0)
+                if last_seq < 0:
+                    row["udp_kbs"] = "0.0"
+
+            if args.mode in ("tcp", "both"):
+                client.call(f"wrate {rate} {lock} {args.mss} {args.wnd} 1")
+                url = f"http://{client.host}/api/bench?kb={args.tcp_kb}"
+                want = args.tcp_kb * 1024
+                t0 = time.monotonic()
+                got = 0
+                try:
+                    with urllib.request.urlopen(url, timeout=max(10.0, args.tcp_kb / 20.0)) as resp:
+                        while True:
+                            blk = resp.read(16384)
+                            if not blk:
+                                break
+                            got += len(blk)
+                    dt = max(0.001, time.monotonic() - t0)
+                    row["tcp_kbs"] = f"{got / 1000.0 / dt:.1f}" + ("" if got == want else "!")
+                except Exception as exc:
+                    row["tcp_kbs"] = f"ERR({type(exc).__name__})"
+                wi = client.call("wrate")
+                row["tx_avg"] = str(wi.get("tx_us_avg", 0))
+                row["tx_max"] = str(wi.get("tx_us_max", 0))
+                row["mfail"] += wi.get("mac_fail", 0)
+                row["txerr"] += wi.get("tx_err", 0)
+
+            st1 = client.call("status")
+            row["isr"] = st1.get("isr_max_us", 0)
+            e0 = sum(c.get("errs", 0) for c in st0.get("ch", []))
+            e1 = sum(c.get("errs", 0) for c in st1.get("ch", []))
+            row["uerr"] = max(0, e1 - e0)
+            rows.append(row)
+            print(f"  {row['rate']:>6s} | UDP {row['udp_kbs']:>7s} KB/s loss {row['loss']:>5s} gap {row['gap_ms']:>6s}ms "
+                  f"| TCP {row['tcp_kbs']:>8s} KB/s | tx {row['tx_avg']:>5s}/{row['tx_max']:>5s}us "
+                  f"| fail={row['mfail']} err={row['txerr']} isr={row['isr']}us uerr={row['uerr']}")
+    finally:
+        try:
+            client.call("wbench stop")
+            client.call("wrate cck2 0 504 3 0")
+        except Exception:
+            pass
+    print("\nSummary:")
+    print(f"{'RATE':>6s}  {'UDP KB/s':>8s}  {'LOSS':>6s}  {'GAP ms':>6s}  {'TCP KB/s':>9s}  {'TX avg/max us':>13s}  {'MFAIL':>5s}  {'TXERR':>5s}  {'ISR us':>6s}  {'UERR':>4s}")
+    for r in rows:
+        print(f"{r['rate']:>6s}  {r['udp_kbs']:>8s}  {r['loss']:>6s}  {r['gap_ms']:>6s}  {r['tcp_kbs']:>9s}  "
+              f"{(r['tx_avg'] + '/' + r['tx_max']):>13s}  {r['mfail']:>5d}  {r['txerr']:>5d}  {r['isr']:>6d}  {r['uerr']:>4d}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="SUM-1 Wi-Fi debugger, Phase 0 test runner & OTA tool")
     ap.add_argument("--host", default="auto", help="FM-1 IP/hostname, or 'auto' to discover")
@@ -528,6 +639,25 @@ def main() -> int:
     p_ota.add_argument("fwsc", help="Path to build/fm1/sum1.fwsc")
     p_ota.add_argument("--dry-run", action="store_true", help="Stage & verify in RAM without flashing")
     p_ota.add_argument("--force", action="store_true", help="Write all sectors even if CRC matches")
+
+    p_wr = sub.add_parser("wrate", help="Query or set Wi-Fi TX rate & TCP MSS/window")
+    p_wr.add_argument("rate", nargs="?", default="-",
+                      choices=["-", "cck1", "cck2", "cck5", "cck11", "ofdm6", "ofdm12", "ofdm24", "ofdm54"])
+    p_wr.add_argument("--lock", choices=["-", "0", "1"], default="-")
+    p_wr.add_argument("--mss", type=int, default=-1)
+    p_wr.add_argument("--wnd", type=int, default=-1)
+    p_wr.add_argument("--reset", action="store_true")
+
+    p_wb = sub.add_parser("wbench", help="Run Phase 1 Wi-Fi rate/throughput benchmark sweep")
+    p_wb.add_argument("--rates", default="cck2,cck5,cck11,ofdm6,ofdm12,ofdm24")
+    p_wb.add_argument("--mode", choices=["udp", "tcp", "both"], default="both")
+    p_wb.add_argument("--dur", type=int, default=5)
+    p_wb.add_argument("--kbps", type=int, default=0, help="UDP pace in KB/s (0 = max effort)")
+    p_wb.add_argument("--pkt-len", type=int, default=1360)
+    p_wb.add_argument("--tcp-kb", type=int, default=1024)
+    p_wb.add_argument("--mss", type=int, default=1360)
+    p_wb.add_argument("--wnd", type=int, default=6)
+    p_wb.add_argument("--no-lock", action="store_true")
 
     args = ap.parse_args()
 
@@ -607,6 +737,13 @@ def main() -> int:
             cmd_run(client, args)
         elif args.cmd == "ota":
             cmd_ota(client, args)
+        elif args.cmd == "wrate":
+            mss_s = str(args.mss) if args.mss > 0 else "-"
+            wnd_s = str(args.wnd) if args.wnd > 0 else "-"
+            rst_s = "1" if args.reset else "0"
+            print(json.dumps(client.call(f"wrate {args.rate} {args.lock} {mss_s} {wnd_s} {rst_s}"), indent=2))
+        elif args.cmd == "wbench":
+            cmd_wbench(client, args)
     except KeyboardInterrupt:
         pass
     finally:

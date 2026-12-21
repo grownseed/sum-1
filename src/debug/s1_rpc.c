@@ -689,6 +689,84 @@ size_t s1_rpc_handle(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
                 }
             }
         }
+    } else if (strcmp(cmd, "wrate") == 0) {
+        static const char *const k_rnames[8] = {
+            "cck1", "cck2", "cck5", "cck11", "ofdm6", "ofdm12", "ofdm24", "ofdm54"
+        };
+        if (!rpc->ops.wifi_tune) {
+            pos = append_fmt(out, cap, pos, "{\"ok\":0,\"err\":\"no_wifi_tune\"}\n");
+        } else {
+            int ridx = -1, lock = -1, mss = -1, wnd = -1, rst = 0;
+            char tok[16];
+            if (next_tok(&p, tok, sizeof(tok)) > 0u && strcmp(tok, "-") != 0) {
+                for (int i = 0; i < 8; i++) {
+                    if (strcmp(tok, k_rnames[i]) == 0) { ridx = i; break; }
+                }
+                if (ridx < 0) {
+                    uint32_t u = 0u;
+                    if (parse_u32(tok, &u) && u < 8u) ridx = (int)u;
+                }
+            }
+            if (next_tok(&p, tok, sizeof(tok)) > 0u && strcmp(tok, "-") != 0) {
+                uint32_t u = 0u;
+                if (parse_u32(tok, &u)) lock = u ? 1 : 0;
+            }
+            if (next_tok(&p, tok, sizeof(tok)) > 0u && strcmp(tok, "-") != 0) {
+                uint32_t u = 0u;
+                if (parse_u32(tok, &u)) mss = (int)u;
+            }
+            if (next_tok(&p, tok, sizeof(tok)) > 0u && strcmp(tok, "-") != 0) {
+                uint32_t u = 0u;
+                if (parse_u32(tok, &u)) wnd = (int)u;
+            }
+            if (next_tok(&p, tok, sizeof(tok)) > 0u) {
+                uint32_t u = 0u;
+                if (parse_u32(tok, &u) && u) rst = 1;
+            }
+            s1_wifi_bench_info_t wi;
+            memset(&wi, 0, sizeof(wi));
+            rpc->ops.wifi_tune(rpc->ctx, ridx, lock, mss, wnd, rst, &wi);
+            pos = append_fmt(out, cap, pos,
+                "{\"ok\":1,\"rate\":\"%s\",\"idx\":%u,\"lock\":%u,\"slow\":%u,"
+                "\"mss\":%u,\"wnd\":%u,\"tx_cnt\":%u,\"tx_us_avg\":%u,\"tx_us_max\":%u,"
+                "\"tx_err\":%u,\"mac_fail\":%u,\"b_on\":%u,\"b_seq\":%u,\"b_bytes\":%u}\n",
+                k_rnames[wi.rate_idx & 7u], (unsigned)wi.rate_idx,
+                (unsigned)wi.rate_lock, (unsigned)wi.slow_active,
+                (unsigned)wi.tx_mss, (unsigned)wi.wnd_segs,
+                (unsigned)wi.tx_cnt, (unsigned)wi.tx_us_avg, (unsigned)wi.tx_us_max,
+                (unsigned)wi.tx_err, (unsigned)wi.mac_tx_fail,
+                (unsigned)wi.bench_active, (unsigned)wi.bench_seq, (unsigned)wi.bench_bytes);
+        }
+    } else if (strcmp(cmd, "wbench") == 0) {
+        if (!rpc->ops.wifi_bench) {
+            pos = append_fmt(out, cap, pos, "{\"ok\":0,\"err\":\"no_wifi_bench\"}\n");
+        } else {
+            char tok[16];
+            if (next_tok(&p, tok, sizeof(tok)) == 0u || strcmp(tok, "stop") == 0) {
+                rpc->ops.wifi_bench(rpc->ctx, 0u, 0u, 0u, 0u, 0u);
+                pos = append_fmt(out, cap, pos, "{\"ok\":1,\"stopped\":1}\n");
+            } else {
+                uint32_t port = 0u, pkt_len = 1360u, kbps = 0u, dur = 5u;
+                char t2[16], t3[16], t4[16];
+                bool ok = parse_u32(tok, &port) && port > 0u && port <= 65535u;
+                if (ok && next_tok(&p, t2, sizeof(t2)) > 0u) ok = parse_u32(t2, &pkt_len);
+                if (ok && next_tok(&p, t3, sizeof(t3)) > 0u) ok = parse_u32(t3, &kbps);
+                if (ok && next_tok(&p, t4, sizeof(t4)) > 0u) ok = parse_u32(t4, &dur);
+                if (!ok || rpc->last_src_ip == 0u) {
+                    pos = append_fmt(out, cap, pos, "{\"ok\":0,\"err\":\"args\"}\n");
+                } else {
+                    if (pkt_len < 24u) pkt_len = 24u;
+                    if (pkt_len > 1360u) pkt_len = 1360u;
+                    if (dur < 1u) dur = 1u;
+                    if (dur > 60u) dur = 60u;
+                    rpc->ops.wifi_bench(rpc->ctx, rpc->last_src_ip, (uint16_t)port,
+                                        (uint16_t)pkt_len, kbps, (uint16_t)dur);
+                    pos = append_fmt(out, cap, pos,
+                        "{\"ok\":1,\"port\":%u,\"len\":%u,\"kbps\":%u,\"dur\":%u}\n",
+                        (unsigned)port, (unsigned)pkt_len, (unsigned)kbps, (unsigned)dur);
+                }
+            }
+        }
     } else if (strcmp(cmd, "ota_abort") == 0) {
         rpc->ota.active = 0u;
         rpc->ota.num_slots = 0u;

@@ -1293,6 +1293,16 @@ static void rpc_defer_act(void *ctx, s1_deferred_act_t act) {
     g_defer_at_ms = fm1_ms + 80u;
     if (!g_defer_at_ms) g_defer_at_ms = 1u;
 }
+static void rpc_wifi_tune(void *ctx, int rate_idx, int lock, int mss, int wnd,
+                          int reset_cnts, s1_wifi_bench_info_t *out) {
+    (void)ctx;
+    s1_wifi_tune(rate_idx, lock, mss, wnd, reset_cnts, out);
+}
+static void rpc_wifi_bench(void *ctx, uint32_t dst_ip, uint16_t dst_port,
+                           uint16_t pkt_len, uint32_t kbps, uint16_t dur_s) {
+    (void)ctx;
+    s1_wifi_start_bench(dst_ip, dst_port, pkt_len, kbps, dur_s);
+}
 
 /* ---------------- Display ---------------- */
 #define S1_TFT_BAND_H 20u
@@ -1517,6 +1527,8 @@ static void s1_main(void) {
         .flash_write   = rpc_flash_write,
         .get_hw        = rpc_get_hw,
         .defer_act     = rpc_defer_act,
+        .wifi_tune     = rpc_wifi_tune,
+        .wifi_bench    = rpc_wifi_bench,
     };
     static const s1_net_cb_t k_wifi_net_cb = {
         .on_ws_packet       = s1_wifi_ws_cb,

@@ -17,6 +17,7 @@ extern "C" {
 
 #define S1_MINI_TCP_MAX_CONNS   4u
 #define S1_MINI_TCP_MSS         504u
+#define S1_MINI_TCP_MSS_MAX     1360u
 #define S1_MINI_TCP_RX_CAP      1536u
 #define S1_MINI_TCP_HDR_CAP     384u
 #define S1_MINI_TCP_WS_TX_CAP   512u
@@ -93,6 +94,8 @@ typedef struct {
     uint32_t             tx_segs;
     uint32_t             http_reqs;
     uint32_t             bytes_acked;
+    uint16_t             tx_mss;
+    uint8_t              wnd_segs;
 } s1_mini_tcp_server_t;
 
 /* RFC 6455 Sec-WebSocket-Accept helper */
@@ -107,6 +110,7 @@ void s1_mini_tcp_init(s1_mini_tcp_server_t *srv,
                       void *tx_ctx);
 
 void s1_mini_tcp_set_local_ip(s1_mini_tcp_server_t *srv, uint32_t local_ip);
+void s1_mini_tcp_set_tuning(s1_mini_tcp_server_t *srv, uint16_t mss, uint8_t wnd_segs);
 void s1_mini_tcp_stop(s1_mini_tcp_server_t *srv);
 
 /* Feed an incoming IPv4 TCP segment (without IP header) addressed to local_ip */
