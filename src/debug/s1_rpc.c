@@ -729,13 +729,16 @@ size_t s1_rpc_handle(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
             pos = append_fmt(out, cap, pos,
                 "{\"ok\":1,\"rate\":\"%s\",\"idx\":%u,\"lock\":%u,\"slow\":%u,"
                 "\"mss\":%u,\"wnd\":%u,\"tx_cnt\":%u,\"tx_us_avg\":%u,\"tx_us_max\":%u,"
-                "\"tx_err\":%u,\"mac_fail\":%u,\"b_on\":%u,\"b_seq\":%u,\"b_bytes\":%u}\n",
+                "\"tx_err\":%u,\"mac_fail\":%u,\"b_on\":%u,\"b_seq\":%u,\"b_bytes\":%u,"
+                "\"ps_mask\":%u,\"ps_on\":%u,\"ps_off\":%u,\"ps_poll\":%u,\"ps_hold\":%u,\"tim_tx\":%u}\n",
                 k_rnames[wi.rate_idx & 7u], (unsigned)wi.rate_idx,
                 (unsigned)wi.rate_lock, (unsigned)wi.slow_active,
                 (unsigned)wi.tx_mss, (unsigned)wi.wnd_segs,
                 (unsigned)wi.tx_cnt, (unsigned)wi.tx_us_avg, (unsigned)wi.tx_us_max,
                 (unsigned)wi.tx_err, (unsigned)wi.mac_tx_fail,
-                (unsigned)wi.bench_active, (unsigned)wi.bench_seq, (unsigned)wi.bench_bytes);
+                (unsigned)wi.bench_active, (unsigned)wi.bench_seq, (unsigned)wi.bench_bytes,
+                (unsigned)wi.ap_ps_mask, (unsigned)wi.ap_ps_on, (unsigned)wi.ap_ps_off,
+                (unsigned)wi.ap_ps_poll, (unsigned)wi.ap_ps_hold, (unsigned)wi.ap_tim_tx);
         }
     } else if (strcmp(cmd, "wbench") == 0) {
         if (!rpc->ops.wifi_bench) {

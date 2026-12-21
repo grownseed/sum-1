@@ -144,6 +144,15 @@ static struct {
     uint32_t            bench_seq;
     uint32_t            bench_bytes;
     uint32_t            bench_next_us;
+    bool                tsf_init;
+    uint32_t            tsf_base_tk;
+    uint64_t            tsf_us;
+    uint64_t            next_bcn_us;
+    uint32_t            ap_ps_on;
+    uint32_t            ap_ps_off;
+    uint32_t            ap_ps_poll;
+    uint32_t            ap_ps_hold;
+    uint32_t            ap_tim_tx;
     char                status[28];
 } g_s1w;
 
@@ -170,6 +179,20 @@ static inline uint8_t *s1w_frame(void) {
 
 static int64_t s1w_now_us(void) {
     return (int64_t)fm1_ms * 1000LL;
+}
+
+static uint64_t s1w_tsf_us(void) {
+    uint32_t now_tk = fm1_ticks();
+    if (!g_s1w.tsf_init) {
+        g_s1w.tsf_base_tk = now_tk;
+        g_s1w.tsf_us = (uint64_t)fm1_ms * 1000ULL;
+        g_s1w.tsf_init = true;
+        return g_s1w.tsf_us;
+    }
+    uint32_t dt_us = (uint32_t)(now_tk - g_s1w.tsf_base_tk) / FM1_TICKS_PER_US;
+    g_s1w.tsf_base_tk += dt_us * FM1_TICKS_PER_US;
+    g_s1w.tsf_us += dt_us;
+    return g_s1w.tsf_us;
 }
 
 static void s1w_rand(uint8_t *out, uint8_t n) {
@@ -301,7 +324,10 @@ static bool s1w_tcp_tx_cb(void *ctx, uint32_t dst_ip, const uint8_t dst_mac[6],
     if (g_s1w.ap_up) {
         s = s1w_ap_slot_of(dst_mac);
         if (s < 0 || !g_s1w.keyed[s]) return false;
-        if (g_s1w.ap_ps[s] && g_s1w.ap_ps_allow[s] == 0u) return false;
+        if (g_s1w.ap_ps[s] && g_s1w.ap_ps_allow[s] == 0u) {
+            g_s1w.ap_ps_hold++;
+            return false;
+        }
     }
     uint32_t flen = wifi_ip_send_tcp(&g_s1w.wip, dst_ip, dst_mac, tcp_seg, tcp_len, s1w_frame());
     if (flen == 0u) return false;
@@ -458,6 +484,7 @@ static void s1w_ap_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_u
     if (len >= 16u && (f[0] & 0xFCu) == 0xA4u && memcmp(f + 4, g_s1w.ap.mac, 6u) == 0) {
         int s = s1w_ap_slot_of(f + 10);
         if (s >= 0 && g_s1w.keyed[s]) {
+            g_s1w.ap_ps_poll++;
             g_s1w.ap_ps_allow[s] = 1u;
             s1_mini_tcp_poke_mac(&g_s1w.tcp, f + 10, fm1_ms);
         }
@@ -472,7 +499,7 @@ static void s1w_ap_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_u
             s1w_ap_client_drop((uint32_t)s);
         }
         uint32_t tx_len = 0u;
-        int r = wifi_ap_rx_mgmt(&g_s1w.ap, f, len, (uint64_t)now_us, s1w_frame(), &tx_len);
+        int r = wifi_ap_rx_mgmt(&g_s1w.ap, f, len, s1w_tsf_us(), s1w_frame(), &tx_len);
         if (sub == 0xA0u || sub == 0xC0u) {
             if (s >= 0) s1w_ap_client_drop((uint32_t)s);
             return;
@@ -508,6 +535,8 @@ static void s1w_ap_rx(const uint8_t *f, uint32_t len, int8_t rssi, int64_t now_u
     if (!g_s1w.keyed[s]) return;
     bool pm = (f[1] & 0x10u) != 0u;
     bool was_ps = (g_s1w.ap_ps[s] != 0u);
+    if (pm && !was_ps) g_s1w.ap_ps_on++;
+    else if (was_ps && !pm) g_s1w.ap_ps_off++;
     g_s1w.ap_ps[s] = pm ? 1u : 0u;
     if (!pm) g_s1w.ap_ps_allow[s] = 0u;
     if ((f[0] & 0x7Cu) == 0x48u) {
@@ -533,6 +562,7 @@ static void s1w_ap_bring_up(void) {
     s1w_init_mac();
     wifi_sta_set_mac_regs(g_s1w.mac, g_s1w.mac, S1_WA_CH);
     fm1_wifi_mac_wr(FM1_WIFI_RX_FILTER, FM1_WIFI_RX_FILTER_STA & ~(1u << 13));
+    fm1_wifi_mac_wr(0x134Cu, 0x47D00707u); /* SoftAP 7/7 retries to avoid TX FIFO lockup */
     wifi_sta_clear_hw_keys();
     for (uint32_t i = 1u; i <= WIFI_AP_CLIENTS; i++) s1w_key_clear(i);
     s1w_key_clear(S1_WA_PLAIN);
@@ -551,9 +581,15 @@ static void s1w_ap_bring_up(void) {
     wifi_ip_ap_init(&g_s1w.wip, g_s1w.mac, S1_WA_IP, s1w_rand);
     g_s1w.wip.udp_srv = s1w_ap_dhcp_srv;
     g_s1w.ip = S1_WA_IP;
+    g_s1w.ap_ps_on = 0u;
+    g_s1w.ap_ps_off = 0u;
+    g_s1w.ap_ps_poll = 0u;
+    g_s1w.ap_ps_hold = 0u;
+    g_s1w.ap_tim_tx = 0u;
     g_s1w.ap_up = true;
     s1w_attach_services();
     g_s1w.t_beacon = fm1_ms;
+    g_s1w.next_bcn_us = ((s1w_tsf_us() / 102400ULL) + 1ULL) * 102400ULL;
     snprintf(g_s1w.status, sizeof(g_s1w.status), "AP 192.168.4.1");
 }
 
@@ -1084,8 +1120,9 @@ static void s1_wifi_poll(void) {
     if (g_s1w.ap_up) {
         s1w_drain_rx(32u);
         uint32_t tnow = fm1_ms;
-        if ((int32_t)(tnow - g_s1w.t_beacon) >= (int32_t)S1_WA_BEACON_MS) {
-            g_s1w.t_beacon = tnow;
+        uint64_t tsf = s1w_tsf_us();
+        if (tsf >= g_s1w.next_bcn_us) {
+            do { g_s1w.next_bcn_us += 102400ULL; } while (g_s1w.next_bcn_us <= tsf);
             uint8_t pvb = 0u;
             for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
                 uint16_t aid = g_s1w.ap.clients[i].aid;
@@ -1094,8 +1131,9 @@ static void s1_wifi_poll(void) {
                     pvb |= (uint8_t)(1u << aid);
                 }
             }
+            if (pvb) g_s1w.ap_tim_tx++;
             g_s1w.ap.tim_pvb = pvb;
-            uint32_t blen = wifi_ap_build_beacon(&g_s1w.ap, (uint64_t)s1w_now_us(), s1w_frame());
+            uint32_t blen = wifi_ap_build_beacon(&g_s1w.ap, s1w_tsf_us(), s1w_frame());
             s1w_tx_raw(blen, S1_WA_PLAIN, 0u, FM1_WIFI_RATE_CCK1);
         }
         for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) s1w_ap_hs_step(i, tnow);
@@ -1166,6 +1204,11 @@ static void s1_wifi_tune(int rate_idx, int lock, int mss, int wnd, int reset_cnt
         g_s1w.tx_us_max = 0u;
         g_s1w.tx_err = 0u;
         g_s1w.mac_tx_fail = 0u;
+        g_s1w.ap_ps_on = 0u;
+        g_s1w.ap_ps_off = 0u;
+        g_s1w.ap_ps_poll = 0u;
+        g_s1w.ap_ps_hold = 0u;
+        g_s1w.ap_tim_tx = 0u;
     }
     if (out) {
         out->rate_idx     = g_s1w.tx_rate_idx;
@@ -1181,6 +1224,16 @@ static void s1_wifi_tune(int rate_idx, int lock, int mss, int wnd, int reset_cnt
         out->mac_tx_fail  = g_s1w.mac_tx_fail;
         out->bench_seq    = g_s1w.bench_seq;
         out->bench_bytes  = g_s1w.bench_bytes;
+        uint8_t psm = 0u;
+        for (uint32_t i = 0; i < WIFI_AP_CLIENTS; i++) {
+            if (g_s1w.keyed[i] && g_s1w.ap_ps[i]) psm |= (uint8_t)(1u << i);
+        }
+        out->ap_ps_mask   = psm;
+        out->ap_ps_on     = g_s1w.ap_ps_on;
+        out->ap_ps_off    = g_s1w.ap_ps_off;
+        out->ap_ps_poll   = g_s1w.ap_ps_poll;
+        out->ap_ps_hold   = g_s1w.ap_ps_hold;
+        out->ap_tim_tx    = g_s1w.ap_tim_tx;
     }
 }
 

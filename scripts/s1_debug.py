@@ -587,6 +587,8 @@ def cmd_wbench(client: S1Client, args: argparse.Namespace) -> None:
                 row["tx_max"] = str(wi.get("tx_us_max", 0))
                 row["mfail"] += wi.get("mac_fail", 0)
                 row["txerr"] += wi.get("tx_err", 0)
+                row["ps"] = (wi.get("ps_on", 0), wi.get("ps_off", 0),
+                             wi.get("ps_poll", 0), wi.get("ps_hold", 0), wi.get("tim_tx", 0))
 
             st1 = client.call("status")
             row["isr"] = st1.get("isr_max_us", 0)
@@ -594,9 +596,11 @@ def cmd_wbench(client: S1Client, args: argparse.Namespace) -> None:
             e1 = sum(c.get("errs", 0) for c in st1.get("ch", []))
             row["uerr"] = max(0, e1 - e0)
             rows.append(row)
+            ps = row.get("ps", (0, 0, 0, 0, 0))
+            ps_s = f" ps={ps[0]}/{ps[1]}/{ps[2]}/{ps[3]}/{ps[4]}" if any(ps) else ""
             print(f"  {row['rate']:>6s} | UDP {row['udp_kbs']:>7s} KB/s loss {row['loss']:>5s} gap {row['gap_ms']:>6s}ms "
                   f"| TCP {row['tcp_kbs']:>8s} KB/s | tx {row['tx_avg']:>5s}/{row['tx_max']:>5s}us "
-                  f"| fail={row['mfail']} err={row['txerr']} isr={row['isr']}us uerr={row['uerr']}", flush=True)
+                  f"| fail={row['mfail']} err={row['txerr']} isr={row['isr']}us uerr={row['uerr']}{ps_s}", flush=True)
     finally:
         try:
             client.call("wbench stop")
@@ -604,10 +608,14 @@ def cmd_wbench(client: S1Client, args: argparse.Namespace) -> None:
         except Exception:
             pass
     print("\nSummary:")
-    print(f"{'RATE':>6s}  {'UDP KB/s':>8s}  {'LOSS':>6s}  {'GAP ms':>6s}  {'TCP KB/s':>9s}  {'TX avg/max us':>13s}  {'MFAIL':>5s}  {'TXERR':>5s}  {'ISR us':>6s}  {'UERR':>4s}")
+    has_ps = any(any(r.get("ps", (0,))) for r in rows)
+    ps_hdr = "  PS on/off/poll/hold/tim" if has_ps else ""
+    print(f"{'RATE':>6s}  {'UDP KB/s':>8s}  {'LOSS':>6s}  {'GAP ms':>6s}  {'TCP KB/s':>9s}  {'TX avg/max us':>13s}  {'MFAIL':>5s}  {'TXERR':>5s}  {'ISR us':>6s}  {'UERR':>4s}{ps_hdr}")
     for r in rows:
+        ps = r.get("ps", (0, 0, 0, 0, 0))
+        ps_col = f"  {ps[0]}/{ps[1]}/{ps[2]}/{ps[3]}/{ps[4]}" if has_ps else ""
         print(f"{r['rate']:>6s}  {r['udp_kbs']:>8s}  {r['loss']:>6s}  {r['gap_ms']:>6s}  {r['tcp_kbs']:>9s}  "
-              f"{(r['tx_avg'] + '/' + r['tx_max']):>13s}  {r['mfail']:>5d}  {r['txerr']:>5d}  {r['isr']:>6d}  {r['uerr']:>4d}")
+              f"{(r['tx_avg'] + '/' + r['tx_max']):>13s}  {r['mfail']:>5d}  {r['txerr']:>5d}  {r['isr']:>6d}  {r['uerr']:>4d}{ps_col}")
 
 
 def main() -> int:

@@ -104,6 +104,12 @@ typedef struct {
     uint32_t mac_tx_fail;
     uint32_t bench_seq;
     uint32_t bench_bytes;
+    uint8_t  ap_ps_mask;
+    uint32_t ap_ps_on;
+    uint32_t ap_ps_off;
+    uint32_t ap_ps_poll;
+    uint32_t ap_ps_hold;
+    uint32_t ap_tim_tx;
 } s1_wifi_bench_info_t;
 
 typedef struct {
