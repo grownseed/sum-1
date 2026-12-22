@@ -8,7 +8,7 @@ import {
 import { Fm1Transport, getTransportAvailability } from './io.js';
 import { renderLcdCanvas } from './lcd.js';
 import {
-  REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
+  LiveAudioMonitor, REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
   formatRecStamp, parseRecHeader,
 } from './rec.js';
 
@@ -60,6 +60,12 @@ let recDrops = 0;
 let recTimer = null;
 let recStatusTimer = null;
 let recError = '';
+let recHeader = null;
+const audioMon = new LiveAudioMonitor();
+let monBit = -1; // 0 = MST, 1..4 = CH1..CH4
+let monAbort = null;
+let monPromise = null;
+let monInline = false;
 let viewMode = 'bbs';
 let lcdMode = 'auto';
 let lcdClean = false;
@@ -659,6 +665,7 @@ function buildChannelStrips() {
           </div>
           <div class="bus-btn-row">
             <button id="mst-mute" class="mini-btn mute-btn" title="Mute Master Output">Mute</button>
+            <button id="mst-mon" class="mini-btn mon-btn" title="Live monitor Master audio in browser">&#127911; Mon</button>
             <button id="mst-dac" class="mini-btn active" title="Toggle 3.5 mm CS4344 DAC output">3.5mm Out [DAC]</button>
             <button id="mst-mono" class="mini-btn" title="Sum Master output to Mono">Mono [MONO]</button>
             <button id="mst-fxbyp" class="mini-btn" title="Bypass all Master FX">FX Byp</button>
@@ -777,6 +784,7 @@ function buildChannelStrips() {
             <div class="bus-btn-row">
               <button id="ch-mute-${i}" class="mini-btn mute-btn" title="Mute CH${i + 1}">Mute</button>
               <button id="ch-solo-${i}" class="mini-btn solo-btn" title="Solo CH${i + 1}">Solo</button>
+              <button id="ch-mon-${i}" class="mini-btn mon-btn" title="Live monitor CH${i + 1} audio in browser">&#127911; Mon</button>
               <button id="ch-voc-${i}" class="mini-btn voc-btn" title="Vocoder [VOC] on CH${i + 1}">Vocoder</button>
               <button id="ch-fxbyp-${i}" class="mini-btn" title="Bypass creative FX on CH${i + 1}">FX Byp</button>
             </div>
@@ -860,6 +868,11 @@ function buildChannelStrips() {
     renderBusFxCards(i);
   }
   $('cm-mute-m').onclick = (e) => { e.stopPropagation(); $('mst-mute')?.click(); };
+  $('mst-mon')?.addEventListener('click', () => toggleMonitor(0));
+  for (let i = 0; i < 4; i++) {
+    $(`ch-mon-${i}`)?.addEventListener('click', () => toggleMonitor(i + 1));
+  }
+  syncMonitorButtons();
 
   meterDom = {
     ch: Array.from({ length: 4 }, (_, i) => ({
@@ -1510,6 +1523,7 @@ function syncMasterStripDom() {
     if (draggingKey !== 'dk-rel') drel.value = m.duck.rel;
   }
   $('dk-rel-val').textContent = formatDuckRel(m.duck.rel);
+  syncMonitorButtons();
 }
 
 function syncFxPillsDom(scope) {
@@ -2046,6 +2060,10 @@ function renderRecDeck() {
   if (!recDeckOpen) return;
 
   const isHttps = typeof location !== 'undefined' && location.protocol === 'https:';
+  const isSoftAp = state.sys.wifiMode === 1
+    || (typeof location !== 'undefined' && location.hostname === '192.168.4.1');
+  const warnSoftAp = isSoftAp && kbsNum > 550;
+  const warnStaHigh = !isSoftAp && kbsNum > 750;
   const effMono = effectiveRecMonoMask();
   let tracks = 0;
   let frameBytes = 0;
@@ -2081,7 +2099,7 @@ function renderRecDeck() {
     `<div class="rec-row" style="justify-content:space-between">` +
       `<div class="rec-row"><strong>Lossless Recorder</strong><span class="muted">44.1 kHz / 16-bit WAV</span></div>` +
       `<div class="rec-row">` +
-        `<span class="pill ${kbsNum > 550 ? 'warn' : ''}">${tracks} track${tracks === 1 ? '' : 's'} · ${kbs} KB/s</span>` +
+        `<span class="pill ${warnSoftAp || warnStaHigh ? 'warn' : ''}">${tracks} track${tracks === 1 ? '' : 's'} · ${kbs} KB/s</span>` +
         (recActive ? `<span id="rec-time" class="pill warn">${st.time}</span><span id="rec-mb" class="pill">${st.mb} MB</span>` : '') +
         `<span id="rec-drops" class="pill ${recDrops > 0 ? 'warn' : ''}">Drops: ${recDrops}</span>` +
       `</div>` +
@@ -2094,7 +2112,8 @@ function renderRecDeck() {
       `<button id="btn-rec-go" class="rec-btn ${recActive ? 'active' : ''}" style="margin-left:auto" ${isHttps || tracks === 0 ? 'disabled' : ''}>` +
         `${recActive ? '&#9632; Stop &amp; Save' : '&#9679; Record'}</button>` +
     `</div>` +
-    (kbsNum > 550 ? `<div class="muted" style="color:#ffd080">Tip: ${kbs} KB/s is near SoftAP peak — switch mono sources to MO (saves 88 KB/s each) or use STA / USB-NCM.</div>` : '') +
+    (warnSoftAp ? `<div class="muted" style="color:#ffd080">Tip: ${kbs} KB/s is near SoftAP peak — switch mono sources to MO (saves 88 KB/s each) or use STA / USB-NCM.</div>` : '') +
+    (warnStaHigh ? `<div class="muted" style="color:#ffd080">Tip: ${kbs} KB/s is high for 2.4 GHz Wi-Fi — switch mono sources to MO or drop unused tracks if drops occur.</div>` : '') +
     (isHttps ? `<div class="muted" style="color:#ffd080">Direct recording requires same-origin HTTP on SUM-1: open <a href="http://sum1.local/" style="color:var(--mint)">http://sum1.local</a>, <a href="http://192.168.4.1/" style="color:var(--mint)">http://192.168.4.1</a>, or USB-NCM <a href="http://192.168.8.1/" style="color:var(--mint)">http://192.168.8.1</a>.</div>` : '') +
     (recError ? `<div class="muted" style="color:#ff8a97">${recError}</div>` : '');
 
@@ -2150,6 +2169,147 @@ function renderRecDeck() {
     if (recActive) stopAudioRecording();
     else startAudioRecording();
   });
+  syncMonitorButtons();
+}
+
+function monBtnForBit(bit) {
+  return bit === 0 ? $('mst-mon') : $(`ch-mon-${bit - 1}`);
+}
+
+function syncMonitorButtons() {
+  const isHttps = typeof location !== 'undefined' && location.protocol === 'https:';
+  for (let b = 0; b < 5; b++) {
+    const btn = monBtnForBit(b);
+    if (!btn) continue;
+    const isOn = (monBit === b);
+    btn.classList.toggle('active', isOn);
+    if (isHttps) {
+      btn.disabled = true;
+      btn.classList.add('unavail');
+      btn.title = 'Direct monitoring requires HTTP on SUM-1 (http://sum1.local or http://192.168.4.1)';
+    } else if (recActive) {
+      const armed = Boolean(recMask & (1 << b));
+      btn.disabled = !armed;
+      btn.classList.toggle('unavail', !armed);
+      btn.title = armed
+        ? 'Monitor this track live from the recording stream (zero extra Wi-Fi traffic)'
+        : 'Arm this track before recording to monitor it during a take';
+    } else {
+      btn.disabled = false;
+      btn.classList.remove('unavail');
+      const label = b === 0 ? 'Master' : `CH${b}`;
+      btn.title = `Live monitor ${label} audio in browser (~80 ms Wi-Fi buffer)`;
+    }
+  }
+}
+
+async function stopStandaloneMonitor() {
+  const ac = monAbort;
+  const pr = monPromise;
+  monAbort = null;
+  monPromise = null;
+  if (ac) {
+    try { ac.abort(); } catch { /* noop */ }
+  }
+  if (pr) {
+    try { await pr; } catch { /* noop */ }
+  }
+}
+
+async function stopMonitor() {
+  monBit = -1;
+  monInline = false;
+  audioMon.stop();
+  syncMonitorButtons();
+  await stopStandaloneMonitor();
+}
+
+async function toggleMonitor(bit) {
+  const isHttps = typeof location !== 'undefined' && location.protocol === 'https:';
+  if (isHttps) {
+    showToast('Monitoring requires HTTP on SUM-1 (http://sum1.local or http://192.168.4.1)');
+    return;
+  }
+  if (monBit === bit) {
+    await stopMonitor();
+    return;
+  }
+  if (recActive) {
+    if (!(recMask & (1 << bit))) return;
+    const ti = recHeader?.trackBits ? recHeader.trackBits.indexOf(bit) : -1;
+    const ch = (ti >= 0 && recHeader?.trackChannels?.[ti]) ? recHeader.trackChannels[ti] : 2;
+    audioMon.start(recHeader?.sampleRate || 44100, ch);
+    monBit = bit;
+    monInline = true;
+    syncMonitorButtons();
+    return;
+  }
+
+  const effMono = effectiveRecMonoMask();
+  const bitMask = 1 << bit;
+  const isMono = Boolean(effMono & bitMask);
+  audioMon.start(44100, isMono ? 1 : 2);
+  await stopStandaloneMonitor();
+
+  const ac = new AbortController();
+  monAbort = ac;
+  monBit = bit;
+  monInline = false;
+  syncMonitorButtons();
+
+  const url = `/api/rec?mask=${bitMask}&mono=${isMono ? bitMask : 0}&tap=post`;
+  const run = (async () => {
+    let hdrBuf = new Uint8Array(0);
+    let hdr = null;
+    try {
+      const resp = await fetch(url, { cache: 'no-store', signal: ac.signal });
+      if (!resp.ok || !resp.body) {
+        if (monAbort === ac) showToast(`Monitor failed (HTTP ${resp.status})`);
+        return;
+      }
+      const reader = resp.body.getReader();
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value || value.length === 0) continue;
+        if (!hdr) {
+          const merged = new Uint8Array(hdrBuf.length + value.length);
+          merged.set(hdrBuf, 0);
+          merged.set(value, hdrBuf.length);
+          if (merged.length < REC_HEADER_BYTES) {
+            hdrBuf = merged;
+            continue;
+          }
+          hdr = parseRecHeader(merged.subarray(0, REC_HEADER_BYTES));
+          if (!hdr) {
+            if (monAbort === ac) showToast('Invalid S1R1 monitor header');
+            break;
+          }
+          audioMon.start(hdr.sampleRate || 44100, hdr.trackChannels[0] || 2);
+          if (merged.length > REC_HEADER_BYTES) {
+            audioMon.pushPcm(merged.subarray(REC_HEADER_BYTES));
+          }
+        } else {
+          audioMon.pushPcm(value);
+        }
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError' && monAbort === ac) {
+        showToast(`Monitor error: ${err?.message || err}`);
+      }
+    } finally {
+      if (monAbort === ac) {
+        monAbort = null;
+        monPromise = null;
+        if (!monInline && monBit === bit) {
+          audioMon.stop();
+          monBit = -1;
+          syncMonitorButtons();
+        }
+      }
+    }
+  })();
+  monPromise = run;
 }
 
 function triggerDownload(blob, filename) {
@@ -2173,9 +2333,22 @@ function stopAudioRecording() {
 
 async function startAudioRecording() {
   if (recActive || recMask === 0) return;
+  const prevMonBit = monBit;
+  if (monAbort) {
+    await stopStandaloneMonitor();
+  }
+  if (prevMonBit >= 0 && (recMask & (1 << prevMonBit))) {
+    monBit = prevMonBit;
+    monInline = true;
+  } else {
+    monBit = -1;
+    monInline = false;
+    audioMon.stop();
+  }
   recError = '';
   recBytes = 0;
   recDrops = 0;
+  recHeader = null;
   recStartMs = Date.now();
   recAbort = new AbortController();
   recActive = true;
@@ -2228,14 +2401,29 @@ async function startAudioRecording() {
           showToast(recError);
           break;
         }
+        recHeader = hdr;
         demux = new RecDemuxer(hdr);
         if (merged.length > REC_HEADER_BYTES) {
-          demux.push(merged.subarray(REC_HEADER_BYTES));
+          const got = demux.push(merged.subarray(REC_HEADER_BYTES));
           recBytes = demux.totalBytes;
+          if (got > 0 && monInline && monBit >= 0) {
+            const ti = hdr.trackBits ? hdr.trackBits.indexOf(monBit) : -1;
+            if (ti >= 0) {
+              audioMon.start(hdr.sampleRate || 44100, hdr.trackChannels[ti] || 2);
+              audioMon.pushPcm(demux.chunks[ti][demux.chunks[ti].length - 1]);
+            }
+          }
         }
       } else {
-        demux.push(value);
+        const got = demux.push(value);
         recBytes = demux.totalBytes;
+        if (got > 0 && monInline && monBit >= 0 && recHeader) {
+          const ti = recHeader.trackBits ? recHeader.trackBits.indexOf(monBit) : -1;
+          if (ti >= 0) {
+            audioMon.start(recHeader.sampleRate || 44100, recHeader.trackChannels[ti] || 2);
+            audioMon.pushPcm(demux.chunks[ti][demux.chunks[ti].length - 1]);
+          }
+        }
       }
     }
   } catch (err) {
@@ -2250,6 +2438,12 @@ async function startAudioRecording() {
     recStatusTimer = null;
     recAbort = null;
     recActive = false;
+    recHeader = null;
+    if (monInline) {
+      monInline = false;
+      monBit = -1;
+      audioMon.stop();
+    }
     transport.setWsWatchdogPaused(false);
 
     if (demux && demux.totalFrames > 0) {

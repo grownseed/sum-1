@@ -41,7 +41,7 @@ import {
 import { Fm1Transport, bleMidiDecodePacket, bleMidiEncodeSysex, getTransportAvailability } from '../bbs/src/io.js';
 import { renderLcdCanvas } from '../bbs/src/lcd.js';
 import {
-  REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
+  LiveAudioMonitor, REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
   crc32Update, formatRecStamp, parseRecHeader,
 } from '../bbs/src/rec.js';
 
@@ -632,6 +632,7 @@ assert.ok(rawHtml.includes('id="hw-pill"') && rawHtml.includes('id="fbank-pill"'
 assert.ok(rawHtml.includes('grp-link') && rawHtml.includes('grp-clock') && rawHtml.includes('grp-decks') && rawHtml.includes('grp-view') && rawHtml.includes('grp-sys'), 'Color-themed topbar groups missing');
 assert.ok(rawHtml.includes('btn-compact-empty'), 'Compact Empty toggle missing');
 assert.ok(rawHtml.includes('mst-duck-pill'), 'Master live DUCK badge missing');
+assert.ok(rawHtml.includes('mst-mon') && rawHtml.includes('mon-btn'), 'Live audio monitor buttons missing');
 assert.ok(rawHtml.includes('src-icon'), 'Hardware-style source icon missing');
 assert.ok(rawHtml.includes('id="link-tip"') && rawHtml.includes('button.unavail'), 'Context-aware link tip UI missing');
 assert.ok(rawHtml.includes('EXT SYNC'), '3-way MIDI CLK selector missing');
@@ -778,6 +779,7 @@ assert.ok(swSrc.includes('./index.html'), 'Service worker must precache ./index.
   assert.ok(parsed);
   assert.equal(parsed.sampleRate, 44100);
   assert.deepEqual(parsed.trackNames, ['mst', 'ch1', 'ch2']);
+  assert.deepEqual(parsed.trackBits, [0, 1, 2]);
 
   // Build 10 interleaved frames with distinct per-track byte patterns, push in unaligned splits
   const raw = new Uint8Array(10 * 12);
@@ -864,6 +866,63 @@ assert.ok(swSrc.includes('./index.html'), 'Service worker must precache ./index.
   assert.equal(mwdv.getUint16(22, true), 1); // mono
   assert.equal(mwdv.getUint32(28, true), 88200); // byteRate = 44100 * 2
   assert.equal(mwdv.getUint16(32, true), 2); // blockAlign
+
+  // LiveAudioMonitor unit test (mock AudioContext)
+  const scheduled = [];
+  class MockAudioContext {
+    constructor(opts) {
+      this.sampleRate = opts?.sampleRate || 44100;
+      this.currentTime = 1.0;
+      this.state = 'suspended';
+      this.destination = {};
+    }
+    async resume() { this.state = 'running'; }
+    async suspend() { this.state = 'suspended'; }
+    createBuffer(channels, length, sampleRate) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { channels, length, sampleRate, duration: length / sampleRate, getChannelData: (c) => data[c], _data: data };
+    }
+    createBufferSource() {
+      const src = {
+        buffer: null, onended: null, stopped: false, startedAt: null,
+        connect() {}, disconnect() {},
+        start(t) { this.startedAt = t; scheduled.push(this); },
+        stop() { this.stopped = true; },
+      };
+      return src;
+    }
+  }
+  const mon = new LiveAudioMonitor({ minChunkFrames: 4, targetLatencySec: 0.08, maxLatencySec: 0.24, AudioContextCtor: MockAudioContext });
+  assert.equal(mon.start(44100, 2), true);
+  // Push 4 stereo frames (16 bytes) split across odd boundary (7 + 9)
+  const stPcm = new Uint8Array(16);
+  const stDv = new DataView(stPcm.buffer);
+  for (let i = 0; i < 4; i++) {
+    stDv.setInt16(i * 4, 16384, true);
+    stDv.setInt16(i * 4 + 2, -16384, true);
+  }
+  assert.equal(mon.pushPcm(stPcm.subarray(0, 7)), 0);
+  assert.equal(mon.pushPcm(stPcm.subarray(7)), 4);
+  assert.equal(scheduled.length, 1);
+  assert.ok(Math.abs(scheduled[0].buffer._data[0][0] - 0.5) < 1e-4);
+  assert.ok(Math.abs(scheduled[0].buffer._data[1][0] + 0.5) < 1e-4);
+  assert.ok(Math.abs(scheduled[0].startedAt - 1.08) < 1e-6);
+  // Drift resync if nextTime falls too far ahead
+  mon.nextTime = 2.0;
+  assert.equal(mon.pushPcm(stPcm), 4);
+  assert.ok(Math.abs(scheduled[1].startedAt - 1.08) < 1e-6);
+  mon.stop();
+  assert.equal(scheduled[0].stopped, true);
+  assert.equal(mon.active, false);
+  // Mono decoding
+  assert.equal(mon.start(44100, 1), true);
+  const moPcm = new Uint8Array(8);
+  const moDv = new DataView(moPcm.buffer);
+  for (let i = 0; i < 4; i++) moDv.setInt16(i * 2, 16384, true);
+  assert.equal(mon.pushPcm(moPcm), 4);
+  assert.equal(scheduled[2].buffer.channels, 1);
+  assert.ok(Math.abs(scheduled[2].buffer._data[0][0] - 0.5) < 1e-4);
+  mon.stop();
 }
 
 console.log(`PASS: SUM-1 BBS & protocol tests (gzip=${(gzBytes.length / 1024).toFixed(1)} kB)`);

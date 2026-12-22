@@ -94,6 +94,8 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .mini-btn.confirm-danger{background:#7a111f;border-color:var(--red);color:#fff}
 .mute-btn.active{background:#66101b;border-color:var(--red);color:#fff}
 .solo-btn.active{background:#0e4766;border-color:var(--cyan);color:#fff}
+.mon-btn.active{background:#0f3d4f;border-color:var(--cyan);color:#e4faff;box-shadow:0 0 6px rgba(56,189,248,.35)}
+.mon-btn:disabled{opacity:.4;cursor:not-allowed}
 .voc-btn.active{background:#4b1d78;border-color:var(--purple);color:#fff}
 
 /* Fader & Dual Meters */
@@ -112,16 +114,21 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .meter-fill{height:100%;width:100%;background:linear-gradient(90deg,var(--green) 0%,var(--amber) 75%,var(--red) 95%);clip-path:inset(0 100% 0 0);transition:clip-path 30ms linear}
 .meter-hold{position:absolute;top:0;bottom:0;width:2px;left:0;background:#e6fff8;opacity:.75}
 
-/* Inline Input Strip / Master Extra */
-.bus-in-strip{display:flex;flex-direction:column;gap:6px;padding:6px 9px;background:var(--panel2);border:1px solid #17272e;border-radius:6px}
+/* Inline Input Strip / Master Extra (cyan tint) */
+.bus-in-strip{display:flex;flex-direction:column;gap:6px;padding:6px 9px;background:#0b161e;border:1px solid #1c4150;border-radius:6px}
 .in-cell{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted)}
 .in-cell b{color:var(--txt)}
 .in-cell input[type=range]{flex:1;accent-color:var(--cyan)}
 .in-btns{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
 .in-sel{padding:2px 5px;font-size:10px}
-.bus-eq-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;padding:6px 9px;background:var(--panel2);border:1px solid #17272e;border-radius:6px;align-items:center}
-.bus-eq-row.eq-active{border-color:#2b6661;background:#0e1e23}
-.duck-row.duck-active{border-color:#9e7216;background:#19160d}
+/* 3-Band EQ (emerald/teal tint) */
+.bus-eq-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;padding:6px 9px;background:#0b1716;border:1px solid #1b443d;border-radius:6px;align-items:center}
+.bus-eq-row input[type=range]{accent-color:var(--mint)}
+.bus-eq-row.eq-active{border-color:#2e8072;background:#0e211e}
+/* Sidechain / Ducker (amber tint) */
+.duck-row{background:#16120a;border-color:#443414}
+.duck-row input[type=range]{accent-color:var(--amber)}
+.duck-row.duck-active{border-color:#b38318;background:#21190b}
 .duck-row.duck-off .duck-param{opacity:.45}
 .chip-btn{padding:2px 6px;font-size:10px}
 .chip-btn.active{background:#123e54;border-color:var(--cyan);color:#e0f7ff}
@@ -137,11 +144,13 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .voc-key.root{border-color:#7e4cc9;background:#23193b}
 .voc-key.down,.voc-key.remote-down{background:#662bb3;border-color:#dfafff;color:#fff}
 
-/* Per-Bus Effects Section (Below Main Channel Settings) */
-.bus-fx-section{display:flex;flex-direction:column;gap:8px;border-top:1px solid #182930;padding-top:8px}
+/* Per-Bus Effects Section (warm amber on channels, mint on Master) */
+.bus-fx-section{display:flex;flex-direction:column;gap:8px;padding:7px 9px;border-radius:6px;background:#12110b;border:1px solid #302815}
+.master-strip .bus-fx-section{background:#0a1617;border-color:#1c4541}
 .bus-fx-section.fx-bypassed .bus-fx-row,.bus-fx-section.fx-bypassed .bus-fx-cards{opacity:.42;filter:saturate(.45)}
 .bus-fx-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.bus-fx-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+.bus-fx-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#d4a94e;font-weight:700}
+.master-strip .bus-fx-lbl{color:var(--mint)}
 .bus-fx-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:5px}
 .fx-pill{position:relative;display:flex;align-items:center;gap:5px;padding:5px 7px 6px;background:#0d161d;border:1px solid #22353c;border-radius:5px;cursor:pointer;user-select:none;font-size:10px;font-weight:700;color:#8aa7a1}
 .fx-pill:hover{border-color:#4c7f85}

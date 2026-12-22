@@ -37,6 +37,7 @@ export function parseRecHeader(bytes) {
   const frameBytes = dv.getUint32(12, true);
   const trackNames = [];
   const trackChannels = [];
+  const trackBits = [];
   let expectedFrameBytes = 0;
   for (let b = 0; b < 5; b++) {
     const bit = 1 << b;
@@ -44,13 +45,14 @@ export function parseRecHeader(bytes) {
       const ch = (monoMask & bit) ? 1 : 2;
       trackNames.push(REC_TRACK_NAMES[b]);
       trackChannels.push(ch);
+      trackBits.push(b);
       expectedFrameBytes += ch * 2;
     }
   }
   if (numTracks === 0 || trackNames.length !== numTracks || frameBytes !== expectedFrameBytes) {
     return null;
   }
-  return { sampleRate, mask, monoMask, numTracks, tap, frameBytes, trackNames, trackChannels };
+  return { sampleRate, mask, monoMask, numTracks, tap, frameBytes, trackNames, trackChannels, trackBits };
 }
 
 export class RecDemuxer {
@@ -217,4 +219,117 @@ export function buildStoreZipParts(entries) {
 export function formatRecStamp(date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+export class LiveAudioMonitor {
+  constructor(opts = {}) {
+    this.targetLatencySec = opts.targetLatencySec ?? 0.08;
+    this.maxLatencySec = opts.maxLatencySec ?? 0.24;
+    this.minChunkFrames = opts.minChunkFrames ?? 1024;
+    this.AudioContextCtor = opts.AudioContextCtor || null;
+    this.ctx = null;
+    this.sampleRate = 44100;
+    this.channels = 2;
+    this.active = false;
+    this.nextTime = 0;
+    this.pending = new Uint8Array(0);
+    this.sources = new Set();
+  }
+
+  _ensureCtx(sampleRate) {
+    if (!this.ctx) {
+      const Ctor = this.AudioContextCtor
+        || (typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null);
+      if (!Ctor) return null;
+      this.ctx = new Ctor({ sampleRate });
+    }
+    return this.ctx;
+  }
+
+  start(sampleRate = 44100, channels = 2) {
+    const sr = sampleRate || 44100;
+    const ch = channels === 1 ? 1 : 2;
+    const ctx = this._ensureCtx(sr);
+    if (!ctx) return false;
+    if (this.active && this.sampleRate === sr && this.channels === ch) {
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
+      return true;
+    }
+    this._clearSources();
+    this.sampleRate = sr;
+    this.channels = ch;
+    this.pending = new Uint8Array(0);
+    this.nextTime = 0;
+    this.active = true;
+    if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
+    return true;
+  }
+
+  _clearSources() {
+    for (const src of this.sources) {
+      try { src.onended = null; src.stop(); } catch { /* noop */ }
+      try { src.disconnect(); } catch { /* noop */ }
+    }
+    this.sources.clear();
+  }
+
+  stop() {
+    this.active = false;
+    this._clearSources();
+    this.pending = new Uint8Array(0);
+    this.nextTime = 0;
+    if (this.ctx && this.ctx.state === 'running' && this.ctx.suspend) {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  pushPcm(chunk) {
+    if (!this.active || !this.ctx || !chunk || chunk.length === 0) return 0;
+    const bytesPerFrame = this.channels * 2;
+    let buf = chunk;
+    if (this.pending.length > 0) {
+      buf = new Uint8Array(this.pending.length + chunk.length);
+      buf.set(this.pending, 0);
+      buf.set(chunk, this.pending.length);
+    }
+    const availFrames = Math.floor(buf.length / bytesPerFrame);
+    if (availFrames < this.minChunkFrames) {
+      this.pending = buf.slice();
+      return 0;
+    }
+    const usedBytes = availFrames * bytesPerFrame;
+    const abuf = this.ctx.createBuffer(this.channels, availFrames, this.sampleRate);
+    const dv = new DataView(buf.buffer, buf.byteOffset, usedBytes);
+    if (this.channels === 1) {
+      const out = abuf.getChannelData(0);
+      for (let i = 0; i < availFrames; i++) {
+        out[i] = dv.getInt16(i * 2, true) / 32768;
+      }
+    } else {
+      const outL = abuf.getChannelData(0);
+      const outR = abuf.getChannelData(1);
+      for (let i = 0; i < availFrames; i++) {
+        const o = i * 4;
+        outL[i] = dv.getInt16(o, true) / 32768;
+        outR[i] = dv.getInt16(o + 2, true) / 32768;
+      }
+    }
+    this.pending = usedBytes < buf.length ? buf.slice(usedBytes) : new Uint8Array(0);
+
+    const now = this.ctx.currentTime;
+    if (this.nextTime < now + 0.015 || this.nextTime > now + this.maxLatencySec) {
+      this.nextTime = now + this.targetLatencySec;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = abuf;
+    src.connect(this.ctx.destination);
+    src.onended = () => {
+      this.sources.delete(src);
+      try { src.disconnect(); } catch { /* noop */ }
+    };
+    this.sources.add(src);
+    src.start(this.nextTime);
+    this.nextTime += abuf.duration;
+    return availFrames;
+  }
 }
