@@ -499,7 +499,8 @@ Docs: `https://sum-1.io/docs.html` · PWA: `https://sum-1.io/bbs/`
 - `D5` **ST** STUT (`AMT DIV PIT DEC`) · `E5` **TN** TUNE* (`MIX SPD HUM FLX`) · `F5` **CH** CHOIR* (`MIX VOI SPR MOD`) · `G5` **FB** Anti-Feedback* (`AMT GAT SHF HPF`) (*CH only)
 
 ## Modes & MIDI
-- **EQ (`F♯5`/`KNOB BANK`):** `LO`/`MD`/`FQ`/`HI`; re-tap exit, hold flat. **EDIT:** MST `KEY`/`DUCK`, CH `KEY`/`IN`. **LFO:** Vocoder (`CAR`/`FMT`/`REL`/`CH`). **SEQ:** `P1–4` USB-MIDI (`SEL` cycle/layer, `PLAY` hold, `FX` banks, `REC` panic, `EDIT` route/map).
+- **EQ (`F♯5`/`KNOB BANK`):** `LO`/`MD`/`FQ`/`HI`; re-tap exit, hold flat. **EDIT:** MST `KEY`/`DUCK` (`OFF`/`CH1–4`/`LP`/`PR`), CH `KEY`/`IN`. **LFO:** Vocoder (`CAR`/`FMT`/`REL`/`CH`). **SEQ:** `P1–4` USB-MIDI (`SEL` cycle/layer, `PLAY` hold, `FX` banks, `REC` panic, `EDIT` route/map).
+- **REC & Mon (HTTP):** `REC` streams lossless 44.1 kHz WAV/ZIP stems (`MST`+`CH1–4`, auto `ST`/`MO`, Post/Pre). `Mon` auditions live (~80 ms buffer; zero extra traffic during a take).
 - **MIDI:** Out mirrors to BLE (`SUM-1 XXXX`) & USB-Dev. Ch 1–15 bridges to hub/TRS (or Voc). Ch 16: Voc, `PC 0/1` Scenes, `CC 20–23` Vol, `24–27` Pan, `28–31` Mute, `102–105` Solo, `106–109` Byp, `7/10/11/12/14/15` MST, `9` Tap. **CLK:** `MASTER`/`EXT`/`OFF`.
 - **Links & GLO:** SoftAP `SUM-1`/`SUM1DEBUG` (`192.168.4.1`), `sum1.local`, NCM `192.168.8.1`. Views (`L`): **BBS**/**Both**/**LCD**. GLO: `USB ROLE`, `USB POLL`, `RESCAN`, `WIFI`, `BLE MIDI`, `DAC OUT`, `MIDI CLK`.
 """

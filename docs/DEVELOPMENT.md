@@ -16,7 +16,7 @@ How to build, flash, test and release SUM-1. For architecture see
 | Host unit tests | Any Linux/macOS with a C11 compiler (`cc`), Node.js, and `make` |
 | Firmware build | Docker (the WL82 cross-compile image) |
 | USB flashing | Linux with ALSA raw-MIDI (`scripts/fm1_flash.py`), or `fm1_install.py` / WebMIDI flasher elsewhere |
-| Wi-Fi flashing / debugging | Python 3 on the same LAN as the FM-1 / SMK-37 |
+| Wi-Fi debugging / audio benchmarks | Python 3 on the same LAN as the FM-1 / SMK-37 |
 
 ## Host tests
 
@@ -54,11 +54,12 @@ Outputs in `build/fm1/` (and `build/smk37-{elite,pro,mke}/`):
 | `fm1_install.py` | Official FM-1 installer, copied from felucca-bsp |
 | `LICENSE-*`, `NOTICE-*` | Third-party notices to redistribute |
 
-Size & safety guards enforced by `scripts/build_fwsc.py`: `.bss` must end below
-`0x01c74000`, `.ram_text` must fit within `24,576 B` with `0` XIP references from
-`s1_ota_commit_ram`, FM-1 `sum1.bin` must fit in its `581,564 B` (143-sector) slot,
-and SMK-37 `sum1.bin` stays within its `65`-sector (`266,240 B`) split-window Wi-Fi
-OTA staging cap (aided by `-fdata-sections` and `-Oz` on non-DSP sources).
+Size & safety guards enforced by `scripts/build_fwsc.py`: `-DS1_NO_WIFI_OTA=1` is
+passed on WL82 builds to free `.ram_text` and RAM for the **136 KiB** lossless
+recorder ring buffer; `.bss` must end below `0x01c74000`, `.ram_text` must fit
+within `24,576 B`, FM-1 `sum1.bin` must fit in its `581,564 B` (143-sector) slot,
+and SMK-37 `sum1.bin` stays within its `65`-sector (`266,240 B`) slot budget
+(aided by `-fdata-sections` and `-Oz` on non-DSP sources).
 
 To bake Wi-Fi credentials into a development build, pass
 `-e S1_WIFI_SSID=… -e S1_WIFI_PASS=…` to `docker run` (otherwise the unit's stored
@@ -81,11 +82,10 @@ The leading `v` is stripped. So tagging `v1.0.1` and building shows `SUM-1 v1.0.
 | Method | Command | Notes |
 | --- | --- | --- |
 | **USB** (connected to the computer) | `python3 scripts/fm1_flash.py build/fm1/sum1.fwsc --yes` (or `build/smk37-elite/sum1-smk37-elite.fwsc`) | Linux ALSA raw-MIDI (20-block FM-1 & 36-block SMK-37) |
-| **Wi-Fi OTA** (in the hub setup) | `python3 scripts/s1_debug.py ota build/fm1/sum1.fwsc` (or `build/smk37-elite/sum1-smk37-elite.fwsc`) | Add `--host <IP>` if mDNS discovery fails; `--dry-run` stages and verifies in RAM only |
+| **Browser (WebMIDI)** | [sum-1.io/#flash](https://sum-1.io/#flash) | Chrome / Edge / Opera over direct USB-C |
 
-OTA stages the image in flash/RAM, verifies CRCs, and commits from `.ram_text` — see
-[DESIGN §8](DESIGN.md#8-networking-debug-and-ota). After an OTA the unit reboots and may
-take ~15–30 s to re-join Wi-Fi (its IP can change).
+Wi-Fi OTA is disabled on standard WL82 builds (`-DS1_NO_WIFI_OTA=1`) so the 136 KiB
+lossless wireless recorder ring fits in RAM — see [DESIGN §8](DESIGN.md#8-networking-wireless-audio-and-debug).
 
 ## Packaging
 
@@ -142,7 +142,8 @@ To regenerate the hardware screen renders (`sim-*.png`), BBS screenshots
 (`site/firmware/sum1-*-latest.fwsc` + `latest.json` across built boards):
 
 ```sh
-python3 scripts/gen_site_assets.py --release-dir build/dist   # or without --release-dir to stage from build/
+python3 scripts/gen_site_assets.py --release-dir build/dist   # full refresh including site/firmware/
+python3 scripts/gen_site_assets.py --no-firmware              # refresh screenshots, og-card & cheatsheets only
 ```
 
 Two deployment options are supported for Cloudflare Pages:

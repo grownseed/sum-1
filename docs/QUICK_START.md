@@ -18,6 +18,7 @@
 - Up to **4 USB audio sources mixed together**, live.
 - **Volume, left/right position and effects** (echo, overdrive, filters…) for each source.
 - **Keep other gear in time or play synths:** SUM-1 sends BPM clock to USB-MIDI gear (plus TRS MIDI Out on SMK-37) and includes a 4-port **USB-MIDI Controller** mode (**SEQ**) with CC banks, Program Change, Hold, and Layer.
+- **Record lossless multitrack WAV stems & monitor live in your browser:** Open BBS over Wi-Fi or USB-C NCM to stream uncompressed 44.1 kHz / 16-bit stems (`REC` deck, single `.wav` or `.zip` bundle) and audition any bus live (`🎧 Mon`).
 
 ## Before you start
 
@@ -91,5 +92,5 @@ More: [Troubleshooting](USER_GUIDE.md#troubleshooting).
 
 - **[FM-1 Cheatsheet](CHEATSHEET_FM1.md)** ([PDF](https://sum-1.io/assets/sum1-fm1-cheatsheet.pdf)) · **[SMK-37 Cheatsheet](CHEATSHEET_SMK37.md)** ([PDF](https://sum-1.io/assets/sum1-smk37-cheatsheet.pdf)): one-page screen flows, button/knob differences, and pad/key maps.
 - **[User Guide](USER_GUIDE.md):** every screen, key, knob and effect.
-- **[Setup guide](SETUP.md):** wiring options, Wi-Fi updates, going back to stock firmware.
+- **[Setup guide](SETUP.md):** wiring options, Wi-Fi & BBS setup, going back to stock firmware.
 - **[Main README](../README.md):** how it works, and known limitations.

@@ -12,7 +12,7 @@ the [README](../README.md), [SETUP.md](SETUP.md) and [USER_GUIDE.md](USER_GUIDE.
 5. [Audio pipeline](#5-audio-pipeline)
 6. [User interface model](#6-user-interface-model)
 7. [Tempo and USB-MIDI clock](#7-tempo-and-usb-midi-clock)
-8. [Networking, debug and OTA](#8-networking-debug-and-ota)
+8. [Networking, wireless audio and debug](#8-networking-wireless-audio-and-debug)
 9. [Build, versioning and release](#9-build-versioning-and-release)
 10. [Code layout](#10-code-layout)
 11. [Roadmap and open questions](#11-roadmap-and-open-questions)
@@ -41,8 +41,9 @@ self-powered hub becomes one of four mixer channels, mixed into the CS4344
                            │ sum
                            ▼
         Master: 13 stackable FX → Stutter → shared Echo & Reverb buses → Mono/Lim → soft limiter → DAC
+                           │ optional post/pre-fader tap → 136 KiB SPSC PCM ring → /api/rec (S1R1)
 
- main loop: UI (240×240 TFT, keys/pads/faders/wheels, encoders, LEDs), hub polling, Wi-Fi debug/OTA, MIDI clock
+ main loop: UI (240×240 TFT, keys/pads/faders/wheels, encoders, LEDs), hub polling, Wi-Fi/BBS/rec TX, MIDI clock
 ```
 
 Design goals: zero gaps on the audio inputs, minimal menu depth (the whole
@@ -59,8 +60,8 @@ recover at any time, and shared chip-level code cleanly separated from board I/O
 | Host TX endpoints are `EP1..EP4` | Used for concurrent 4-port USB-MIDI clock and controller output (`s1_usb_host.h` / [§7](#7-tempo-and-usb-midi-clock)). |
 | **No 5 V VBUS output**, passive `Rd` CC pull-downs | Hubs need external 5 V — see [§3](#3-usb-power-and-hub-requirements). |
 | Each input device has **its own clock** | One drift-locked resampler per channel before mixing. |
-| The port is **Host or Device**, never both | The mixer cannot also appear as an audio interface on a computer; output is the 3.5 mm DAC only. |
-| ~27 KiB+ RAM headroom (`.bss end < 0x01c74000`) | Ring sizes, echo buffer (16384 × 16-bit) and FX state are budgeted tightly; `build_fwsc.py` fails the build past the guard (SMK-37 builds also pass `-Oz` on non-DSP sources to stay ≤ 65 OTA sectors / 260 KiB). |
+| The port is **Host or Device**, never both | The mixer cannot also appear as a USB audio interface on a computer; live zero-latency hardware output is the 3.5 mm DAC, while lossless 44.1 kHz PCM stems & ~80 ms browser monitoring stream over Wi-Fi / USB-C NCM via `/api/rec`. |
+| ~27 KiB+ RAM headroom (`.bss end < 0x01c74000`) | Ring sizes, echo buffer (16384 × 16-bit), FX state, and the **136 KiB** (`139,264 B`) wireless recorder PCM ring are budgeted tightly (reclaimed in part by `-DS1_NO_WIFI_OTA=1`); `build_fwsc.py` fails the build if `.bss` reaches `0x01c74000` or `.ram_text` exceeds `24,576 B`. |
 
 ## 3. USB power and hub requirements
 
@@ -306,7 +307,7 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   `GLO → SYSTEM → SYNC = USB` to lock to SUM-1. Sloop averages its displayed tempo
   over ~0.5–1.5 s.
 
-## 8. Networking, debug and OTA
+## 8. Networking, wireless audio and debug
 
 - **Wi-Fi** ([`s1_wifi_fm1.h`](../src/platform/wl82/s1_wifi_fm1.h) + portable core in
   `src/platform/wl82/wifi/`): cooperative, main-loop only, zero Wi-Fi IRQs so TIMER5's
@@ -321,32 +322,47 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   Canvas 2D hardware screen mirror in `bbs/src/lcd.js` and `?view=lcd&clean=1&bg=0`
   URL flags) served over Wi-Fi HTTP/WS (`src/net/s1_mini_tcp.[ch]`)
   and USB CDC-NCM (`src/net/s1_usb_ncm.[ch]` on `192.168.8.1/24`), plus 7-bit SysEx
-  (`F0 7D 53 31 ... F7`, `src/core/s1_proto.[ch]` — Master snapshot `out[17]` bits `3..7`
-  also carry live `ui_screen`, `edit_page`, and `ble_connected` for automatic LCD mirror
-  following) over USB WebMIDI and clean-room
-  BLE-MIDI (`SUM-1 XXXX`). Purely controls + meters/telemetry (zero audio); BBS
+  (`F0 7D 53 31 ... F7`, `src/core/s1_proto.[ch]`) over USB WebMIDI and clean-room
+  BLE-MIDI (`SUM-1 XXXX`). Protocol additions: Master snapshot `out[17]` bits `3..7`
+  carry live `ui_screen`, `edit_page`, and `ble_connected`; `S1_PKT_CH_SNAP_LEN = 112 B`
+  carries mixed-case USB `iProduct` `name[16]` in bytes `94..109` (legacy `96 B` still
+  parsed); `METERS[23]` bit 7 carries `duck_active` alongside 7-bit battery %. BBS
   SysEx on USB-Device MIDI and BLE-MIDI is gated (`g_midi_bbs_active` /
   `g_ble_bbs_active`) until a valid `F0 7D 53 31` packet arrives, so standard
   MIDI apps/DAWs receive clean MIDI Out/In (`s1_midi_in.[ch]`) without SysEx spam.
+- **Lossless Wireless Audio Stream (`GET /api/rec`):**
+  - Endpoint: `GET /api/rec?mask=<1..31>&mono=<0..31>&tap=post|pre`. Responds with a
+    16-byte **`S1R1`** header (`magic "S1R1"`, `uint32 sample_rate`, `uint8 track_mask`,
+    `uint8 track_count`, `uint8 tap_flag`, `uint8 mono_mask`, `uint32 frame_bytes`)
+    followed by interleaved 44.1 kHz / 16-bit LE PCM frames (4 B/stereo track, 2 B/mono track).
+  - Buffering: ALNK0 (`s1_mixer_render`) pushes frames into a **136 KiB** (`139,264 B`)
+    lock-free SPSC ring drained in the main loop over `s1_mini_tcp`.
+  - Wi-Fi / TCP tuning: automatically elevates TX rate to **`ofdm54`** with **`wnd=10`**
+    (`1360 B` MSS, `max_burst=4`, `eff_wnd_segs <= 12`), SWS avoidance, `95 ms` single-segment
+    first-RTO while `is_rec`, STA+SoftAP RX-drain TX deferral, SoftAP RX filter,
+    TBTT-aligned beacons + ERP IE, and 802.11 PS wakeup / TIM PVB handling.
+  - Browser client (`bbs/src/rec.js`): `RecDemuxer`, `buildWavBlobParts`, zero-dependency
+    STORE `buildStoreZipParts`, and `LiveAudioMonitor` (Web Audio `AudioBufferSourceNode`
+    with ~80 ms jitter buffer over plain HTTP, plus zero-overhead inline tee from active recordings).
 - **BLE-MIDI & RF Coexistence** ([`s1_ble_fm1.h`](../src/platform/wl82/s1_ble_fm1.h) +
   `src/platform/wl82/ble/`): MPL-2.0 clean-room stack running IRQ 45 (event) + IRQ 29
   (RX) at priority 2 (strictly below ALNK0 prio 3 and TIMER5 prio 4), sharing the
   2.4 GHz radio with Wi-Fi via `rf_share.h` (`rfs_rf_up()`).
 - **Debug RPC:** JSON over UDP port `5891` ([`s1_rpc.[ch]`](../src/debug/s1_rpc.c)): ping
   (identity/version/RSSI), status, diag (SIE registers, hub ports, descriptors), logs,
-  mode/rescan/role, reboot/uboot, timed capture runs. Client: `scripts/s1_debug.py`.
-- **Wi-Fi OTA & Board Flash Maps:**
-  - **FM-1:** stages `.fwsc` contiguously in SPI NOR (`0x0A0000..`) up to 143 sectors.
-  - **SMK-37:** uses a **split-window staging layout** (`0x0A3000..0x0BB000` [24 sectors]
-    + `0x0C2000..0x0EB000` [41 sectors] = 65 sectors / 260 KiB max) to strictly skip
-    M-UPGRADE `OTA_AREA` (`0x0BB000..0x0C0000`) and protect factory **`BTIF`**
-    (`0x0C0000..0x0C0FFF`), **`USRTRIM`** (`0x0C1000..0x0C1FFF`), and **`USR`**
-    (`0x0F4000..0x0FFFFF`) with `_Static_assert` + `FM1_FLASH_WRITE_REGIONS` guards.
-  - Committed by `s1_ota_commit_ram` purely in `.ram_text` (verified with `objdump`: 0 XIP references).
+  mode/rescan/role, reboot/uboot, timed capture runs, plus `wrate` / `wbench` Wi-Fi
+  rate/TCP/UDP benchmarking. Client: `scripts/s1_debug.py` (`wrate`, `wbench`, `rec`).
+- **Firmware Updates & `-DS1_NO_WIFI_OTA=1`:**
+  Standard WL82 builds compile with `-DS1_NO_WIFI_OTA=1`, dropping Wi-Fi OTA commit code
+  to free `.ram_text` and RAM for the 136 KiB wireless audio ring. `ota_boot_cleanup()`
+  (the 2-failed-boot safety guard) and USB-C M-UPGRADE flashing (`FM-1` 20-block,
+  `SMK-37` 36-block) remain intact, and portable `s1_rpc` split-window staging bounds
+  remain unit-tested on host.
 - **Safety:** nothing ever writes flash `[0, 0x4000)` (SPL/UBOOT) or protected SMK-37
-  calibration sectors; a 2-failed-boot guard returns to the USB updater;
-  `s1_ble_stop()` + `s1w_radio_gate_off()` cleanly quiet RF before reboot/UBOOT/OTA
-  commit; USB M-UPGRADE is reachable in the first 1.5 s and in Device mode.
+  calibration sectors (`BTIF` `0x0C0000`, `USRTRIM` `0x0C1000`, `USR` `0x0F4000`);
+  a 2-failed-boot guard returns to the USB updater;
+  `s1_ble_stop()` + `s1w_radio_gate_off()` cleanly quiet RF before reboot/UBOOT;
+  USB M-UPGRADE is reachable in the first 1.5 s and in Device mode.
 
 ## 9. Build, versioning and release
 
@@ -376,8 +392,9 @@ Details and commands are in [DEVELOPMENT.md](DEVELOPMENT.md). In short:
 | `src/platform/wl82/s1_libc.c`, `s1_softfp.c`, `freestanding/`, `sum1_wl82.ld`, `sum1_smk37.ld` | Minimal freestanding libc/soft-float runtime, headers and per-board linker scripts |
 | `src/platform/boards/fm1/*` | FM-1 flash map, `S1_CAP_*` config, and board key/pot/LED adapter (`s1_board_cfg.h`, `s1_board_io.h`) |
 | `src/platform/boards/smk37/*` | SMK-37 split flash map, LCD driver, WS2812 RGB pad LEDs, UART1 TRS MIDI Out, 37-key velocity/ADC/encoder input, RAM loader, board adapter |
-| `src/net/s1_mini_tcp.[ch]`, `s1_usb_ncm.[ch]` | Minimal TCP/HTTP/WS server and USB CDC-NCM (`192.168.8.1`) network bridge |
-| `src/core/s1_proto.[ch]` | Portable BBS binary protocol + 7-bit SysEx codec (`F0 7D 53 31 ... F7`) |
+| `src/net/s1_mini_tcp.[ch]`, `s1_usb_ncm.[ch]` | Minimal TCP/HTTP/WS server (including `/api/rec` `S1R1` streaming, `wnd=10`, SWS avoidance, `95 ms` RTO) and USB CDC-NCM (`192.168.8.1`) network bridge |
+| `bbs/src/rec.js`, `bbs/src/lcd.js` | Lossless `S1R1` stem demuxer, WAV / zero-dep STORE ZIP writer, ~80 ms Web Audio live monitor, and Canvas 2D hardware LCD mirror |
+| `src/core/s1_proto.[ch]` | Portable BBS binary protocol + 7-bit SysEx codec (`F0 7D 53 31 ... F7`, `112 B` CH snapshot w/ device name, `METERS[23]` duck bit) |
 | `src/platform/wl82/wifi/*` | Portable MPL-2.0 Wi-Fi core (`wifi_sta`, `wifi_ap`, `wifi_ap_dhcp`, `wifi_ip`, `wifi_crypto`, `fm1_wifi_wlc.h`) |
 | `src/mix/s1_stream.[ch]` | Channel table, round-robin order, hub-port→slot mapping, stats windows, bus-load/delivery maths, PCM peak metering |
 | `src/mix/s1_vocoder.[ch]` | 12-band half-rate (22.05 kHz) fixed-point polyphonic channel vocoder & scale helpers |
@@ -390,12 +407,12 @@ Details and commands are in [DEVELOPMENT.md](DEVELOPMENT.md). In short:
 | `src/ui/s1_text.[ch]` | Framebuffer text, icons, gradient meters |
 | `src/usb/uac_host_desc.h` | UAC1 + USB-MIDI descriptor parser |
 | `src/debug/s1_diag.[ch]` | Event log ring, hub/descriptor snapshots, ISR jitter stats, timed capture recorder |
-| `src/debug/s1_rpc.[ch]` | UDP JSON RPC dispatcher, CRC32, OTA staging verifier |
+| `src/debug/s1_rpc.[ch]` | UDP JSON RPC dispatcher, CRC32, `wrate`/`wbench` Wi-Fi bench, OTA staging verifier |
 | `src/debug/s1_wifi_cfg.h` | Read-only flash Wi-Fi credential parser and mDNS A-record builder |
-| `tests/test_spike.c`, `test_bbs.mjs`, `test_flasher.mjs` | Host C unit tests, BBS protocol tests, and 20/36-block WebMIDI flasher tests |
-| `scripts/build_fwsc.py` | Multi-board `pi32v2` build + 20/36-block `.fwsc` packaging |
+| `tests/test_spike.c`, `test_bbs.mjs`, `test_flasher.mjs` | Host C unit tests, BBS protocol/recorder tests, and 20/36-block WebMIDI flasher tests |
+| `scripts/build_fwsc.py` | Multi-board `pi32v2` build + 20/36-block `.fwsc` packaging (`-DS1_NO_WIFI_OTA=1`) |
 | `scripts/fm1_flash.py` | Zero-dependency Linux ALSA RawMIDI USB flasher (FM-1 & SMK-37) |
-| `scripts/s1_debug.py` | Wireless UDP debugger, test runner, Wi-Fi OTA flasher (contiguous & split-window) |
+| `scripts/s1_debug.py` | Wireless UDP debugger, test runner, `wrate`/`wbench`/`rec` audio & Wi-Fi bench CLI |
 | `scripts/publish_gitea_release.py`, `publish_github_release.py` | Gitea/GitHub release notes + asset upload |
 | `.gitea/workflows/`, `docker/` | CI/release/Pages workflows; builder and WL82 cross-compile images |
 
@@ -410,6 +427,7 @@ Details and commands are in [DEVELOPMENT.md](DEVELOPMENT.md). In short:
 | 3 | Browser-Based Sister (Wi-Fi WS, USB CDC-NCM, USB WebMIDI, BLE-MIDI `SUM-1 XXXX`) | ✅ live |
 | 4 | 4-Port USB-MIDI Controller (`SEQ` screen, 3×4 CC banks + `MULTI`, Hold/Layer, BBS MIDI Deck, `FL_AUTO` profiles) | ✅ live |
 | 5 | Multi-board WL82 architecture & M-VAVE SMK-37 (Pro / Elite / MKE-P37) support + 4-ch UAC1 hub soak | ✅ live |
+| 6 | Lossless wireless multitrack WAV/ZIP recorder (`/api/rec`), live browser monitoring (`🎧 Mon`), SoftAP/STA `ofdm54` streaming stack, studio BBS overhaul | ✅ live |
 
 Open items:
 

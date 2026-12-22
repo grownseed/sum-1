@@ -2062,8 +2062,6 @@ function renderRecDeck() {
   const isHttps = typeof location !== 'undefined' && location.protocol === 'https:';
   const isSoftAp = state.sys.wifiMode === 1
     || (typeof location !== 'undefined' && location.hostname === '192.168.4.1');
-  const warnSoftAp = isSoftAp && kbsNum > 550;
-  const warnStaHigh = !isSoftAp && kbsNum > 750;
   const effMono = effectiveRecMonoMask();
   let tracks = 0;
   let frameBytes = 0;
@@ -2075,6 +2073,8 @@ function renderRecDeck() {
     }
   }
   const kbsNum = frameBytes * 44.1;
+  const warnSoftAp = isSoftAp && kbsNum > 550;
+  const warnStaHigh = !isSoftAp && kbsNum > 750;
   const kbs = kbsNum.toFixed(1);
   const st = formatRecStats();
   const names = ['MST', 'CH1', 'CH2', 'CH3', 'CH4'];

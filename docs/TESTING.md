@@ -9,7 +9,7 @@ results. For build commands see [DEVELOPMENT.md](DEVELOPMENT.md); for architectu
 [1. Host tests](#1-host-tests) ·
 [2. Hardware smoke test](#2-hardware-smoke-test) ·
 [3. USB capture soak test](#3-usb-capture-soak-test) ·
-[4. Wireless debugger and Wi-Fi OTA](#4-wireless-debugger-and-wi-fi-ota) ·
+[4. Wireless debugger and Wi-Fi benchmarks](#4-wireless-debugger-and-wi-fi-benchmarks) ·
 [5. Interpreting results](#5-interpreting-results) ·
 [6. Troubleshooting](#6-troubleshooting) ·
 [7. Recorded results](#7-recorded-results) ·
@@ -44,9 +44,9 @@ Sloop, a USB webcam/mic/headset). Speakers or headphones on the 3.5 mm jack.
 | 9 | Unplug one input | That channel greys out; the others keep playing **without a gap** |
 | 10 | Replug into the same port | Channel returns with its previous level/pan/FX; other channels may pause once for ~0.1–0.2 s |
 | 11 | Turn **PRESETS** (`K4` on SMK-37), press **SEQ** with a Sloop FM-1 set to `SYNC = USB` | BPM follows (with Sloop's small display delay); non-MIDI devices cause no errors |
-| 12 | Plug the unit into the computer again / run Wi-Fi OTA | Falls back to USB device mode; Wi-Fi OTA (contiguous on FM-1, 65-sector split-window on SMK-37) commits and reboots cleanly |
+| 12 | Plug into computer / BBS wireless recording & monitor | Falls back to USB device mode; BBS `REC` streams 44.1 kHz WAV/ZIP stems with `Drops: 0` and `🎧 Mon` plays cleanly over HTTP |
 
-Record anything unexpected with the debugger ([§4](#4-wireless-debugger-and-wi-fi-ota))
+Record anything unexpected with the debugger ([§4](#4-wireless-debugger-and-wi-fi-benchmarks))
 using `status`, `diag --raw` and `logs`.
 
 ## 3. USB capture soak test
@@ -85,16 +85,16 @@ PKT/S 1000  ERR/S 0  TO 0       <- packets/s (1000 = one per ms), errors/s, time
 The line is green at ≥ 98 %, amber at 50–97 %, red below 50 %. The header shows
 `HUB: nP`, `CH: n`, `STATUS`, bus load, `TXN/S` and `ISR_MAX`.
 
-## 4. Wireless debugger and Wi-Fi OTA
+## 4. Wireless debugger and Wi-Fi benchmarks
 
-`scripts/s1_debug.py` talks to the FM-1 over UDP port `5891` (mDNS name `sum1.local`).
-The FM-1 must be on Wi-Fi — either joining your saved network or running its `SUM1-DBG`
-hotspot ([SETUP.md](SETUP.md#4-wi-fi-and-wireless-updates)). `--host <IP>` (a global option,
+`scripts/s1_debug.py` talks to the FM-1/SMK-37 over UDP port `5891` (mDNS name `sum1.local`).
+The unit must be on Wi-Fi — either joining your saved network or running its **`SUM-1`**
+hotspot ([SETUP.md](SETUP.md#4-wi-fi-bbs-and-wireless-recording)). `--host <IP>` (a global option,
 placed before the subcommand) overrides auto-discovery.
 
 | Command | Purpose |
 | --- | --- |
-| `discover` / `ping` | Find the FM-1; print identity, firmware version, RSSI |
+| `discover` / `ping` | Find the unit; print identity, firmware version, RSSI |
 | `status [--watch]` | Live hub / channel / ISR telemetry |
 | `diag [--raw]` | SIE registers, hub port status, descriptors (add `--raw` for config-descriptor hex) |
 | `logs [--follow]` | Firmware event log ring |
@@ -102,7 +102,10 @@ placed before the subcommand) overrides auto-discovery.
 | `rescan` / `host` / `device` | Re-enumerate; force USB host / PC-device mode |
 | `reset-stats` | Zero counters and ISR jitter stats |
 | `run --mode … --duration … --quiet --hub … [--append-log FILE]` | Timed capture test with results block |
-| `ota FILE.fwsc [--dry-run] [--force]` | Flash over Wi-Fi (stages and CRC-verifies in RAM first) |
+| `wrate [RATE] [--lock 0\|1] [--mss N] [--wnd N] [--reset]` | Query or set Wi-Fi TX rate & TCP MSS/window |
+| `wbench [--rates ...] [--mode udp\|tcp\|both] [--tcp-kb N] [--wnd N]` | Run Wi-Fi rate/throughput benchmark sweep |
+| `rec [--mask N] [--mono N] [--tap post\|pre] [--dur S]` | Benchmark live `/api/rec` lossless audio stream & report `Drops` |
+| `ota FILE.fwsc [--dry-run] [--force]` | Disabled on standard WL82 builds (`-DS1_NO_WIFI_OTA=1`); use USB-C flashing |
 | `reboot` / `uboot` | Reboot; enter UBOOT USB rescue mode |
 
 ## 5. Interpreting results
@@ -205,6 +208,30 @@ CH | Device          | Port | Format     | Deliv % | PKT/S | ERR/S | NR/DE/ST/TO
 
 Notes: All 4 channels streaming cleanly at 47% bus load with 0 errors and concurrent USB-MIDI TX (A3 EP1, A5 EP1).
 Also confirmed experimentally on WL82 USB0 that host IN polling (Bulk NAKLimit, ISO-peek, and 150 us in-frame abort) cannot run alongside UAC1 EP4 RX without dropping CH1 (NR=500); USB-MIDI hub traffic remains TX-only during audio capture.
+```
+
+### 2026-12-22 — Lossless wireless multitrack recording & Wi-Fi rate verification (`FM-1_8915`)
+
+Verified on FM-1 hardware (`wireless-audio` branch, `-DS1_NO_WIFI_OTA=1`, 136 KiB PCM ring, `ofdm54` auto-rate, `wnd=10`, `95 ms` single-seg first-RTO):
+
+```
+STA wbench (mss=1360, wnd=6, tcp-kb=4096, RSSI -39 dBm):
+  cck11  : TCP  480.9 KB/s | tx 57/267 us | fail=0 err=0
+  ofdm12 : TCP  665.1 KB/s | tx 57/267 us | fail=0 err=0
+  ofdm24 : TCP  983.3 KB/s | tx 58/276 us | fail=0 err=0
+  ofdm54 : TCP 1361.0 KB/s | tx 57/277 us | fail=0 err=0
+
+SoftAP wbench (192.168.4.1, mss=1360, wnd=6, tcp-kb=4096, after TBTT/ERP/PS/RX-drain fixes):
+  ofdm12 : TCP  618.7 KB/s | tx 63/960 us | fail=0 err=0
+  ofdm24 : TCP  885.3 KB/s | tx 62/974 us | fail=0 err=0
+  ofdm54 : TCP  939.7 KB/s | tx 65/967 us | fail=2 err=0
+
+Live s1_debug.py rec --mask 30 --dur 10 (4 stereo tracks, 16 B/fr, RSSI -58 dBm):
+  rate=ofdm54 wnd=10 | 704.7/705.6 KB/s | 441344 fr (10.02s) | drops=0
+  alnk_max=1639 us | isr_max=54 us | mac_fail=0 | tx_err=0
+
+Live BBS REC deck (4 tracks: 3 ST + 1 MO, 617.4 KB/s):
+  Drops: 0 — clean audio output with zero crackle across all stems.
 ```
 
 ## 8. Results log template

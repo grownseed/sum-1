@@ -7,7 +7,7 @@ the [User Guide](USER_GUIDE.md). For *why* the wiring is the way it is, see
 **Contents:** [1. Hardware setup](#1-hardware-setup) ·
 [2. Flashing the firmware](#2-flashing-the-firmware) ·
 [3. First start](#3-first-start) ·
-[4. Wi-Fi and wireless updates](#4-wi-fi-and-wireless-updates) ·
+[4. Wi-Fi, BBS and wireless recording](#4-wi-fi-bbs-and-wireless-recording) ·
 [5. Going back to a computer / stock firmware](#5-going-back-to-a-computer--stock-firmware)
 
 ---
@@ -160,23 +160,16 @@ model guard** so an FM-1 package cannot accidentally be flashed onto an SMK-37
 
 Next stop: the [User Guide](USER_GUIDE.md).
 
-## 4. Wi-Fi and wireless updates
+## 4. Wi-Fi, BBS and wireless recording
 
-SUM-1's Wi-Fi powers the **Browser-Based "Sister" (BBS)** web mixer (with **View: BBS | Both | LCD** layouts, or `http://sum1.local/?view=lcd` for a standalone live hardware LCD mirror), live telemetry, and wireless firmware updates:
+SUM-1's Wi-Fi powers the **Browser-Based "Sister" (BBS)** studio web mixer (with **View: BBS | Both | LCD** layouts, or `http://sum1.local/?view=lcd` for a standalone live hardware LCD mirror), **lossless 44.1 kHz / 16-bit multitrack WAV/ZIP stem recording (`REC`)**, **live per-bus browser audio monitoring (`🎧 Mon`)**, and live telemetry:
 
 - **First-time Wi-Fi setup:** connect to BBS over any initial transport — the built-in **`SUM-1`** hotspot (password `SUM1DEBUG`, `http://192.168.4.1`), **USB-C Network** (`http://192.168.8.1` when plugged directly into a computer), or **`https://sum-1.io/bbs/`** over **BLE-MIDI** / **USB WebMIDI** — click **Setup** in the BBS top bar, enter your Wi-Fi **SSID** and **password**, and click **Save to SUM-1**. SUM-1 saves the credentials to flash and joins your network automatically (`http://sum1.local` or the IP shown on **GLO** / **`GLOBE`**).
+- **STA vs SoftAP for multitrack recording:** use **STA mode** (`http://sum1.local`) for 3–4 stereo tracks (`ofdm54` auto-rate sustains up to 4 stereo tracks / `705.6 KB/s` with `0` drops at good signal). **SoftAP** (`http://192.168.4.1`) works well for 1–3 tracks or mixed `ST`/`MO` (switch mono sources to `MO` to save `88.2 KB/s` each); **USB-C Network** (`http://192.168.8.1`) works with Wi-Fi off.
 - **Switching modes:** on **GLO** (**`GLOBE`** on SMK-37), **WIFI** cycles `OFF` / `SOFTAP` / `STA` (turning Wi-Fi off saves power and lowers RF noise).
+- **Firmware updates:** update over **USB-C** using the WebMIDI browser flasher at [sum-1.io/#flash](https://sum-1.io/#flash) or CLI (`scripts/fm1_flash.py` / `fm1_install.py`). Wi-Fi OTA is dropped on standard WL82 builds (`-DS1_NO_WIFI_OTA=1`) to dedicate **136 KiB** of RAM to the lossless multitrack audio ring buffer.
 
-With Wi-Fi on you can update either board without unplugging anything:
-
-```sh
-python3 scripts/s1_debug.py discover                           # find the unit (sum1.local)
-python3 scripts/s1_debug.py ota sum1.fwsc                      # FM-1 Wi-Fi OTA
-python3 scripts/s1_debug.py ota sum1-smk37-elite.fwsc          # SMK-37 split-window Wi-Fi OTA (up to 65 sectors / 260 KiB)
-python3 scripts/s1_debug.py --host <IP> ota <package>.fwsc     # if mDNS discovery fails
-```
-
-More commands (status, logs, diagnostics) are in [TESTING.md](TESTING.md#4-wireless-debugger-and-wi-fi-ota).
+Wireless diagnostics and audio-streaming benchmark commands (`wrate`, `wbench`, `rec`, `status`, `logs`) are in [TESTING.md](TESTING.md#4-wireless-debugger-and-wi-fi-benchmarks).
 
 ## 5. Going back to a computer / stock firmware
 
@@ -186,4 +179,4 @@ More commands (status, logs, diagnostics) are in [TESTING.md](TESTING.md#4-wirel
   *while it is connected to the computer*). Set it back to **AUTO (HOST)** afterwards.
 - Flash the matching stock M-VAVE firmware (`FM-1.fwsc` or your SMK-37 stock backup) the usual way.
 - Safety nets: SUM-1 never touches `[0, 0x4000)` (SPL/UBOOT) or SMK-37 `BTIF`/`USRTRIM`, and two failed boots
-  in a row make it fall back to the USB updater ([DESIGN.md §8](DESIGN.md#8-networking-debug-and-ota)).
+  in a row make it fall back to the USB updater ([DESIGN.md §8](DESIGN.md#8-networking-wireless-audio-and-debug)).

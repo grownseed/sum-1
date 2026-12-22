@@ -54,15 +54,16 @@ DEMO_BOOTSTRAP_JS = r"""
 
   function applyDemo() {
     const chCfg = [
-      { active: true, rate: 48000, ch: 2, port: 1, level: 200, pan: -10, peakL: 208, peakR: 192, holdL: 234, holdR: 222 },
-      { active: true, rate: 44100, ch: 2, port: 2, level: 176, pan: 12,  peakL: 168, peakR: 180, holdL: 196, holdR: 206 },
-      { active: true, rate: 16000, ch: 1, port: 3, level: 192, pan: 0,   peakL: 160, peakR: 160, holdL: 190, holdR: 190 },
-      { active: false, rate: 0,    ch: 0, port: 4, level: 200, pan: 0,   peakL: 0,   peakR: 0,   holdL: 0,   holdR: 0 },
+      { active: true, rate: 48000, ch: 2, port: 1, name: 'Roland S-1',    level: 200, pan: -10, peakL: 208, peakR: 192, holdL: 234, holdR: 222 },
+      { active: true, rate: 44100, ch: 2, port: 2, name: 'SP-404MKII',    level: 176, pan: 12,  peakL: 168, peakR: 180, holdL: 196, holdR: 206 },
+      { active: true, rate: 16000, ch: 1, port: 3, name: 'Blue Yeti Mic', level: 192, pan: 0,   peakL: 160, peakR: 160, holdL: 190, holdR: 190 },
+      { active: false, rate: 0,    ch: 0, port: 4, name: '',              level: 200, pan: 0,   peakL: 0,   peakR: 0,   holdL: 0,   holdR: 0 },
     ];
     for (let i = 0; i < 4; i++) {
       const cfg = chCfg[i];
       const c = state.ch[i];
       c.active = cfg.active;
+      c.name = cfg.name;
       c.srcRate = cfg.rate;
       c.srcChannels = cfg.ch;
       c.srcSubframe = 2;
@@ -116,11 +117,17 @@ DEMO_BOOTSTRAP_JS = r"""
     holdTimers.mstR = performance.now() + 10000;
     state.master.fx[9][0] = 110;  // REVERB
     state.master.fx[10][0] = 96;  // COMP
+    state.master.duck = { src: 1, dep: 150, thr: 96, rel: 64 };
+    state.master.duckActive = true;
     state.sys.batteryPct = 86;
+    state.sys.boardId = 0;
+    state.sys.wifiMode = 2; // STA
+    state.sys.wifiLink = 2;
+    compactEmpty = true;
 
     const pill = $('conn-status');
     if (pill) {
-      pill.textContent = 'Wi-Fi · sum1.local';
+      pill.textContent = 'Connected';
       pill.className = 'pill ok';
     }
     const wsBtn = $('btn-connect-ws');
@@ -144,6 +151,20 @@ DEMO_BOOTSTRAP_JS = r"""
       busManualCollapse[1] = true;
       busManualCollapse[2] = false;
       busManualCollapse[3] = true;
+    } else if (view === 'rec') {
+      recDeckOpen = true;
+      recMask = 0b01111; // MST + CH1 (ST) + CH2 (ST) + CH3 (auto MO) -> 4 tracks · 617.4 KB/s
+      recMaskTouched = true;
+      recTap = 'post';
+      recDrops = 0;
+      monBit = 0;
+      state.selectedScope = 2;
+      busManualCollapse[4] = false;
+      busManualCollapse[0] = true;
+      busManualCollapse[1] = true;
+      busManualCollapse[2] = false;
+      busManualCollapse[3] = true;
+      busOpenFx[4].add(9);   // Master Reverb card
     } else if (view === 'midi') {
       midiDeckOpen = true;
       state.midi.activePort = 0;
@@ -187,6 +208,8 @@ DEMO_BOOTSTRAP_JS = r"""
     syncFxPillsDom(SCOPE.MASTER);
     renderBusFxCards(SCOPE.MASTER);
     updateTunerDisplay();
+    if (typeof renderRecDeck === 'function') renderRecDeck();
+    if (typeof syncMonitorButtons === 'function') syncMonitorButtons();
 
     if (view === 'vocoder') {
       updateVocNotesDisplay(2);
@@ -288,7 +311,7 @@ def build_bbs_demo_html(version: str) -> str:
         count=1,
     )
     parts = ["(function(){'use strict';"]
-    for mod in ("protocol.js", "io.js", "app.js"):
+    for mod in ("protocol.js", "io.js", "lcd.js", "rec.js", "app.js"):
         with open(os.path.join(ROOT, "bbs", "src", mod), "r", encoding="utf-8") as f:
             parts.append(pack_bbs.strip_module_syntax(f.read()))
     parts.append(DEMO_BOOTSTRAP_JS)
@@ -314,6 +337,7 @@ def capture_bbs_screenshots(demo_html_path: str) -> bool:
 
     specs = [
         ("mixer", "bbs-mixer.png", "1360,990"),
+        ("rec", "bbs-rec.png", "1360,820"),
         ("vocoder", "bbs-vocoder.png", "1360,820"),
         ("midi", "bbs-midi.png", "1360,820"),
     ]
@@ -398,7 +422,7 @@ def generate_og_card(version: str) -> None:
 
     # Subtitle
     draw.text((72, 412), "Blend USB mics, webcams, synths & FM-1s live", font=f_sub, fill=(142, 174, 168))
-    draw.text((72, 448), "with 16 FX, 3-band EQ, Vocoder & Auto-Tune.", font=f_sub, fill=(142, 174, 168))
+    draw.text((72, 448), "with 16 FX, EQ, Vocoder & wireless WAV stems.", font=f_sub, fill=(142, 174, 168))
 
     # Footer URL
     draw.text((72, 534), "sum-1.io", font=f_foot, fill=(56, 189, 248))
@@ -606,6 +630,7 @@ def stage_firmware(version: str, fwsc_path: str = None, release_dir: str = None)
 def main() -> int:
     ap = argparse.ArgumentParser(description="Generate SUM-1 static site screenshots & assets")
     ap.add_argument("--no-chrome", action="store_true", help="Skip headless Chrome BBS screenshot capture")
+    ap.add_argument("--no-firmware", action="store_true", help="Skip staging site/firmware/*.fwsc & latest.json")
     ap.add_argument("--fwsc", default="", help="Path to FM-1 .fwsc firmware package to stage into site/firmware/")
     ap.add_argument("--release-dir", default="", help="Directory containing FM-1 & SMK-37 .fwsc packages to stage")
     ap.add_argument("--firmware-only", action="store_true", help="Only stage site/firmware/*.fwsc & latest.json")
@@ -633,7 +658,8 @@ def main() -> int:
         capture_bbs_screenshots(demo_html)
     generate_og_card(version)
     gen_cheatsheets.generate_all(version, site_dir=SITE_DIR)
-    stage_firmware(version, args.fwsc or None, args.release_dir or None)
+    if not args.no_firmware:
+        stage_firmware(version, args.fwsc or None, args.release_dir or None)
     return 0
 
 

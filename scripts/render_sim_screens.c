@@ -56,7 +56,7 @@ static void init_demo_state(s1_mixer_t *mix, s1_sched_t *sched, s1_ui_t *ui, s1_
     s1_ch_cfg_t c1 = {
         .addr = 2u, .ep = 4u, .interval = 1u, .channels = 2u,
         .subframe = 2u, .mps = 196u, .rate = 48000u, .hub_port = 1u, .dev_id = 0x1001u,
-        .name = "JUNO-D"
+        .name = "Roland S-1"
     };
     s1_sched_set_slot(sched, 0u, &c1);
     s1_mixer_set_channel_source(mix, 0u, true, 48000u);
@@ -78,7 +78,7 @@ static void init_demo_state(s1_mixer_t *mix, s1_sched_t *sched, s1_ui_t *ui, s1_
     s1_ch_cfg_t c2 = {
         .addr = 3u, .ep = 1u, .interval = 1u, .channels = 2u,
         .subframe = 2u, .mps = 180u, .rate = 44100u, .hub_port = 2u, .dev_id = 0x1002u,
-        .name = "S-1"
+        .name = "SP-404MKII"
     };
     s1_sched_set_slot(sched, 1u, &c2);
     s1_mixer_set_channel_source(mix, 1u, true, 44100u);
@@ -96,7 +96,7 @@ static void init_demo_state(s1_mixer_t *mix, s1_sched_t *sched, s1_ui_t *ui, s1_
     s1_ch_cfg_t c3 = {
         .addr = 4u, .ep = 2u, .interval = 1u, .channels = 1u,
         .subframe = 2u, .mps = 34u, .rate = 16000u, .hub_port = 3u, .dev_id = 0x1003u,
-        .name = "USB MIC"
+        .name = "Blue Yeti Mic"
     };
     s1_sched_set_slot(sched, 2u, &c3);
     s1_mixer_set_channel_source(mix, 2u, true, 16000u);

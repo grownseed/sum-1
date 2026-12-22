@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SUM-1 — Standalone 4-channel USB audio mixer for M-VAVE FM-1 &amp; SMK-37</title>
   <meta name="description"
-    content="SUM-1 turns an M-VAVE FM-1 or SMK-37 (Pro / Elite / MKE-P37) into a standalone 4-channel USB audio mixer &amp; 4-port MIDI controller with 16 effects, Auto-Tune, Choir, Vocoder, Anti-Feedback, and BBS.">
+    content="SUM-1 turns an M-VAVE FM-1 or SMK-37 (Pro / Elite / MKE-P37) into a standalone 4-channel USB audio mixer &amp; 4-port MIDI controller with 16 effects, Auto-Tune, Choir, Vocoder, Anti-Feedback, lossless wireless WAV stem recording, live browser monitoring, and BBS.">
   <link rel="canonical" href="https://sum-1.io/">
   <link rel="icon" type="image/svg+xml" href="assets/sum1-icon.svg">
 
@@ -14,12 +14,12 @@
   <meta property="og:url" content="https://sum-1.io/">
   <meta property="og:title" content="SUM-1 — Standalone 4-channel USB audio mixer">
   <meta property="og:description"
-    content="Turn an M-VAVE FM-1 or SMK-37 into a standalone 4-input USB audio mixer &amp; MIDI controller with 16 effects, vocal tools, and a browser companion.">
+    content="Turn an M-VAVE FM-1 or SMK-37 into a standalone 4-input USB audio mixer &amp; MIDI controller with 16 effects, vocal tools, lossless wireless WAV stem recording, and a browser studio companion.">
   <meta property="og:image" content="https://sum-1.io/assets/og-card.png?v=v0.10.0">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="SUM-1 — Standalone 4-channel USB audio mixer">
   <meta name="twitter:description"
-    content="Turn an M-VAVE FM-1 or SMK-37 into a standalone 4-input USB audio mixer &amp; MIDI controller with 16 effects, vocal tools, and a browser companion.">
+    content="Turn an M-VAVE FM-1 or SMK-37 into a standalone 4-input USB audio mixer &amp; MIDI controller with 16 effects, vocal tools, lossless wireless WAV stem recording, and a browser studio companion.">
   <meta name="twitter:image" content="https://sum-1.io/assets/og-card.png?v=v0.10.0">
 
   <link rel="stylesheet" href="styles.css">
@@ -58,7 +58,8 @@
           <p class="hero-lead">
             SUM-1 turns an M-VAVE FM-1 or SMK-37 (Pro / Elite / MKE-P37) into a battery-powered
             mixer and 4-port MIDI controller for up to four USB microphones, headsets, webcams, synths,
-            or other FM-1s. Blend your gear live with 16 built-in effects and listen on the 3.5 mm output.
+            or other FM-1s. Blend your gear live with 16 built-in effects, listen on the 3.5 mm output,
+            and record lossless multitrack WAV stems or monitor live over Wi-Fi in your browser.
           </p>
 
           <div class="cta-row">
@@ -237,20 +238,20 @@
                     <polyline points="7 3 7 8 15 8" />
                   </svg>
                 </span>
-                <h3>EQ, Talkover &amp; Quick Mix Scenes</h3>
+                <h3>EQ, Sidechain &amp; Quick Mix Scenes</h3>
               </div>
               <button class="info-trigger" type="button"
-                aria-label="Technical details: EQ, Talkover and Quick Mix Scenes" aria-expanded="false"
+                aria-label="Technical details: EQ, Sidechain and Quick Mix Scenes" aria-expanded="false"
                 data-title="Mix Shaping &amp; Memory">i</button>
               <div class="info-content">
-                <p>Direct 3-band EQ on every input and Master (<code>F&#9839;5</code> / <code>KNOB BANK</code>), Master Talkover Ducker
-                  (<code>CH1&ndash;CH4</code> trigger, up to &minus;24 dB), 2 flash-saved Quick Mix Scenes
+                <p>Direct 3-band EQ on every input and Master (<code>F&#9839;5</code> / <code>KNOB BANK</code>), Master Sidechain / Ducker
+                  (<code>CH1&ndash;CH4</code>, <code>LP</code> kick low-pass, <code>PR</code> pre-fader ghost key, up to &minus;24 dB), 2 flash-saved Quick Mix Scenes
                   (<code>C&#9839;5</code>/<code>D&#9839;5</code>), <code>OCT&minus;</code> FX bypass A/B peek,
                   <code>OCT+</code> smooth fade-out/in, plus memory for up to 16 USB devices.
                 </p>
               </div>
             </div>
-            <p>Shape bass, mids, and highs, duck music automatically when you speak, and jump between saved mixes.</p>
+            <p>Shape bass, mids, and highs, duck music from any channel or kick, and jump between saved mixes.</p>
           </article>
 
           <article class="card">
@@ -286,22 +287,25 @@
                     <line x1="12" y1="18" x2="12" y2="21" />
                   </svg>
                 </span>
-                <h3>Browser-Based &ldquo;Sister&rdquo; (BBS)</h3>
+                <h3>Browser-Based &ldquo;Sister&rdquo; (BBS) &amp; Wireless Recording</h3>
               </div>
-              <button class="info-trigger" type="button" aria-label="Technical details: Browser-Based Sister"
-                aria-expanded="false" data-title="BBS Web Companion">i</button>
+              <button class="info-trigger" type="button" aria-label="Technical details: Browser-Based Sister and Wireless Recording"
+                aria-expanded="false" data-title="BBS Studio Companion &amp; Wireless Audio">i</button>
               <div class="info-content">
-                <p>Served straight from flash over Wi-Fi WebSocket (<code>sum1.local</code> or <code>192.168.4.1</code>)
-                  and USB-C Ethernet (<code>192.168.8.1</code>), or as an installable offline PWA at
-                  <a href="bbs/"><code>sum-1.io/bbs/</code></a> for HTTPS BLE-MIDI (<code>SUM-1 XXXX</code>) and USB
-                  WebMIDI. Includes non-overlapping <strong>BBS</strong>, <strong>Both</strong> (split-screen), and
-                  <strong>LCD</strong> (standalone hardware screen mirror, <code>?view=lcd&amp;clean=1</code>) views.
-                  Controls and live meters only; audio always exits the 3.5 mm jack.</p>
+                <p>Served straight from flash over Wi-Fi (<code>sum1.local</code> or <code>192.168.4.1</code>)
+                  and USB-C Ethernet (<code>192.168.8.1</code>), featuring a locked 2-row color-themed topbar,
+                  color-coded strip sections, mixed-case USB device names, hardware SVG source icons,
+                  <strong>lossless 44.1 kHz / 16-bit WAV/ZIP multitrack stem recording</strong> (<code>REC</code>,
+                  auto <code>ST</code>/<code>MO</code>, Post/Pre-fader, verified <code>Drops: 0</code> up to 4 tracks),
+                  and <strong>live per-bus browser audio monitoring</strong> (<code>&#127911; Mon</code>, ~80 ms buffer;
+                  zero extra Wi-Fi traffic when monitoring armed tracks during a take). Also installable offline at
+                  <a href="bbs/"><code>sum-1.io/bbs/</code></a> for HTTPS BLE-MIDI &amp; USB WebMIDI controls.
+                  Includes <strong>BBS</strong>, <strong>Both</strong>, and <strong>LCD</strong> mirror views.</p>
               </div>
             </div>
-            <p>Want a bigger screen? Open the built-in web mixer (<strong>BBS</strong> / <strong>Both</strong> /
-              <strong>LCD</strong> mirror) from your phone, tablet, or laptop, or launch the
-              <a href="bbs/">hosted BBS</a> (<a href="bbs/?view=lcd">LCD view</a>) for BLE-MIDI &amp; USB WebMIDI.</p>
+            <p>Mix in a full color-coded browser studio (<strong>BBS</strong> / <strong>Both</strong> / <strong>LCD</strong>),
+              record <strong>lossless multitrack WAV stems</strong>, and monitor any bus live over Wi-Fi or USB-C &mdash;
+              or use the <a href="bbs/">hosted BBS</a> for BLE-MIDI &amp; USB WebMIDI.</p>
           </article>
         </div>
 
@@ -614,13 +618,26 @@
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="false"
                 data-src="assets/screenshots/bbs-mixer.png?v=v0.10.0"
-                data-caption="BBS Full Browser Mixer — stereo meters, 3-band EQ, input strip, and expandable 4-slider FX cards.">
+                data-caption="BBS Full Studio Browser Mixer — 2-row color-themed topbar, mixed-case USB device names, hardware SVG source icons, color-coded strip sections (Input, EQ, live DUCK badge, FX), and per-bus Mon.">
                 <img src="assets/screenshots/bbs-mixer.png?v=v0.10.0" width="1360" height="990"
-                  alt="BBS web interface showing Master and Channel 1 mixer strips with EQ and effect cards">
+                  alt="BBS web interface showing the 2-row color-themed topbar, Master and Channel mixer strips with mixed-case USB device names, hardware SVG source icons, color-coded sections, and Mon buttons">
               </button>
               <figcaption>
-                <strong>Full Browser Mixer</strong>
-                Control faders, pan, 3-band EQ, Talkover Ducker, and every effect slider from any browser.
+                <strong>Full Studio Browser Mixer</strong>
+                2-row color-themed topbar, mixed-case USB device names, hardware SVG icons, color-coded sections (Input, EQ, live <code>DUCK</code> badge, FX), and <code>&#127911; Mon</code>.
+              </figcaption>
+            </figure>
+
+            <figure class="shot-card">
+              <button class="shot-btn" type="button" data-lightbox data-pixel="false"
+                data-src="assets/screenshots/bbs-rec.png?v=v0.10.0"
+                data-caption="Lossless Wireless Recorder &amp; Live Monitor — stream uncompressed 44.1 kHz / 16-bit WAV or .zip multitrack stems over Wi-Fi / USB-C NCM with auto ST/MO, Post/Pre-fader tap, live Drops: 0 counter, and per-bus Mon.">
+                <img src="assets/screenshots/bbs-rec.png?v=v0.10.0" width="1360" height="820"
+                  alt="BBS Lossless Recorder deck streaming 4 tracks at 617.4 KB/s with auto ST/MO toggles, Post-Fader tap, Drops: 0 badge, and active Master Mon button">
+              </button>
+              <figcaption>
+                <strong>Lossless Wireless Recorder &amp; Live Monitor</strong>
+                Stream uncompressed 44.1 kHz / 16-bit WAV or <code>.zip</code> stems over Wi-Fi / USB-C NCM with auto <code>ST</code>/<code>MO</code>, Post/Pre-fader tap, <code>Drops: 0</code>, and zero-overhead <code>&#127911; Mon</code>.
               </figcaption>
             </figure>
 
@@ -910,15 +927,16 @@
         <div class="limits-list">
           <div class="limit-item">
             <div>
-              <strong>Output is the 3.5 mm jack only</strong>
-              <p>While mixing USB inputs, the unit cannot also act as a USB sound card plugged into your computer (BBS
-                sends controls and meters only).</p>
+              <strong>Live hardware output is the 3.5 mm jack</strong>
+              <p>While mixing USB inputs, the unit cannot also act as a USB sound card plugged into your computer.
+                Lossless 44.1 kHz WAV stem recording and ~80 ms browser monitoring stream over Wi-Fi or USB-C NCM via BBS.</p>
             </div>
             <button class="info-trigger" type="button" aria-label="Technical details: Single USB controller"
               aria-expanded="false" data-title="Host vs Device Mode">i</button>
             <div class="info-content">
-              <p>The WL82 chip has a single USB0 controller that runs in either Host mode or Device mode. The BBS web
-                companion transfers controls and level meters only &mdash; never audio.</p>
+              <p>The WL82 chip has a single USB0 controller that runs in either Host mode or Device mode. Over HTTP
+                (Wi-Fi or USB-C NCM), BBS adds lossless 44.1 kHz / 16-bit PCM recording (<code>/api/rec</code>) and
+                ~80 ms Web Audio monitoring; BLE-MIDI and WebMIDI carry controls and meters only.</p>
             </div>
           </div>
 
@@ -1096,9 +1114,6 @@
                 <li><strong>Command line:</strong> <code>python3 fm1_install.py <span data-site-fwsc>sum1-v0.10.0.fwsc</span></code> (or
                   <code>scripts/fm1_flash.py</code> on Linux)
                 </li>
-                <li><strong>Wi-Fi OTA:</strong> once installed, update wirelessly with
-                  <code>scripts/s1_debug.py ota sum1.fwsc</code>
-                </li>
                 <li><strong>The Firmware Hub:</strong> also listed on <a href="https://thefirmwarehub.com"
                     target="_blank" rel="noopener">thefirmwarehub.com</a></li>
               </ul>
@@ -1176,7 +1191,8 @@
               <div>
                 <dt>Master bus</dt>
                 <dd>Trim, balance, soft-limiter (<code>0&ndash;100%</code>), stereo/mono fold, smooth fade-out/in
-                  (<code>OCT+</code>), Talkover Ducker (<code>CH1&ndash;CH4</code> trigger, <code>0</code> to
+                  (<code>OCT+</code>), Sidechain / Ducker (<code>CH1&ndash;CH4</code>, <code>1&ndash;4 LP</code> kick low-pass,
+                  <code>1&ndash;4 PR</code> pre-fader ghost key, <code>0</code> to
                   <code>&minus;24 dB</code>, <code>50 ms&ndash;1.5 s</code> release)
                 </dd>
               </div>
@@ -1280,19 +1296,23 @@
                   mixer/scene remote, Vocoder play, Ch 1&ndash;15 hub/TRS bridge) + 3.5 mm TRS MIDI Out on SMK-37</dd>
               </div>
               <div>
-                <dt>Browser-Based &ldquo;Sister&rdquo;</dt>
-                <dd>Self-hosted web mixer (controls &amp; meters only) with <strong>BBS</strong>, <strong>Both</strong>
-                  (side-by-side), and <strong>LCD</strong> (standalone hardware screen mirror,
-                  <code>?view=lcd&amp;clean=1&amp;bg=0</code>) views over Wi-Fi WebSocket (SoftAP
-                  <code>192.168.4.1</code> or STA <code>sum1.local</code>), USB-C CDC-NCM (<code>192.168.8.1</code>),
-                  USB WebMIDI, or BLE-MIDI (<code>SUM-1 XXXX</code>)
+                <dt>Browser-Based &ldquo;Sister&rdquo; &amp; Wireless Audio</dt>
+                <dd>Self-hosted studio web mixer with 2-row color-themed topbar, color-coded strip sections,
+                  mixed-case USB device names, hardware SVG source icons, <strong>BBS</strong> / <strong>Both</strong> /
+                  <strong>LCD</strong> (<code>?view=lcd&amp;clean=1&amp;bg=0</code>) views, <strong>lossless 44.1 kHz / 16-bit
+                  PCM <code>.wav</code>/<code>.zip</code> multitrack recording</strong> (<code>MST</code> + <code>CH1&ndash;CH4</code>,
+                  auto <code>ST</code>/<code>MO</code>, Post/Pre-fader, <code>ofdm54</code> Wi-Fi / USB-C NCM), and
+                  <strong>live per-bus browser monitoring</strong> (<code>&#127911; Mon</code>, ~80 ms Web Audio buffer,
+                  zero-overhead recording tee) over Wi-Fi (SoftAP <code>192.168.4.1</code> or STA <code>sum1.local</code>)
+                  or USB-C CDC-NCM (<code>192.168.8.1</code>); controls &amp; meters also work over USB WebMIDI or
+                  BLE-MIDI (<code>SUM-1 XXXX</code>)
                 </dd>
               </div>
               <div>
                 <dt>Platform &amp; safety</dt>
                 <dd>JieLi AC7911B / AC791N (<code>pi32v2</code>, <code>felucca-bsp</code>): <code>FM-1_8915</code>,
                   <code>SMK-37 Elite_8915</code>, <code>SMK-37 Pro_8915</code>, <code>MKE-P37_8915</code>;
-                  240&times;240 TFT, boot &amp; calibration sectors protected, WebMIDI/CLI/Wi-Fi OTA, MPL-2.0</dd>
+                  240&times;240 TFT, boot &amp; calibration sectors protected, WebMIDI / CLI USB-C flashing, MPL-2.0</dd>
               </div>
             </dl>
           </article>

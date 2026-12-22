@@ -11,7 +11,8 @@ and [CHEATSHEET_SMK37.md](CHEATSHEET_SMK37.md); for internals see [DESIGN.md](DE
 [Vocoder](#vocoder-lfo) · [USB-MIDI Controller](#usb-midi-controller-seq) ·
 [Tempo / BPM and MIDI clock](#tempo-bpm-and-midi-clock) ·
 [Plugging devices in and out](#plugging-devices-in-and-out) ·
-[Settings (GLO)](#settings-glo-screen) · [Which devices work](#which-devices-work) ·
+[Settings (GLO)](#settings-glo-screen) · [BBS & Wireless Recording](#browser-based-sister-bbs--connectivity) ·
+[Which devices work](#which-devices-work) ·
 [Troubleshooting](#troubleshooting)
 
 ---
@@ -382,7 +383,11 @@ Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: o
 
 ## Browser-Based Sister (BBS) & Connectivity
 
-SUM-1 includes a full-screen web mixer (**BBS**, controls and meters only — no audio is streamed over BBS) with two ways to open it depending on your connection:
+SUM-1 includes a full-screen studio web mixer (**BBS**) with live controls, stereo meters, **lossless 44.1 kHz / 16-bit multitrack WAV/ZIP recording (`REC`)**, and **live per-bus browser audio monitoring (`🎧 Mon`)** over HTTP Wi-Fi or USB-C NCM. BLE-MIDI and USB WebMIDI transports carry controls and meters only, and zero-latency hardware monitoring always exits the 3.5 mm jack.
+
+The studio interface uses a locked **2-row color-themed top bar** (Row 1: mint **LINK** + slate **SYS**; Row 2: amber **CLOCK/KEY**, cyan **DECKS** with `MIDI`/`REC`, and purple **VIEW** with `BBS`/`Both`/`LCD`, `Collapse All`, and `Compact Empty` to auto-collapse empty channels). Inside each strip, sub-sections are color-coded for fast scanning — **Input** (cyan), **3-Band EQ** (teal, brightens when active), **Sidechain / Ducker** (amber, pulses alongside a live **`DUCK`** badge on Master when actively ducking), **Vocoder** (purple), and **FX** (warm amber on channels, mint on Master). Mixed-case USB device names appear next to `CH1–CH4` (expanded and collapsed), hardware-matched SVG source icons replace text badges (single ring = mono, interlocking rings = stereo; cyan ≥ 48 kHz, mint 40–47.9 kHz, amber < 40 kHz) with hover tooltips, and strip **Reset (`↺`)** sits as a two-click button in the top-right header.
+
+There are two ways to open BBS depending on your connection:
 
 **1. Direct from SUM-1 (HTTP WebSocket):**
 - **Wi-Fi (WebSocket):** connect to the `SUM-1` SoftAP (`SUM1DEBUG`, `http://192.168.4.1`) or join your Wi-Fi network in STA mode (`http://<ip>` or `http://sum1.local`).
@@ -399,6 +404,16 @@ Unavailable transport buttons are greyed out with a hover/tap info bubble explai
 
 The top-bar Bluetooth icon shows **dim grey** when BLE is off, **blue** when
 advertising, and **cyan** when a BLE-MIDI client is connected.
+
+### Lossless Wireless Recording (`REC`) & Live Monitoring (`🎧 Mon`)
+
+Open **`DECKS → REC`** over same-origin HTTP (`http://sum1.local`, `http://192.168.4.1`, or USB-C `http://192.168.8.1`) to record uncompressed **44.1 kHz / 16-bit PCM** stems directly to your browser (direct streaming is disabled on HTTPS `https://sum-1.io/bbs/`):
+
+- **Arm tracks & tap point:** Toggle any combination of `MST` and `CH1–CH4`, or click **`Master`** / **`All Active`**. Choose **`Post-Fader`** *(default — captures level, pan, EQ, and FX)* or **`Pre-Fader`** *(captures raw pre-FX USB input)*.
+- **Auto `ST` / `MO` detection:** Each track displays an **`ST`** / **`MO`** pill that automatically selects **`MO`** for mono USB sources (`srcChannels === 1`), mono channel `IN` routing (`L` / `R` / `L+R`), or Master `MNO`. Click any **`ST`** / **`MO`** pill to override manually; switching a mono track to **`MO`** saves **`88.2 KB/s`** of Wi-Fi bandwidth.
+- **File export:** Recording 1 armed track downloads a standard **`.wav`** file. Recording 2–5 armed tracks downloads an uncompressed, zero-dependency **`.zip`** bundle (`sum1-stems-*.zip`) containing sample-aligned `.wav` stems.
+- **Drops badge & Wi-Fi tips:** The live **`Drops: N`** badge tracks any dropped PCM frames during a take. STA mode (`ofdm54` auto-rate) sustains up to 4 stereo tracks (**`705.6 KB/s`**) with `0` drops at good signal strength. An automatic bandwidth tip appears above **`550 KB/s`** on SoftAP (or **`750 KB/s`** on STA) suggesting **`MO`**, STA mode, or USB-C NCM.
+- **Live Browser Monitoring (`🎧 Mon`):** Click **`🎧 Mon`** on `MASTER` or `CH1–CH4` to audition that bus in your browser via Web Audio (~80 ms jitter buffer over plain HTTP). When idle, monitoring opens a lightweight 1-track stream (`176.4 KB/s` stereo / `88.2 KB/s` mono). While recording, clicking **`🎧 Mon`** on an armed track tees audio straight from the active recording stream with **zero extra Wi-Fi traffic**; unarmed tracks and HTTPS pages grey out `🎧 Mon` with a tooltip.
 
 ### Workspace views & Hardware LCD Mirror (`BBS` / `Both` / `LCD`)
 
@@ -489,6 +504,7 @@ channel stays greyed out).
 | A device briefly disrupts the others when plugged in | Expected: ~0.1 s pause, once, then smooth. |
 | Another synth/FM-1 doesn't follow tempo or read back CCs | Set receiver sync to USB and check **MIDI CLK** is `MASTER (TX)` (or `EXT SYNC` when syncing from an external clock). Note: USB-MIDI over the hub is TX-only while UAC1 audio is streaming (WL82 USB0 SIE hardware limit). |
 | Computer won't see the unit for flashing | Set **USB ROLE** to `DEVICE (PC)` or power-cycle while connected to the computer. |
+| Recording shows `Drops > 0` or crackles | Switch mono sources/mics to `MO` (saves `88.2 KB/s` each), prefer **STA** Wi-Fi (`http://sum1.local`) or USB-C NCM (`http://192.168.8.1`) over SoftAP, reduce armed tracks, or move closer to your router. |
 
-Still stuck? Capture diagnostics with the [Wi-Fi debugger](TESTING.md#4-wireless-debugger-and-wi-fi-ota)
+Still stuck? Capture diagnostics with the [Wi-Fi debugger](TESTING.md#4-wireless-debugger-and-wi-fi-benchmarks)
 and open an issue.

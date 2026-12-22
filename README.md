@@ -22,7 +22,8 @@ together and plays the result out of the unit's **3.5 mm headphone/line jack**.
 
 - **Mix up to 4 USB audio sources** and hear them on speakers or headphones.
 - **Shape every input separately** — volume, left/right position, input strip
-  (pre-gain, stereo/L/R routing, phase, low-cut), 3-band EQ, Talkover Ducker,
+  (pre-gain, stereo/L/R routing, phase, low-cut), 3-band EQ, Sidechain / Ducker
+  (`CH1–CH4`, `LP` kick low-pass, `PR` pre-fader ghost key),
   Quick Mix Scenes 1–2, and **16 audio effects** (13 stackable on both inputs
   and Master: filters, bit-crusher, overdrive, rhythmic gate, tremolo,
   mono/width, DJ kill, dub echo, reverb, compressor/pump, phaser, beat stutter;
@@ -50,11 +51,13 @@ together and plays the result out of the unit's **3.5 mm headphone/line jack**.
   Program Changes, adjust per-port channel volume directly, and customize CC
   maps/templates in the browser (plus bidirectional BLE-MIDI & USB-Device MIDI
   Out/In with Ch 16 mixer/scene remote, wireless Vocoder, Ch 1–15 bridge,
-  optional `EXT SYNC` clock, and live **BBS** via Wi-Fi / USB-C NCM or `https://sum-1.io/bbs/`, with **BBS / Both / LCD** workspace views including a standalone live hardware LCD mirror via `?view=lcd`).
+  optional `EXT SYNC` clock, and the polished 2-row color-themed **BBS** studio web companion via Wi-Fi / USB-C NCM or `https://sum-1.io/bbs/` — color-coded strip sections, mixed-case USB device names, hardware-matched SVG source icons, `Compact Empty`, and **BBS / Both / LCD** workspace views including a standalone live hardware LCD mirror via `?view=lcd`).
+- **Record lossless multitrack WAV stems & monitor live in your browser (`REC` / `🎧 Mon`):**
+  Stream uncompressed 44.1 kHz / 16-bit PCM stems (`Master` + `CH1–CH4`, auto `ST`/`MO` detection with manual override, Post- or Pre-fader, single `.wav` or `.zip` bundle) over Wi-Fi (`ofdm54` auto-rate, verified `Drops: 0` up to 4 tracks) or USB-C NCM, plus live per-bus browser audio monitoring (~80 ms buffer; zero extra Wi-Fi traffic when monitoring armed tracks during a take).
 - **Keep other gear in time:** SUM-1 sends a tempo clock (BPM, hold **ARP**, or
   pad 7 on SMK-37 `SEQ`) to connected USB-MIDI devices (plus TRS MIDI Out on SMK-37).
-- **Update firmware cleanly** — over USB-C from your browser/CLI, or wirelessly
-  over Wi-Fi OTA (never touches boot sectors or factory `BTIF`/`USRTRIM`).
+- **Update firmware cleanly** — over USB-C from your browser (WebMIDI at `sum-1.io/#flash`)
+  or CLI (`scripts/fm1_flash.py` / `fm1_install.py`; never touches boot sectors or factory `BTIF`/`USRTRIM`).
 
 Control details are in the [User Guide](docs/USER_GUIDE.md).
 
@@ -111,7 +114,7 @@ SUM-1 runs on tight WL82 microcontroller resources. Honest list of what to expec
 | **Needs a power splitter** | The hub must be powered from a power bank; the FM-1/SMK-37 can't do it. Your power bank's data pins must not reach the hub. | [Setup](docs/SETUP.md), [why](docs/DESIGN.md#3-usb-power-and-hub-requirements) |
 | **Up to 4 inputs** | One channel per hub port (port 1 = CH1 … port 4 = CH4). Four simultaneous UAC1 devices verified live (`47%` bus load, 0 errors). | [Design](docs/DESIGN.md#44-hot-plug-and-port-to-channel-mapping), [Testing](docs/TESTING.md) |
 | **Only "plain" USB audio devices** | Devices must be *USB Audio Class 1* and *full speed* (12 Mbps, no custom driver). Most phones and high-end UAC2 studio interfaces will **not** work. | [User Guide](docs/USER_GUIDE.md#which-devices-work) |
-| **Output is the 3.5 mm jack only** | While acting as a USB host, the unit can't also appear as a sound card on your computer. | [Design](docs/DESIGN.md#2-hardware-constraints) |
+| **Live hardware output is the 3.5 mm jack** | While acting as a USB host, the unit can't also appear as a USB sound card on your computer. Lossless 44.1 kHz WAV stem recording and ~80 ms browser monitoring stream over Wi-Fi or USB-C NCM via BBS. | [Design](docs/DESIGN.md#2-hardware-constraints) |
 | **USB-MIDI on the hub is TX-only while audio streams** | Due to a WL82 USB0 silicon erratum (dropping a NAK'd host IN request stalls `EP4` audio RX), SUM-1 sends notes, CCs, Program Changes, and clock out to synths without reading MIDI back over the USB hub. | [Design](docs/DESIGN.md#45-usb-midi-transmit-ep1ep4-tx) |
 | **First-time SMK-37 backup** | Before flashing SUM-1 onto a factory SMK-37, dump the full 1 MiB flash over mask-ROM UBOOT so you always keep its factory `BTIF`/`USRTRIM` calibration. | [Setup](docs/SETUP.md#2-flashing-the-firmware) |
 | **Short hiccup when plugging in a device** | Connecting a new device pauses the *other* inputs for roughly a tenth of a second, once. Unplugging is seamless. | [Design](docs/DESIGN.md#44-hot-plug-and-port-to-channel-mapping) |

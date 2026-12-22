@@ -56,6 +56,7 @@
             <a href="#tempo">Tempo &amp; MIDI clock</a>
             <a href="#devices-memory">Hot-plug &amp; memory</a>
             <a href="#bbs">Browser-Based &ldquo;Sister&rdquo;</a>
+            <a href="#wireless-rec">Wireless recording &amp; monitor</a>
             <a href="#glo">Settings (GLO / GLOBE)</a>
             <a href="#setup-flashing">Wiring &amp; flashing</a>
             <a href="#troubleshooting">Troubleshooting</a>
@@ -95,8 +96,8 @@
               <p>Everything is reachable directly from the FM-1&rsquo;s keys &amp; knobs or the SMK-37&rsquo;s RGB pads, faders, encoders, wheels, and 37-key bed.</p>
             </div>
             <div class="card">
-              <h3>Optional browser screen</h3>
-              <p>Need wider faders or a big stage screen? Open <strong>Browser-Based &ldquo;Sister&rdquo; (BBS)</strong> with <strong>BBS</strong> / <strong>Both</strong> / <strong>LCD</strong> views over Wi-Fi or USB-C, or launch the installable PWA at <a href="bbs/">sum-1.io/bbs/</a> (<a href="bbs/?view=lcd">LCD mirror</a>) for BLE-MIDI &amp; USB WebMIDI.</p>
+              <h3>Optional browser screen &amp; wireless stems</h3>
+              <p>Open <strong>Browser-Based &ldquo;Sister&rdquo; (BBS)</strong> over Wi-Fi or USB-C NCM for the full studio mixer (<strong>BBS</strong> / <strong>Both</strong> / <strong>LCD</strong>), <strong>lossless 44.1 kHz WAV/ZIP multitrack recording</strong> (<code>REC</code>), and <strong>live browser monitoring</strong> (<code>&#127911; Mon</code>) &mdash; or launch the offline PWA at <a href="bbs/">sum-1.io/bbs/</a> for BLE-MIDI &amp; USB WebMIDI.</p>
             </div>
           </div>
         </section>
@@ -313,7 +314,7 @@
               <h3>Master scope (<code>MST EDIT</code>)</h3>
               <ul>
                 <li><strong>1/2 <code>KEY</code>:</strong> Global Root (<code>C&ndash;B</code>), Global Scale (<code>CHR..BLU</code>), Master Soft-Limiter (<code>0&ndash;100%</code>), Stereo/Mono fold (<code>ST</code>/<code>MNO</code>).</li>
-                <li><strong>2/2 <code>DUCK</code>:</strong> Talkover Ducker trigger (<code>OFF</code>, <code>CH1&ndash;CH4</code>), Depth (<code>0</code> to <code>&minus;24 dB</code>), Threshold (<code>0&ndash;100%</code>), Release (<code>50 ms&ndash;1.5 s</code>).</li>
+                <li><strong>2/2 <code>DUCK</code>:</strong> Sidechain / Ducker trigger (<code>OFF</code>, <code>CH1&ndash;CH4</code> post-fader, <code>1 LP&ndash;4 LP</code> ~150 Hz kick low-pass, <code>1 PR&ndash;4 PR</code> pre-fader ghost key), Depth (<code>0</code> to <code>&minus;24 dB</code>), Threshold (<code>0&ndash;100%</code>), Release (<code>50 ms&ndash;1.5 s</code>).</li>
               </ul>
             </div>
             <div class="card">
@@ -375,7 +376,8 @@
 
         <section id="bbs" class="docs-sec">
           <h2>Browser-Based &ldquo;Sister&rdquo; (BBS) &amp; Connectivity</h2>
-          <p>SUM-1 includes a full-screen web mixer (controls and live meters only &mdash; audio always exits the 3.5 mm jack) with two ways to connect depending on transport:</p>
+          <p>SUM-1 includes a full-screen studio web mixer with live controls, stereo meters, <strong>lossless 44.1 kHz / 16-bit multitrack WAV/ZIP recording (<code>REC</code>)</strong>, and <strong>live per-bus browser audio monitoring (<code>&#127911; Mon</code>)</strong> over HTTP Wi-Fi or USB-C NCM. BLE-MIDI and USB WebMIDI carry controls and meters only, and zero-latency hardware monitoring always exits the 3.5 mm jack.</p>
+          <p>The studio UI uses a locked <strong>2-row color-themed top bar</strong> (Row 1: mint <strong>LINK</strong> + slate <strong>SYS</strong>; Row 2: amber <strong>CLOCK/KEY</strong>, cyan <strong>DECKS</strong> with <code>MIDI</code>/<code>REC</code>, and purple <strong>VIEW</strong> with <code>BBS</code>/<code>Both</code>/<code>LCD</code>, <code>Collapse All</code>, and <code>Compact Empty</code>). Channel strips are color-coded by section &mdash; <strong>Input</strong> (cyan), <strong>3-Band EQ</strong> (teal), <strong>Sidechain / Ducker</strong> (amber + live <code>DUCK</code> badge on Master), <strong>Vocoder</strong> (purple), and <strong>FX</strong> (amber on channels / mint on Master) &mdash; with mixed-case USB device names next to <code>CH1&ndash;CH4</code>, hardware-matched SVG source icons (hover for format details), and a two-click top-right <code>&#8634;</code> strip reset.</p>
           <ul>
             <li><strong>Direct from SUM-1 — Wi-Fi (WebSocket):</strong> Join the <code>SUM-1</code> SoftAP (password <code>SUM1DEBUG</code>, <code>http://192.168.4.1</code>) or connect to your router in STA mode (<code>http://sum1.local</code> or shown IP).</li>
             <li><strong>Direct from SUM-1 — USB-C Network (CDC-NCM):</strong> When connected to a computer in <code>DEVICE (PC)</code> or <code>AUTO</code> mode, open <code>http://192.168.8.1</code> directly over USB-C.</li>
@@ -399,6 +401,29 @@
             <li><strong>Direct Target CCs (Ch 11&ndash;15):</strong> <code>CH 11</code> = Master, <code>CH 12&ndash;15</code> = CH1&ndash;CH4. Send FX <code>K1</code> amounts (<code>CC 42&ndash;57</code>: LP&ndash;FB; track-only <code>55&ndash;57</code> ignored on Master) and Mixer/EQ (<code>CC 85&ndash;93</code>: Vol/Trim, Pan, Mute, Solo*, FX Bypass, EQ Low/Mid/High <code>64=0dB</code>, Mid Freq) directly without altering Ch 16 selection. Notes and other CCs on Ch 1&ndash;15 still bridge normally to hub synths/TRS Out (or play Vocoder fallback).</li>
             <li><strong>Ch 16 In (Selected Target, Fixed Remote &amp; Vocoder):</strong> <code>CC 80&ndash;84</code> (<code>&ge;64</code>) selects Master/CH1&ndash;4 for <code>CC 42&ndash;57</code> &amp; <code>85&ndash;93</code>; Notes + <code>CC#64</code> play Vocoder; <code>PC 0/1</code> recalls Quick Mix Scenes 1/2; <code>CC 20&ndash;23</code> CH1&ndash;4 level, <code>24&ndash;27</code> pan, <code>28&ndash;31</code> mute, <code>102&ndash;105</code> solo, <code>106&ndash;109</code> FX bypass; <code>CC 7/10/11/12/14/15</code> Master vol/pan/trim/FX-bypass/mute/fade; <code>CC 9</code> Tap Tempo.</li>
           </ul>
+        </section>
+
+        <section id="wireless-rec" class="docs-sec">
+          <h2>Lossless Wireless Recording (<code>REC</code>) &amp; Live Monitoring (<code>&#127911; Mon</code>)</h2>
+          <p>Open <strong><code>DECKS &rarr; REC</code></strong> over same-origin HTTP (<code>http://sum1.local</code>, <code>http://192.168.4.1</code>, or USB-C <code>http://192.168.8.1</code>) to capture uncompressed <strong>44.1 kHz / 16-bit PCM</strong> stems directly to your browser (disabled on HTTPS <code>sum-1.io/bbs/</code>):</p>
+          <ul>
+            <li><strong>Arm tracks &amp; tap point:</strong> Toggle any combination of <code>MST</code> and <code>CH1&ndash;CH4</code> (or <strong>Master</strong> / <strong>All Active</strong>), and choose <strong>Post-Fader</strong> (default: level, pan, EQ, FX) or <strong>Pre-Fader</strong> (raw pre-FX USB input).</li>
+            <li><strong>Auto <code>ST</code> / <code>MO</code> detection:</strong> Each pill auto-selects <code>MO</code> for mono USB sources (<code>srcChannels === 1</code>), mono channel <code>IN</code> routing (<code>L</code>/<code>R</code>/<code>L+R</code>), or Master <code>MNO</code>. Click any <code>ST</code>/<code>MO</code> badge to override manually; switching a mono track to <code>MO</code> saves <strong>88.2 KB/s</strong>.</li>
+            <li><strong>WAV / ZIP export:</strong> 1 armed track saves a standard <code>.wav</code>; 2&ndash;5 armed tracks save an uncompressed, zero-dependency <code>.zip</code> bundle (<code>sum1-stems-*.zip</code>) of aligned <code>.wav</code> stems.</li>
+            <li><strong><code>Drops</code> badge &amp; Wi-Fi tips:</strong> STA mode (<code>ofdm54</code> auto-rate) sustains up to 4 stereo tracks (<strong>705.6 KB/s</strong>) with <code>0</code> drops at good RSSI. SoftAP shows a bandwidth tip above <strong>550 KB/s</strong> (STA above <strong>750 KB/s</strong>).</li>
+            <li><strong>Live browser monitoring (<code>&#127911; Mon</code>):</strong> Click <code>&#127911; Mon</code> on <code>MASTER</code> or <code>CH1&ndash;CH4</code> to audition via Web Audio (~80 ms buffer over plain HTTP). Idle monitoring opens a 1-track stream (176.4 KB/s ST / 88.2 KB/s MO); during a take it tees armed tracks directly from the recording stream with <strong>zero extra Wi-Fi traffic</strong>.</li>
+          </ul>
+          <figure class="shot-card" style="margin-top:16px;">
+            <button class="shot-btn" type="button" data-lightbox data-pixel="false"
+                    data-src="assets/screenshots/bbs-rec.png?v=v0.10.0"
+                    data-caption="BBS Lossless Recorder deck — 4 armed tracks (617.4 KB/s), auto ST/MO detection, Post-Fader tap, Drops: 0 badge, and live Master Mon.">
+              <img src="assets/screenshots/bbs-rec.png?v=v0.10.0" width="1360" height="820" alt="BBS Lossless Wireless Recorder deck streaming 4 tracks with Drops: 0">
+            </button>
+            <figcaption>
+              <strong>BBS Lossless Recorder Deck (<code>REC</code>)</strong>
+              Arm Master and/or <code>CH1&ndash;CH4</code>, auto-detect <code>ST</code>/<code>MO</code>, monitor live with <code>&#127911; Mon</code>, and export aligned WAV stems or a <code>.zip</code> archive.
+            </figcaption>
+          </figure>
         </section>
 
         <section id="glo" class="docs-sec">
@@ -428,7 +453,7 @@
           <ul>
             <li><strong>Power/data splitter:</strong> Neither FM-1 nor SMK-37 outputs 5 V on VBUS (passive <code>Rd</code> pull-downs), so hubs require external 5 V injected cleanly without charger fast-charge data pins (<code>D+/D&minus;</code>) touching the hub. Use either a 3-port USB-C power/data splitter (<code>PWR</code>, <code>DATA</code>, <code>OUT</code>) or an OTG Y-cable with a passive A&rarr;C adapter and tape/data-blocker on the power-bank plug&rsquo;s two middle pins. Leave any hub PD charging port unplugged.</li>
             <li><strong>Compatible inputs:</strong> USB Audio Class 1 (UAC1), full-speed (12 Mbps), 16/24-bit PCM, mono or stereo (up to 8 ch decoded), 8&ndash;48 kHz. Most phones/tablets and UAC2-only studio interfaces will not enumerate.</li>
-            <li><strong>Flashing &amp; updates:</strong> Flash directly in Chrome/Edge on <a href="index.html#flash">Flash &amp; Download</a> using your board&rsquo;s matching package (<code>sum1-&lt;ver&gt;.fwsc</code> for FM-1; <code>sum1-smk37-{elite,pro,mke}-&lt;ver&gt;.fwsc</code> for SMK-37), via CLI (<code>scripts/fm1_flash.py</code> / <code>fm1_install.py</code>), or wirelessly over Wi-Fi OTA (<code>scripts/s1_debug.py ota</code>). First-time SMK-37 users should dump a full 1 MiB backup via mask-ROM UBOOT beforehand to preserve factory <code>BTIF</code>/<code>USRTRIM</code> calibration.</li>
+            <li><strong>Flashing &amp; updates:</strong> Flash directly in Chrome/Edge on <a href="index.html#flash">Flash &amp; Download</a> using your board&rsquo;s matching package (<code>sum1-&lt;ver&gt;.fwsc</code> for FM-1; <code>sum1-smk37-{elite,pro,mke}-&lt;ver&gt;.fwsc</code> for SMK-37) or via CLI (<code>scripts/fm1_flash.py</code> / <code>fm1_install.py</code>). Wi-Fi OTA is dropped on standard WL82 builds (<code>-DS1_NO_WIFI_OTA=1</code>) to dedicate 136 KiB of RAM to the lossless multitrack audio ring buffer. First-time SMK-37 users should dump a full 1 MiB backup via mask-ROM UBOOT beforehand to preserve factory <code>BTIF</code>/<code>USRTRIM</code> calibration.</li>
             <li><strong>Reverting to stock:</strong> Plug into a computer (SUM-1 auto-switches to USB-device mode) and flash official stock firmware (<code>FM-1.fwsc</code> or your SMK-37 backup). Boot &amp; SMK-37 calibration sectors are never modified.</li>
           </ul>
         </section>
@@ -448,6 +473,7 @@
                 <tr><td>Howling / feedback</td><td>Move the mic away from speakers and enable Anti-Feedback (<code>G5</code> / <code>FB</code>) with gate + a few Hz of <code>SHF</code>.</td></tr>
                 <tr><td>Another FM-1 or synth doesn&rsquo;t follow tempo or read back CCs</td><td>Set receiver sync to USB (<code>GLO &rarr; SYSTEM &rarr; SYNC = USB</code> on FM-1) and ensure <code>MIDI CLK</code> is <code>MASTER (TX)</code> (or <code>EXT SYNC</code> when following an external clock). Note: USB-MIDI over the hub is TX-only while audio streams due to the WL82 USB0 hardware constraint.</td></tr>
                 <tr><td>Computer won&rsquo;t see the unit for flashing</td><td>Set <code>USB ROLE</code> to <code>DEVICE (PC)</code> in <kbd>GLO</kbd> (<kbd>GLOBE</kbd>), or power-cycle while connected to the PC.</td></tr>
+                <tr><td>Recording shows <code>Drops &gt; 0</code> or crackles</td><td>Switch mono mics/sources to <code>MO</code> (saves 88.2 KB/s each), prefer <strong>STA</strong> Wi-Fi (<code>http://sum1.local</code>) or USB-C NCM (<code>http://192.168.8.1</code>) over SoftAP, reduce armed tracks, or move closer to your router.</td></tr>
               </tbody>
             </table>
           </div>
