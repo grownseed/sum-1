@@ -29,12 +29,25 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .brand svg{height:20px;width:auto;display:block}
 .brand .sub{font-size:10px;color:var(--muted)}
 .top-groups{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.top-grp{display:flex;align-items:center;gap:4px;padding:3px 6px;background:var(--panel);border:1px solid var(--brd);border-radius:6px}
-.grp-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:700;margin-right:2px}
+.top-grp{display:flex;align-items:center;gap:4px;padding:3px 7px;background:var(--panel);border:1px solid var(--brd);border-radius:6px}
+.top-grp.grp-link{background:#09171a;border-color:#1f4b4a}
+.top-grp.grp-link .grp-lbl{color:var(--mint)}
+.top-grp.grp-clock{background:#171309;border-color:#4d3b14}
+.top-grp.grp-clock .grp-lbl{color:var(--amber)}
+.top-grp.grp-decks{background:#0c141d;border-color:#26465c}
+.top-grp.grp-decks .grp-lbl{color:var(--cyan)}
+.top-grp.grp-view{background:#130e1d;border-color:#422d66}
+.top-grp.grp-view .grp-lbl{color:#c48cff}
+.top-grp.grp-sys{background:#0d1319;border-color:#2c3e48}
+.top-grp.grp-sys .grp-lbl{color:#94b4be}
+.grp-sep{width:1px;height:16px;background:rgba(255,255,255,.12);margin:0 2px;flex-shrink:0}
+.grp-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:700;margin-right:3px;user-select:none}
 .pill{padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;border:1px solid #30494f;background:#0d171f;color:#9bb6b1}
 .pill.ok{border-color:var(--mint);color:#6ef7d2;background:#102b26}
 .pill.warn{border-color:#d89c40;color:#ffd080;background:#2b2110}
 .clip-pill{border-color:var(--red);background:#5b0e18;color:#fff}
+.duck-pill{border-color:var(--amber);background:#3a2808;color:#ffe299;animation:duckPulse .6s ease-in-out infinite alternate}
+@keyframes duckPulse{from{opacity:1}to{opacity:.55}}
 #beat-dot{width:8px;height:8px;border-radius:50%;background:#263c3a;display:inline-block}
 #beat-dot.lit{background:var(--amber);box-shadow:0 0 8px var(--amber)}
 #bpm-val{width:54px;text-align:center}
@@ -43,10 +56,11 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 #mixer-strips{display:flex;flex-direction:column;gap:8px;padding:10px 14px}
 .bus-strip{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--brd);border-radius:8px;transition:border-color .15s}
 .bus-strip.ch-active{border-color:#2c5659}
+.bus-strip.ducked{box-shadow:inset 0 0 0 1px rgba(255,180,0,.35)}
 .bus-strip.selected{border-color:var(--amber);box-shadow:inset 3px 0 0 var(--amber)}
-.master-strip{background:#0b171b;border-color:#264b4e}
-.master-strip.selected{border-color:var(--amber);background:#121b20;box-shadow:inset 3px 0 0 var(--amber)}
-.master-strip.selected .mst-name{color:var(--amber)}
+.master-strip{background:#0b171b;border-color:#264f4c}
+.master-strip.selected{border-color:var(--mint);background:#0f1d20;box-shadow:inset 3px 0 0 var(--mint)}
+.master-strip.selected .mst-name{color:var(--mint)}
 
 .bus-collapsed-bar{display:none;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px;cursor:pointer;user-select:none}
 .bus-collapsed-bar:hover{background:#0f1922;border-radius:8px}
@@ -58,16 +72,24 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .collapsed-meter .meter-track{flex:0 0 5px;width:100%}
 
 .bus-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px}
-.bus-main-row{display:grid;grid-template-columns:185px minmax(300px,1.35fr) minmax(270px,1fr);gap:12px;align-items:center}
+.bus-main-row{display:grid;grid-template-columns:235px minmax(280px,1.3fr) minmax(260px,1fr);gap:12px;align-items:center}
 
-.bus-id{display:flex;flex-direction:column;gap:6px}
-.bus-title-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.bus-name-wrap{display:flex;align-items:center;gap:5px}
+.bus-id{display:flex;flex-direction:column;gap:6px;min-width:0}
+.bus-title-row{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.bus-name-wrap{display:flex;align-items:center;gap:6px;min-width:0}
+.bus-hdr-right{display:flex;align-items:center;gap:4px;flex-shrink:0}
 .collapse-btn{padding:1px 5px;font-size:10px;line-height:1.2;color:var(--muted)}
-.bus-name{font-weight:800;font-size:14px;color:var(--amber)}
+.bus-name{font-weight:800;font-size:14px;color:var(--amber);flex-shrink:0}
 .mst-name{color:var(--mint)}
+.ch-dev-name{font-size:11px;font-weight:600;color:#c2e2db;max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-dev-name.ch-dev-empty{color:#536e73;font-weight:500}
+.src-icon{display:inline-flex;align-items:center;justify-content:center;padding:2px 4px;border-radius:4px;border:1px solid #20363d;background:#091217;cursor:help;flex-shrink:0;line-height:0}
+.src-icon.live{border-color:#2d565c;background:#0b191e}
+.src-icon.empty{opacity:.52}
 .bus-btn-row{display:flex;gap:4px;flex-wrap:wrap}
 .mini-btn{padding:2px 7px;font-size:10px;font-weight:700}
+.rst-icon-btn{padding:1px 5px;font-size:11px;color:var(--muted);border-color:#22363c;background:transparent;line-height:1.2}
+.rst-icon-btn:hover{color:#fff;border-color:var(--amber)}
 .mini-btn.confirm-danger{background:#7a111f;border-color:var(--red);color:#fff}
 .mute-btn.active{background:#66101b;border-color:var(--red);color:#fff}
 .solo-btn.active{background:#0e4766;border-color:var(--cyan);color:#fff}
@@ -90,13 +112,15 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .meter-hold{position:absolute;top:0;bottom:0;width:2px;left:0;background:#e6fff8;opacity:.75}
 
 /* Inline Input Strip / Master Extra */
-.bus-in-strip{display:flex;flex-direction:column;gap:6px;padding:6px 9px;background:var(--panel2);border:1px solid #1b2f36;border-radius:6px}
+.bus-in-strip{display:flex;flex-direction:column;gap:6px;padding:6px 9px;background:var(--panel2);border:1px solid #17272e;border-radius:6px}
 .in-cell{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted)}
 .in-cell b{color:var(--txt)}
 .in-cell input[type=range]{flex:1;accent-color:var(--cyan)}
 .in-btns{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
 .in-sel{padding:2px 5px;font-size:10px}
-.bus-eq-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;padding:6px 9px;background:var(--panel2);border:1px solid #1b2f36;border-radius:6px;align-items:center}
+.bus-eq-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;padding:6px 9px;background:var(--panel2);border:1px solid #17272e;border-radius:6px;align-items:center}
+.bus-eq-row.eq-active{border-color:#2b6661;background:#0e1e23}
+.duck-row.duck-active{border-color:#9e7216;background:#19160d}
 .duck-row.duck-off .duck-param{opacity:.45}
 .chip-btn{padding:2px 6px;font-size:10px}
 .chip-btn.active{background:#123e54;border-color:var(--cyan);color:#e0f7ff}
@@ -163,7 +187,10 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .rec-btn.active{background:#8f182a;border-color:#ff8a97;color:#fff}
 .rec-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border:1px solid #354c54;border-radius:4px;background:#0f1920;font-size:11px;cursor:pointer;color:var(--muted)}
 .rec-pill.active{border-color:var(--amber);background:#2a200b;color:#ffe69e}
-.rec-pill .dot{width:6px;height:6px;border-radius:50%;background:#354c54}
+.rec-pill.empty{opacity:.52;border-style:dashed}
+.rec-pill .rec-dev{font-size:10px;color:#8aa7a1;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-pill.active .rec-dev{color:#e6c97a}
+.rec-pill .dot{width:6px;height:6px;border-radius:50%;background:#354c54;flex-shrink:0}
 .rec-pill .dot.on{background:var(--mint)}
 .rec-pill .chm{font-size:9px;padding:1px 4px;border-radius:3px;border:1px solid #35505a;color:var(--muted)}
 .rec-pill .chm.mo{border-color:var(--cyan);color:var(--cyan);background:#102b36}
@@ -264,7 +291,7 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
     </div>
 
     <div class="top-groups">
-      <div class="top-grp">
+      <div class="top-grp grp-link">
         <span class="grp-lbl">Link</span>
         <span id="conn-status" class="pill">Offline</span>
         <button id="btn-connect-ws" title="Connect Wi-Fi / USB-NCM WebSocket">WS</button>
@@ -276,7 +303,7 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
         <span id="bat-pill" class="pill">BAT --%</span>
       </div>
 
-      <div class="top-grp">
+      <div class="top-grp grp-clock">
         <span class="grp-lbl">Clock</span>
         <span id="beat-dot"></span>
         <button id="btn-bpm-dec">&minus;</button>
@@ -284,31 +311,35 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
         <button id="btn-bpm-inc">+</button>
         <button id="btn-tap" title="Tap Tempo [T]">TAP</button>
         <button id="btn-clk-play" title="Toggle Clock [Space]">CLK: STOP</button>
-      </div>
-
-      <div class="top-grp">
-        <span class="grp-lbl">Key</span>
+        <span class="grp-sep"></span>
         <select id="song-root" title="Song Root"></select>
         <select id="song-scale" title="Song Scale"></select>
         <button id="btn-clear-solos" class="mini-btn solo-btn active hidden" title="Clear all active channel solos">SOLO &times;</button>
       </div>
 
-      <div class="top-grp">
+      <div class="top-grp grp-decks">
+        <span class="grp-lbl">Decks</span>
+        <button id="btn-midi-deck" title="Toggle USB-MIDI Controller Deck"><span id="midi-top-dot" class="fx-dot"></span> MIDI</button>
+        <button id="btn-rec-deck" title="Wireless Lossless Audio Recorder"><span id="rec-top-dot" class="fx-dot"></span> <span id="rec-top-lbl">REC</span></button>
+      </div>
+
+      <div class="top-grp grp-view">
         <span class="grp-lbl">View</span>
         <button id="btn-view-bbs" data-view="bbs" class="active" title="BBS Mixer Only">BBS</button>
         <button id="btn-view-both" data-view="both" title="Split BBS + Hardware LCD">Both</button>
         <button id="btn-view-lcd" data-view="lcd" title="Hardware LCD Only [L]">LCD</button>
+        <span class="grp-sep"></span>
+        <button id="btn-toggle-all" title="Collapse or expand all mixer strips">Collapse All</button>
+        <button id="btn-compact-empty" class="active" title="Auto-collapse empty USB channels">Compact Empty</button>
       </div>
 
-      <div class="top-grp">
-        <button id="btn-midi-deck" title="Toggle USB-MIDI Controller Deck"><span id="midi-top-dot" class="fx-dot"></span> MIDI</button>
-        <button id="btn-rec-deck" title="Wireless Lossless Audio Recorder"><span id="rec-top-dot" class="fx-dot"></span> <span id="rec-top-lbl">REC</span></button>
+      <div class="top-grp grp-sys">
+        <span class="grp-lbl">Sys</span>
         <button id="btn-save" title="Save all settings to SUM-1 flash [Ctrl+S]">SAVE</button>
-        <button id="btn-toggle-all" title="Collapse or expand all mixer strips">Collapse All</button>
-        <button id="btn-glo-open" title="SUM-1 GLO settings and USB Tech diagnostics">GLO</button>
         <button id="btn-snap-export" title="Export mixer scene to JSON">Export</button>
         <button id="btn-snap-import" title="Import mixer scene from JSON">Import</button>
         <input id="file-snap-import" type="file" accept="application/json" class="hidden">
+        <button id="btn-glo-open" title="SUM-1 GLO settings and USB Tech diagnostics">GLO</button>
         <button id="btn-docs-open" title="User Guide [?]">?</button>
       </div>
     </div>

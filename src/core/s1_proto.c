@@ -166,7 +166,8 @@ size_t s1_proto_pack_meters(uint8_t out[S1_PKT_METERS_LEN],
 
     put_u16_le(out + 20, mix->bpm);
     out[22] = (uint8_t)(mix->beat_phase >> 16);
-    out[23] = sys ? (sys->battery_pct > 100u ? 100u : sys->battery_pct) : 0u;
+    uint8_t bat = sys ? (sys->battery_pct > 100u ? 100u : sys->battery_pct) : 0u;
+    out[23] = (uint8_t)(bat | (mix->duck_active ? 0x80u : 0u));
 
     if (sys) {
         out[24] = (uint8_t)(((uint8_t)sys->usb_role & 0x03u) |
@@ -265,8 +266,9 @@ size_t s1_proto_pack_ch_snapshot(uint8_t out[S1_PKT_CH_SNAP_LEN],
     out[91] = (uint8_t)c->eq.mid_db;
     out[92] = c->eq.mid_frq;
     out[93] = (uint8_t)c->eq.hi_db;
+    copy_str_pad(out + 94, 16u, (sched && sched->occupied[ch]) ? sched->cfg[ch].name : "");
 
-    put_u16_le(out + 94, s1_crc16(out, 94u));
+    put_u16_le(out + 110, s1_crc16(out, 110u));
     return S1_PKT_CH_SNAP_LEN;
 }
 

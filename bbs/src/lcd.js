@@ -113,7 +113,7 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       B(2, y, 236, 33, crd, c.active ? bOn : bOff);
       if (c.active) {
         const del = dc ? dc.deliveryPct : 100, er = dc ? dc.errsPerS : 0;
-        const nm = (mp && mp.connected && mp.name) ? mp.name : 'USB AUDIO';
+        const nm = (c.name && c.name.trim()) ? c.name : ((mp && mp.connected && mp.name) ? mp.name : 'USB AUDIO');
         T(6, y + 4, `C${i + 1} P${c.hubPort || i + 1}`, fg, 7);
         T(42, y + 4, nm, cyn, 7);
         T(234, y + 4, `${((c.srcRate || 44100) / 1e3).toFixed(1)}K ${c.srcChannels || 2}x${(c.srcSubframe || 2) * 8}`, fg, 7, 'right');

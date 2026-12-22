@@ -20,6 +20,8 @@ const busShowAllFx = [false, false, false, false, false];
 const busOpenFx = [new Set(), new Set(), new Set(), new Set(), new Set()];
 const busManualCollapse = [null, null, null, null, null];
 const prevChActive = [false, false, false, false];
+const prevChDevKey = ['', '', '', ''];
+let compactEmpty = true;
 
 let draggingKey = null;
 const dragThrottleTimers = {};
@@ -46,6 +48,7 @@ let meterDom = null;
 let midiDeckOpen = false;
 let recDeckOpen = false;
 let recMask = 1; // bit 0 = MST, bits 1..4 = CH1..CH4
+let recMaskTouched = false;
 let recMonoMask = 0;
 let recMonoTouched = 0;
 let recTap = 'post';
@@ -137,7 +140,7 @@ function getBusFxArray(scope) {
 function isBusCollapsed(scope) {
   const bi = busIdx(scope);
   if (busManualCollapse[bi] !== null) return busManualCollapse[bi];
-  if (scope >= 0 && transport.mode !== 'DISCONNECTED' && !state.ch[scope].active) return true;
+  if (compactEmpty && scope >= 0 && transport.mode !== 'DISCONNECTED' && !state.ch[scope].active) return true;
   return false;
 }
 
@@ -381,6 +384,7 @@ function handleIncomingPacket(pkt) {
     state.master.dacEnabled = m.dacEnabled;
     state.master.mute = m.masterMute;
     state.master.mono = m.masterMono;
+    state.master.duckActive = Boolean(m.duckActive);
     state.master.bpm = m.bpm;
     state.master.beatPhase = m.beatPhase;
     state.vocCh = m.vocCh;
@@ -454,6 +458,7 @@ function handleIncomingPacket(pkt) {
       syncGloModalControls();
       syncBusCollapseDom(SCOPE.MASTER);
       if (state.vocCh >= 0) renderChannelVocoder(state.vocCh);
+      if (recDeckOpen) renderRecDeck();
     } else if (s.busId >= 0 && s.busId < 4) {
       const ch = state.ch[s.busId];
       const wasActive = prevChActive[s.busId];
@@ -473,6 +478,13 @@ function handleIncomingPacket(pkt) {
       ch.srcSubframe = s.srcSubframe;
       ch.hubPort = s.hubPort;
       ch.srcRate = s.srcRate;
+      ch.name = s.name || '';
+      const devKey = s.active ? `${ch.name}|${s.srcChannels}|${s.srcRate}` : '';
+      if (devKey !== prevChDevKey[s.busId]) {
+        prevChDevKey[s.busId] = devKey;
+        recMonoTouched &= ~(1 << (s.busId + 1));
+      }
+      if (!recMaskTouched && !recActive) syncSmartRecMask();
       ch.voc = s.voc;
       if (s.eq) ch.eq = s.eq;
       ch.fx = s.fx;
@@ -484,6 +496,7 @@ function handleIncomingPacket(pkt) {
       renderBusFxCards(s.busId);
       renderChannelVocoder(s.busId);
       syncBusCollapseDom(s.busId);
+      if (recDeckOpen) renderRecDeck();
     }
     return;
   }
@@ -637,8 +650,12 @@ function buildChannelStrips() {
             <div class="bus-name-wrap">
               <button id="bus-col-btn-m" class="collapse-btn" title="Collapse MASTER">&#9662;</button>
               <span class="bus-name mst-name">MASTER</span>
+              <span id="mst-duck-pill" class="pill duck-pill hidden" title="Sidechain Ducker actively ducking channels">DUCK</span>
+              <span id="mst-clip-pill" class="pill clip-pill hidden">CLIP</span>
             </div>
-            <span id="mst-clip-pill" class="pill clip-pill hidden">CLIP</span>
+            <div class="bus-hdr-right">
+              <button id="mst-rst" class="mini-btn rst-icon-btn" title="Reset Master bus">&#8634;</button>
+            </div>
           </div>
           <div class="bus-btn-row">
             <button id="mst-mute" class="mini-btn mute-btn" title="Mute Master Output">Mute</button>
@@ -646,7 +663,6 @@ function buildChannelStrips() {
             <button id="mst-mono" class="mini-btn" title="Sum Master output to Mono">Mono [MONO]</button>
             <button id="mst-fxbyp" class="mini-btn" title="Bypass all Master FX">FX Byp</button>
             <button id="mst-fade" class="mini-btn" title="Smooth Master Fade Out / In">Fade</button>
-            <button id="mst-rst" class="mini-btn" title="Reset Master bus">Reset &#8634;</button>
           </div>
         </div>
 
@@ -678,7 +694,7 @@ function buildChannelStrips() {
         </div>
       </div>
 
-      <div class="bus-eq-row">
+      <div class="bus-eq-row" id="eq-row-m">
         <div class="in-cell"><label for="eq-lo-m">EQ Low <b id="eq-lo-val-m">0dB</b></label><input id="eq-lo-m" type="range" min="-12" max="12" value="0"></div>
         <div class="in-cell"><label for="eq-md-m">EQ Mid <b id="eq-md-val-m">0dB</b></label><input id="eq-md-m" type="range" min="-12" max="12" value="0"></div>
         <div class="in-cell"><label for="eq-fq-m">Mid Frq <b id="eq-fq-val-m">1.1K</b></label><input id="eq-fq-m" type="range" min="0" max="255" value="128"></div>
@@ -729,7 +745,8 @@ function buildChannelStrips() {
         <div class="row">
           <span class="collapse-btn">&#9656;</span>
           <span class="bus-name">CH${i + 1}</span>
-          <span id="ch-src-col-${i}" class="pill">EMPTY</span>
+          <span id="ch-dev-col-${i}" class="ch-dev-name hidden"></span>
+          <span id="ch-src-col-${i}" class="src-icon empty"></span>
           <span id="bus-sum-${i}" class="muted"></span>
         </div>
         <div class="collapsed-right">
@@ -749,16 +766,19 @@ function buildChannelStrips() {
               <div class="bus-name-wrap">
                 <button id="bus-col-btn-${i}" class="collapse-btn" title="Collapse CH${i + 1}">&#9662;</button>
                 <span class="bus-name">CH${i + 1}</span>
+                <span id="ch-dev-${i}" class="ch-dev-name hidden"></span>
                 <span id="ch-clip-${i}" class="pill clip-pill hidden">CLIP</span>
               </div>
-              <span id="ch-src-${i}" class="pill src-pill">EMPTY</span>
+              <div class="bus-hdr-right">
+                <span id="ch-src-${i}" class="src-icon empty"></span>
+                <button id="ch-rst-${i}" class="mini-btn rst-icon-btn" title="Reset CH${i + 1}">&#8634;</button>
+              </div>
             </div>
             <div class="bus-btn-row">
               <button id="ch-mute-${i}" class="mini-btn mute-btn" title="Mute CH${i + 1}">Mute</button>
               <button id="ch-solo-${i}" class="mini-btn solo-btn" title="Solo CH${i + 1}">Solo</button>
               <button id="ch-voc-${i}" class="mini-btn voc-btn" title="Vocoder [VOC] on CH${i + 1}">Vocoder</button>
               <button id="ch-fxbyp-${i}" class="mini-btn" title="Bypass creative FX on CH${i + 1}">FX Byp</button>
-              <button id="ch-rst-${i}" class="mini-btn" title="Reset CH${i + 1}">Reset &#8634;</button>
             </div>
           </div>
 
@@ -801,7 +821,7 @@ function buildChannelStrips() {
 
         <div id="voc-slot-${i}" class="bus-voc-slot hidden"></div>
 
-        <div class="bus-eq-row">
+        <div class="bus-eq-row" id="eq-row-${i}">
           <div class="in-cell"><label for="eq-lo-${i}">EQ Low <b id="eq-lo-val-${i}">0dB</b></label><input id="eq-lo-${i}" type="range" min="-12" max="12" value="0"></div>
           <div class="in-cell"><label for="eq-md-${i}">EQ Mid <b id="eq-md-val-${i}">0dB</b></label><input id="eq-md-${i}" type="range" min="-12" max="12" value="0"></div>
           <div class="in-cell"><label for="eq-fq-${i}">Mid Frq <b id="eq-fq-val-${i}">1.1K</b></label><input id="eq-fq-${i}" type="range" min="0" max="255" value="128"></div>
@@ -1038,6 +1058,7 @@ function wireChannelControls(ch) {
     c.inMode = (c.inMode + 1) % 4;
     markDirtyLocal();
     syncChannelStripDom(ch);
+    if (recDeckOpen) renderRecDeck();
     transport.sendParam(ch, PARAM_GROUP.IN, 0, P_IN.MODE, c.inMode);
   };
   $(`ch-phase-${ch}`).onclick = () => {
@@ -1225,6 +1246,7 @@ function wireMasterControls() {
     m.mono = !m.mono;
     markDirtyLocal();
     syncMasterBadgesOnly();
+    if (recDeckOpen) renderRecDeck();
     transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MST_MONO, m.mono ? 1 : 0);
   };
   $('mst-fxbyp').onclick = () => {
@@ -1271,18 +1293,83 @@ function wireMasterControls() {
   });
 }
 
+function escHtml(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function formatSourceTooltip(c) {
+  if (!c || !c.active) return 'No USB audio device connected';
+  const parts = [];
+  if (c.srcRate) {
+    const khz = c.srcRate % 1000 ? (c.srcRate / 1000).toFixed(1) : String(c.srcRate / 1000);
+    parts.push(`${khz} kHz`);
+  } else {
+    parts.push('USB Audio');
+  }
+  parts.push(c.srcChannels === 1 ? 'Mono' : 'Stereo');
+  if (c.srcSubframe === 3) parts.push('24-bit');
+  else if (c.srcSubframe === 2) parts.push('16-bit');
+  if (c.hubPort) parts.push(`Port ${c.hubPort}`);
+  const head = parts.join(' \u00b7 ');
+  return c.name ? `${head} \u2014 ${c.name}` : head;
+}
+
+function renderSourceIconHtml(c) {
+  if (!c || !c.active) {
+    return '<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true">' +
+      '<circle cx="9" cy="6" r="3.9" fill="none" stroke="#4d6870" stroke-width="1.3" stroke-dasharray="2 2"/></svg>';
+  }
+  const rate = c.srcRate || 44100;
+  const col = rate >= 48000 ? '#60e8ff' : (rate >= 40000 ? '#50ff98' : '#ffd040');
+  if (c.srcChannels === 1) {
+    return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true">` +
+      `<circle cx="9" cy="6" r="4.1" fill="none" stroke="${col}" stroke-width="1.5"/></svg>`;
+  }
+  return `<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true">` +
+    `<circle cx="6.2" cy="6" r="4.1" fill="none" stroke="${col}" stroke-width="1.5"/>` +
+    `<circle cx="11.8" cy="6" r="4.1" fill="none" stroke="${col}" stroke-width="1.5"/></svg>`;
+}
+
 function syncChannelBadgesOnly(ch) {
   const c = state.ch[ch];
   const row = $(`strip-ch-${ch}`);
-  if (row) row.classList.toggle('ch-active', c.active);
-  const txt = c.active
-    ? `${c.srcRate ? (c.srcRate / 1000).toFixed(c.srcRate % 1000 ? 1 : 0) + 'k' : 'USB'} ${c.srcChannels === 1 ? 'M' : 'ST'}`
-    : 'EMPTY';
-  const cls = c.active ? 'pill src-pill ok' : 'pill src-pill';
+  const duckSrcCh = state.master.duck.src > 0 ? ((state.master.duck.src - 1) & 3) : -1;
+  const isDucked = Boolean(c.active && state.master.duckActive && state.master.duck.src > 0 && ch !== duckSrcCh);
+  if (row) {
+    row.classList.toggle('ch-active', c.active);
+    row.classList.toggle('ducked', isDucked);
+  }
+  const tip = formatSourceTooltip(c);
+  const svg = renderSourceIconHtml(c);
+  const cls = c.active ? 'src-icon live' : 'src-icon empty';
   const srcEl = $(`ch-src-${ch}`);
-  if (srcEl) { srcEl.textContent = txt; srcEl.className = cls; }
+  if (srcEl) {
+    srcEl.innerHTML = svg;
+    srcEl.className = cls;
+    srcEl.title = tip;
+    srcEl.setAttribute('aria-label', tip);
+  }
   const srcCol = $(`ch-src-col-${ch}`);
-  if (srcCol) { srcCol.textContent = txt; srcCol.className = cls; }
+  if (srcCol) {
+    srcCol.innerHTML = svg;
+    srcCol.className = cls;
+    srcCol.title = tip;
+    srcCol.setAttribute('aria-label', tip);
+  }
+  const devName = c.active ? (c.name || '') : '';
+  for (const id of [`ch-dev-${ch}`, `ch-dev-col-${ch}`]) {
+    const el = $(id);
+    if (!el) continue;
+    if (devName) {
+      el.textContent = devName;
+      el.title = devName;
+      el.classList.remove('hidden', 'ch-dev-empty');
+    } else {
+      el.textContent = '';
+      el.title = '';
+      el.classList.add('hidden');
+    }
+  }
 
   $(`ch-mute-${ch}`)?.classList.toggle('active', c.mute);
   $(`cm-mute-${ch}`)?.classList.toggle('active', c.mute);
@@ -1349,10 +1436,12 @@ function syncChannelStripDom(ch) {
   const ehi = $(`eq-hi-${ch}`);
   if (ehi && draggingKey !== `eq-hi-${ch}`) ehi.value = c.eq.hi;
   $(`eq-hi-val-${ch}`).textContent = `${c.eq.hi > 0 ? '+' : ''}${c.eq.hi}dB`;
+  $(`eq-row-${ch}`)?.classList.toggle('eq-active', c.eq.low !== 0 || c.eq.mid !== 0 || c.eq.hi !== 0);
 }
 
 function syncMasterBadgesOnly() {
   const m = state.master;
+  const duckOn = Boolean(m.duckActive && m.duck.src > 0);
   $('mst-mute')?.classList.toggle('active', m.mute);
   $('cm-mute-m')?.classList.toggle('active', m.mute);
   $('mst-dac')?.classList.toggle('active', m.dacEnabled);
@@ -1360,6 +1449,8 @@ function syncMasterBadgesOnly() {
   $('mst-fxbyp')?.classList.toggle('active', m.fxBypass);
   $('mst-fade')?.classList.toggle('active', m.fadeOut);
   $('mst-clip-pill')?.classList.toggle('hidden', !m.clip);
+  $('mst-duck-pill')?.classList.toggle('hidden', !duckOn);
+  $('mst-duck-row')?.classList.toggle('duck-active', duckOn);
   $('fx-sec-m')?.classList.toggle('fx-bypassed', m.fxBypass);
   $('fx-byp-pill-m')?.classList.toggle('hidden', !m.fxBypass);
 }
@@ -1395,6 +1486,7 @@ function syncMasterStripDom() {
   const ehi = $('eq-hi-m');
   if (ehi && draggingKey !== 'eq-hi--1') ehi.value = m.eq.hi;
   $('eq-hi-val-m').textContent = `${m.eq.hi > 0 ? '+' : ''}${m.eq.hi}dB`;
+  $('eq-row-m')?.classList.toggle('eq-active', m.eq.low !== 0 || m.eq.mid !== 0 || m.eq.hi !== 0);
 
   if ($('dk-src')) $('dk-src').value = String(m.duck.src);
   const duckOff = (m.duck.src === 0);
@@ -1914,13 +2006,33 @@ function updateRecLiveDom() {
   }
 }
 
+function syncSmartRecMask() {
+  let activeBits = 0;
+  let activeCnt = 0;
+  for (let ch = 0; ch < 4; ch++) {
+    if (state.ch[ch]?.active) {
+      activeBits |= (1 << (ch + 1));
+      activeCnt++;
+    }
+  }
+  if (activeCnt === 0) {
+    recMask = 1; // Master fallback when no USB audio devices are active
+  } else if (activeCnt <= 3) {
+    recMask = 1 | activeBits; // Master + all active channels
+  } else {
+    recMask = activeBits; // 4 active channels (skip Master by default for Wi-Fi headroom)
+  }
+}
+
 function effectiveRecMonoMask() {
   let out = 0;
   for (let b = 0; b < 5; b++) {
     const bit = 1 << b;
     const isMono = (recMonoTouched & bit)
       ? Boolean(recMonoMask & bit)
-      : (b === 0 ? Boolean(state.master.mono) : (state.ch[b - 1]?.inMode !== 0));
+      : (b === 0
+        ? Boolean(state.master.mono)
+        : (state.ch[b - 1]?.srcChannels === 1 || state.ch[b - 1]?.inMode !== 0));
     if (isMono) out |= bit;
   }
   return out;
@@ -1952,10 +2064,17 @@ function renderRecDeck() {
     const bit = 1 << b;
     const on = Boolean(recMask & bit);
     const isMono = Boolean(effMono & bit);
-    const live = b === 0 ? true : Boolean(state.ch[b - 1]?.active);
-    return `<button class="rec-pill ${on ? 'active' : ''}" data-rec-bit="${b}" ${recActive ? 'disabled' : ''}>` +
+    const c = b === 0 ? null : state.ch[b - 1];
+    const live = b === 0 ? true : Boolean(c?.active);
+    const devNm = (live && c?.name) ? c.name : '';
+    const autoHint = b > 0 && !(recMonoTouched & bit) && (c?.srcChannels === 1 || c?.inMode !== 0) ? ' (auto)' : '';
+    const tip = b === 0
+      ? `Master Mix \u00b7 ${isMono ? 'Mono' : 'Stereo'}`
+      : (live ? `${formatSourceTooltip(c)} \u00b7 Rec ${isMono ? 'Mono' : 'Stereo'}${autoHint}` : 'No USB audio device \u2014 click to arm anyway');
+    return `<button class="rec-pill ${on ? 'active' : ''} ${live ? '' : 'empty'}" data-rec-bit="${b}" title="${escHtml(tip)}" ${recActive ? 'disabled' : ''}>` +
       `<span class="dot ${live ? 'on' : ''}"></span>${nm}` +
-      `<span class="chm ${isMono ? 'mo' : ''}" data-rec-mono="${b}" title="Toggle Stereo / Mono">${isMono ? 'MO' : 'ST'}</span></button>`;
+      (devNm ? `<span class="rec-dev">${escHtml(devNm)}</span>` : '') +
+      `<span class="chm ${isMono ? 'mo' : ''}" data-rec-mono="${b}" title="Toggle Stereo / Mono${autoHint}">${isMono ? 'MO' : 'ST'}</span></button>`;
   }).join('');
 
   deck.innerHTML =
@@ -1996,6 +2115,7 @@ function renderRecDeck() {
   deck.querySelectorAll('[data-rec-bit]').forEach((btn) => {
     btn.onclick = () => {
       if (recActive) return;
+      recMaskTouched = true;
       const b = Number(btn.dataset.recBit);
       const next = recMask ^ (1 << b);
       if (next !== 0) recMask = next;
@@ -2005,11 +2125,13 @@ function renderRecDeck() {
   });
   deck.querySelector('#btn-rec-mst')?.addEventListener('click', () => {
     if (recActive) return;
+    recMaskTouched = true;
     recMask = 1;
     renderRecDeck();
   });
   deck.querySelector('#btn-rec-all')?.addEventListener('click', () => {
     if (recActive) return;
+    recMaskTouched = true;
     let m = 1;
     for (let ch = 0; ch < 4; ch++) {
       if (state.ch[ch]?.active) m |= (1 << (ch + 1));
@@ -2585,6 +2707,7 @@ function wireStaticControls() {
   };
   $('btn-rec-deck').onclick = () => {
     recDeckOpen = !recDeckOpen;
+    if (recDeckOpen && !recMaskTouched && !recActive) syncSmartRecMask();
     renderRecDeck();
   };
   document.querySelectorAll('[data-view]').forEach((btn) => {
@@ -2674,6 +2797,14 @@ function wireStaticControls() {
     busManualCollapse.fill(anyOpen);
     syncAllBusCollapse();
   };
+  $('btn-compact-empty')?.addEventListener('click', () => {
+    compactEmpty = !compactEmpty;
+    $('btn-compact-empty')?.classList.toggle('active', compactEmpty);
+    for (let i = 0; i < 4; i++) {
+      if (!state.ch[i].active) busManualCollapse[i] = null;
+    }
+    syncAllBusCollapse();
+  });
 
   // GLO & Diagnostics modal
   $('btn-glo-open').onclick = () => {

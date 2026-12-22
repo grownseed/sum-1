@@ -305,6 +305,7 @@ export function createDefaultState() {
     srcChannels: 0,
     srcSubframe: 0,
     hubPort: 0,
+    name: '',
     peakL: 0,
     peakR: 0,
     voc: {
@@ -345,6 +346,7 @@ export function createDefaultState() {
       clip: false,
       eq: { low: 0, mid: 0, frq: 128, hi: 0 },
       duck: { src: 0, dep: 128, thr: 96, rel: 96 },
+      duckActive: false,
       fx: mkFx(13),
     },
     vocCh: -1,
@@ -525,7 +527,8 @@ export function parseMetersPacket(buf) {
     usbInHost: Boolean(ufl & 128),
     bpm: dv.getUint16(20, true),
     beatPhase: sub[22],
-    batteryPct: sub[23],
+    batteryPct: sub[23] & 0x7f,
+    duckActive: Boolean(sub[23] & 0x80),
     usbRole: sfl & 0x03,
     wifiMode: (sfl >> 2) & 0x03,
     wifiLink: (sfl >> 4) & 0x07,
@@ -595,8 +598,18 @@ export function parseBusSnapshot(buf) {
     };
   }
   if (busId < 4 && buf.length >= 96) {
-    const sub = buf.subarray(0, 96);
-    if (!verifyPacketCrc(sub)) return null;
+    let sub = null;
+    let name = '';
+    if (buf.length >= 112 && verifyPacketCrc(buf.subarray(0, 112))) {
+      sub = buf.subarray(0, 112);
+      let end = 94;
+      while (end < 110 && sub[end] !== 0) end++;
+      name = new TextDecoder().decode(sub.subarray(94, end)).trim();
+    } else if (verifyPacketCrc(buf.subarray(0, 96))) {
+      sub = buf.subarray(0, 96);
+    } else {
+      return null;
+    }
     const fl = sub[5];
     const fx = [];
     for (let i = 0; i < 16; i++) {
@@ -619,6 +632,7 @@ export function parseBusSnapshot(buf) {
       srcSubframe: sub[10],
       hubPort: sub[11],
       srcRate: dv.getUint32(12, true),
+      name,
       voc: {
         mix: sub[16],
         carrier: sub[17],

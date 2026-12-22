@@ -116,7 +116,7 @@ assert.equal(sysexDecode(new Uint8Array([0xf0, 0x7d, 0x46, 0x31, 0x00, 0x01, 0xf
   m[18] = (1 << 2) | (2 << 5); // vocCh=0, selectedCh=1
   m[19] = 0x48; // focusedFx=8, kMode=0, vocHold=true
   dv.setUint16(20, 128, true);
-  m[22] = 32; m[23] = 88;
+  m[22] = 32; m[23] = 88 | 0x80; // battery=88, duckActive=true
   dv.setInt8(25, -42);
   m[26] = 60; m[27] = 64;
   dv.setUint16(30, crc16(m, 30), true);
@@ -132,6 +132,7 @@ assert.equal(sysexDecode(new Uint8Array([0xf0, 0x7d, 0x46, 0x31, 0x00, 0x01, 0xf
   assert.equal(pm.vocHold, true);
   assert.equal(pm.bpm, 128);
   assert.equal(pm.batteryPct, 88);
+  assert.equal(pm.duckActive, true);
   assert.equal(pm.wifiRssi, -42);
   assert.deepEqual(pm.vocNotes, [60, 64, 0, 0]);
 
@@ -150,6 +151,7 @@ assert.equal(sysexDecode(new Uint8Array([0xf0, 0x7d, 0x46, 0x31, 0x00, 0x01, 0xf
   assert.equal(pmVoc.vocCh, 0);
   assert.equal(pmVoc.kMode, 3);
 
+  // Legacy 96-byte CH_SNAP (no device name)
   const chSnap = new Uint8Array(96);
   const cdv = new DataView(chSnap.buffer);
   chSnap[0] = PKT_MAGIC_0; chSnap[1] = PKT_MAGIC_1; chSnap[2] = PKT_VERSION; chSnap[3] = PKT_TYPE.BUS_SNAPSHOT;
@@ -173,8 +175,20 @@ assert.equal(sysexDecode(new Uint8Array([0xf0, 0x7d, 0x46, 0x31, 0x00, 0x01, 0xf
   assert.equal(pcs.pan, -15);
   assert.equal(pcs.preDb, 6);
   assert.equal(pcs.srcRate, 48000);
+  assert.equal(pcs.name, '');
   assert.equal(pcs.fx[8][0], 140);
   assert.deepEqual(pcs.eq, { low: -3, mid: 5, frq: 64, hi: 2 });
+
+  // New 112-byte CH_SNAP with mixed-case USB device name
+  const chSnap112 = new Uint8Array(112);
+  chSnap112.set(chSnap.subarray(0, 94), 0);
+  chSnap112.set(new TextEncoder().encode('Blue Yeti Mic'), 94);
+  new DataView(chSnap112.buffer).setUint16(110, crc16(chSnap112, 110), true);
+  const pcs112 = parseBusSnapshot(chSnap112);
+  assert.ok(pcs112);
+  assert.equal(pcs112.busId, 2);
+  assert.equal(pcs112.srcRate, 48000);
+  assert.equal(pcs112.name, 'Blue Yeti Mic');
 
   const mstSnap = new Uint8Array(80);
   const mdv = new DataView(mstSnap.buffer);
@@ -615,6 +629,10 @@ assert.ok(rawHtml.includes('collapsed-meter'), 'Collapsed mini-meter missing');
 assert.ok(rawHtml.includes('btn-midi-deck') && rawHtml.includes('id="midi-deck"'), 'USB-MIDI Deck UI missing');
 assert.ok(rawHtml.includes('btn-view-lcd') && rawHtml.includes('btn-view-both') && rawHtml.includes('id="lcd-pane"'), 'Hardware LCD workspace view missing');
 assert.ok(rawHtml.includes('id="hw-pill"') && rawHtml.includes('id="fbank-pill"'), 'Topbar HW/fader pills missing');
+assert.ok(rawHtml.includes('grp-link') && rawHtml.includes('grp-clock') && rawHtml.includes('grp-decks') && rawHtml.includes('grp-view') && rawHtml.includes('grp-sys'), 'Color-themed topbar groups missing');
+assert.ok(rawHtml.includes('btn-compact-empty'), 'Compact Empty toggle missing');
+assert.ok(rawHtml.includes('mst-duck-pill'), 'Master live DUCK badge missing');
+assert.ok(rawHtml.includes('src-icon'), 'Hardware-style source icon missing');
 assert.ok(rawHtml.includes('id="link-tip"') && rawHtml.includes('button.unavail'), 'Context-aware link tip UI missing');
 assert.ok(rawHtml.includes('EXT SYNC'), '3-way MIDI CLK selector missing');
 assert.ok(rawHtml.includes('Scene + MIDI snapshot loaded'), 'Version 2 MIDI snapshot import missing');
@@ -654,7 +672,7 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
   };
   const mockCanvas = { width: 480, height: 480, getContext: () => mockCtx };
   const st = createDefaultState();
-  st.ch[0].active = true; st.ch[0].srcRate = 44100; st.ch[0].srcChannels = 2; st.ch[0].fx[8][0] = 120;
+  st.ch[0].active = true; st.ch[0].name = 'Blue Yeti Mic'; st.ch[0].srcRate = 44100; st.ch[0].srcChannels = 2; st.ch[0].fx[8][0] = 120;
   st.ch[1].active = true; st.ch[1].srcRate = 16000; st.ch[1].srcChannels = 1;
   st.midi.ports[0].connected = true; st.midi.ports[0].name = 'SHRUB';
   const pk = { chL: [120, 80, 0, 0], chR: [110, 80, 0, 0], chHoldL: [150, 90, 0, 0], chHoldR: [140, 90, 0, 0], mstL: 160, mstR: 150, mstHoldL: 190, mstHoldR: 180 };
@@ -673,6 +691,9 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
       ops.length = 0;
       renderLcdCanvas(mockCanvas, st, pk, { mode: scr, connected: true }, 1200);
       assert.ok(ops.length > 20, `Expected draw ops on board=${boardId} screen=${scr}`);
+      if (scr === 1) {
+        assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === 'Blue Yeti Mic'), 'TECH screen should prefer USB audio device name');
+      }
     }
     // Verify MIX LEVELS (kMode=0), EQ mode (kMode=4), and 2-page EDIT (kMode=2, editPage=0/1) on both Master & CH1
     st.vocCh = -1;

@@ -3209,6 +3209,7 @@ static void test_s1_proto(void) {
     sys.version     = "0.8.1";
 
     s1_ch_cfg_t c0 = mk_cfg(1u, 48000u, 2u, 2u);
+    snprintf(c0.name, sizeof(c0.name), "Blue Yeti Mic");
     s1_sched_add(&sched, &c0);
     s1_mixer_set_channel_source(&mix, 0u, true, 48000u);
 
@@ -3216,10 +3217,17 @@ static void test_s1_proto(void) {
     assert(s1_proto_pack_meters(m_pkt, 42u, &mix, &ui, &sys) == S1_PKT_METERS_LEN);
     assert(s1_proto_verify_crc(m_pkt, S1_PKT_METERS_LEN));
     assert(m_pkt[23] == 82u);
+    mix.duck_active = 1u;
+    assert(s1_proto_pack_meters(m_pkt, 43u, &mix, &ui, &sys) == S1_PKT_METERS_LEN);
+    assert(s1_proto_verify_crc(m_pkt, S1_PKT_METERS_LEN));
+    assert(m_pkt[23] == (82u | 0x80u));
+    mix.duck_active = 0u;
 
     uint8_t ch_snap[S1_PKT_CH_SNAP_LEN];
+    assert(S1_PKT_CH_SNAP_LEN == 112u);
     assert(s1_proto_pack_ch_snapshot(ch_snap, 0u, &mix, &sched) == S1_PKT_CH_SNAP_LEN);
     assert(s1_proto_verify_crc(ch_snap, S1_PKT_CH_SNAP_LEN));
+    assert(memcmp(ch_snap + 94, "Blue Yeti Mic", 13u) == 0);
 
     uint8_t mst_snap[S1_PKT_MST_SNAP_LEN];
     sys.ui_screen     = S1_SCR_MIDI;

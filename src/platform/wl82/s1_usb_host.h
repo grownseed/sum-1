@@ -412,7 +412,6 @@ static void s1h_decode_usb_name(const uint8_t *utf16, uint8_t len, char *out, ui
         if (hi != 0u || lo < 0x20u || lo > 0x7Eu) continue;
         if (leading && lo == ' ') continue;
         leading = false;
-        if (lo >= 'a' && lo <= 'z') lo = (uint8_t)(lo - 'a' + 'A');
         out[w++] = (char)lo;
     }
     while (w > 0u && out[w - 1u] == ' ') out[--w] = '\0';

@@ -32,7 +32,7 @@ extern "C" {
 
 #define S1_PKT_METERS_LEN       32u
 #define S1_PKT_PARAM_LEN        12u
-#define S1_PKT_CH_SNAP_LEN      96u
+#define S1_PKT_CH_SNAP_LEN      112u
 #define S1_PKT_MST_SNAP_LEN     80u
 #define S1_PKT_MIDI_SNAP_LEN    96u
 #define S1_PKT_MIDI_LBL_LEN     12u
