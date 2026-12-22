@@ -338,7 +338,7 @@ export class Fm1Transport {
         this.wsPingSent = false;
         this.lastRxMs = Date.now();
         this.mode = 'WS';
-        this.emitStatus('Wi-Fi WS Connected');
+        this.emitStatus('Connected');
         this.sendSyncReq();
         this.startWsWatchdog();
         if (this.onConnect) this.onConnect('WS', reconnected);

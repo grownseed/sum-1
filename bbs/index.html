@@ -24,11 +24,12 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .muted{color:var(--muted);font-size:11px}
 
 /* Top Bar */
-#topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:5px 12px;background:#0a1117;border-bottom:1px solid var(--brd);position:sticky;top:0;z-index:20}
+#topbar{display:flex;flex-direction:column;gap:5px;padding:6px 12px;background:#0a1117;border-bottom:1px solid var(--brd);position:sticky;top:0;z-index:20}
+.top-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;width:100%}
+.top-row-cluster{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .brand{display:flex;align-items:center;gap:8px}
 .brand svg{height:20px;width:auto;display:block}
 .brand .sub{font-size:10px;color:var(--muted)}
-.top-groups{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .top-grp{display:flex;align-items:center;gap:4px;padding:3px 7px;background:var(--panel);border:1px solid var(--brd);border-radius:6px}
 .top-grp.grp-link{background:#09171a;border-color:#1f4b4a}
 .top-grp.grp-link .grp-lbl{color:var(--mint)}
@@ -221,8 +222,8 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .midi-bkey.down{background:var(--amber);border-color:#fff}
 
 /* Modals & Toast */
-.modal{position:fixed;right:14px;top:54px;width:440px;max-width:calc(100vw - 28px);max-height:calc(100vh - 70px);overflow-y:auto;background:rgba(10,16,22,.97);border:1px solid var(--mint);border-radius:7px;padding:12px;z-index:40;display:flex;flex-direction:column;gap:9px;box-shadow:0 12px 32px rgba(0,0,0,.65)}
-.modal-docs{position:fixed;inset:54px 14px 14px auto;width:560px;max-width:calc(100vw - 28px);background:rgba(8,14,20,.97);border:1px solid var(--mint);border-radius:7px;z-index:45;display:flex;flex-direction:column;overflow:hidden}
+.modal{position:fixed;right:14px;top:84px;width:440px;max-width:calc(100vw - 28px);max-height:calc(100vh - 100px);overflow-y:auto;background:rgba(10,16,22,.97);border:1px solid var(--mint);border-radius:7px;padding:12px;z-index:40;display:flex;flex-direction:column;gap:9px;box-shadow:0 12px 32px rgba(0,0,0,.65)}
+.modal-docs{position:fixed;inset:84px 14px 14px auto;width:560px;max-width:calc(100vw - 28px);background:rgba(8,14,20,.97);border:1px solid var(--mint);border-radius:7px;z-index:45;display:flex;flex-direction:column;overflow:hidden}
 .docs-head{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #24403d;background:#0d1820}
 .docs-head input{flex:1}
 .docs-body{padding:12px 14px;overflow-y:auto;line-height:1.5;color:#cfe2dd}
@@ -236,7 +237,7 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 .docs-body th,.docs-body td,.modal th,.modal td{border:1px solid #24403d;padding:4px 6px;text-align:left}
 .docs-body th,.modal th{background:#112028;color:#7ef0d0}
 .diag-kv{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 10px;font-size:11px;padding:6px;background:#0d171e;border:1px solid #1e333a;border-radius:5px}
-#toast{position:fixed;left:50%;top:54px;transform:translateX(-50%);z-index:60;padding:6px 14px;border-radius:6px;background:rgba(8,16,22,.94);border:1px solid var(--mint);color:#e4f7f2;pointer-events:none;opacity:0;transition:opacity .2s}
+#toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:60;padding:6px 14px;border-radius:6px;background:rgba(8,16,22,.94);border:1px solid var(--mint);color:#e4f7f2;pointer-events:none;opacity:0;transition:opacity .2s}
 #toast.show{opacity:1}
 #link-tip{position:fixed;z-index:55;width:290px;max-width:calc(100vw - 20px);padding:9px 11px;background:rgba(10,16,22,.98);border:1px solid var(--amber);border-radius:7px;box-shadow:0 10px 28px rgba(0,0,0,.7);display:flex;flex-direction:column;gap:5px;font-size:11px;line-height:1.45;color:var(--txt)}
 #link-tip strong{color:var(--amber);font-size:11px}
@@ -250,7 +251,7 @@ button.unavail:hover{border-color:#4d6f78;opacity:.68}
 #lcd-canvas{display:block;border-radius:4px;image-rendering:pixelated;image-rendering:crisp-edges}
 .lcd-bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:center}
 #app.view-both #workspace{display:flex;align-items:flex-start;gap:14px;padding:10px 14px}
-#app.view-both #lcd-pane{display:flex;position:sticky;top:58px;flex:0 0 auto}
+#app.view-both #lcd-pane{display:flex;position:sticky;top:88px;flex:0 0 auto}
 #app.view-both #lcd-canvas{width:min(360px,34vw);height:min(360px,34vw)}
 #app.view-both #mixer-strips{padding:0}
 #app.view-lcd #bbs-pane{display:none}
@@ -285,42 +286,59 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
 
 <div id="app" class="view-bbs">
   <header id="topbar">
-    <div class="brand">
-      <svg viewBox="216 807 1585 354" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SUM-1"><defs><linearGradient id="sum1-grad" x1="0" y1="827.312" x2="0" y2="1141.59" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb400"/><stop offset="1" stop-color="#7800ff"/></linearGradient><mask id="sum-cut" maskUnits="userSpaceOnUse" x="215" y="807" width="1200" height="354"><rect x="215" y="807" width="1200" height="354" fill="#fff"/><rect x="215" y="964" width="1186.06" height="45.26" fill="#000"/></mask><mask id="one-halo" maskUnits="userSpaceOnUse" x="1470" y="807" width="320" height="354"><rect x="1470" y="807" width="320" height="354" fill="#fff"/><path d="M1580.75,1135.36h96.02V829.81H1504.72v78.933h76.03V1135.36Z" fill="#000" stroke="#000" stroke-width="22" stroke-linejoin="round"/></mask></defs><g fill="url(#sum1-grad)" mask="url(#sum-cut)"><path d="M240.7,926.988c0,85.482,86.935,87.662,150.59,91.662,40.012,2.55,70.93,5.82,70.93,28.01,0,16.73-17.823,25.1-55.653,25.1-47.65,0-72.021-13.1-72.021-38.92H236.7c0,69.84,55.653,108.76,163.685,108.76,102.939,0,158.592-35.29,158.592-106.94,0-80.755-96.028-78.936-166.231-84.392-30.191-2.183-55.653-5.82-55.653-24.371,0-17.1,19.642-28.736,55.653-28.736,37.466,0,63.655,12.367,63.655,37.466h97.484c0-69.476-55.653-107.3-156.774-107.3C297.812,827.322,240.7,863.7,240.7,926.988Z"/><path d="M753.225,1141.6c103.667,0,162.958-45.11,162.958-123.68V831.687H820.154V1015.74c0,29.1-23.643,45.11-66.929,45.11s-67.293-16.01-67.293-45.11V831.687H589.9V1017.92C589.9,1096.49,649.558,1141.6,753.225,1141.6Z"/><path d="M958.015,1137.23h93.845V930.262l85.12,162.6h67.65l80.76-159.325v203.7h93.84V831.687H1247.56l-77.12,144.77-80.75-144.77H958.015V1137.23Z"/></g><rect x="1475.01" y="964" width="306" height="45.26" fill="#7a02fc" mask="url(#one-halo)"/><path d="M1580.75,1135.36h96.02V829.81H1504.72v78.933h76.03V1135.36Z" fill="url(#sum1-grad)"/></svg>
-      <span class="sub">BBS · v0.4.0</span>
+    <div class="top-row">
+      <div class="brand">
+        <svg viewBox="216 807 1585 354" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SUM-1"><defs><linearGradient id="sum1-grad" x1="0" y1="827.312" x2="0" y2="1141.59" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb400"/><stop offset="1" stop-color="#7800ff"/></linearGradient><mask id="sum-cut" maskUnits="userSpaceOnUse" x="215" y="807" width="1200" height="354"><rect x="215" y="807" width="1200" height="354" fill="#fff"/><rect x="215" y="964" width="1186.06" height="45.26" fill="#000"/></mask><mask id="one-halo" maskUnits="userSpaceOnUse" x="1470" y="807" width="320" height="354"><rect x="1470" y="807" width="320" height="354" fill="#fff"/><path d="M1580.75,1135.36h96.02V829.81H1504.72v78.933h76.03V1135.36Z" fill="#000" stroke="#000" stroke-width="22" stroke-linejoin="round"/></mask></defs><g fill="url(#sum1-grad)" mask="url(#sum-cut)"><path d="M240.7,926.988c0,85.482,86.935,87.662,150.59,91.662,40.012,2.55,70.93,5.82,70.93,28.01,0,16.73-17.823,25.1-55.653,25.1-47.65,0-72.021-13.1-72.021-38.92H236.7c0,69.84,55.653,108.76,163.685,108.76,102.939,0,158.592-35.29,158.592-106.94,0-80.755-96.028-78.936-166.231-84.392-30.191-2.183-55.653-5.82-55.653-24.371,0-17.1,19.642-28.736,55.653-28.736,37.466,0,63.655,12.367,63.655,37.466h97.484c0-69.476-55.653-107.3-156.774-107.3C297.812,827.322,240.7,863.7,240.7,926.988Z"/><path d="M753.225,1141.6c103.667,0,162.958-45.11,162.958-123.68V831.687H820.154V1015.74c0,29.1-23.643,45.11-66.929,45.11s-67.293-16.01-67.293-45.11V831.687H589.9V1017.92C589.9,1096.49,649.558,1141.6,753.225,1141.6Z"/><path d="M958.015,1137.23h93.845V930.262l85.12,162.6h67.65l80.76-159.325v203.7h93.84V831.687H1247.56l-77.12,144.77-80.75-144.77H958.015V1137.23Z"/></g><rect x="1475.01" y="964" width="306" height="45.26" fill="#7a02fc" mask="url(#one-halo)"/><path d="M1580.75,1135.36h96.02V829.81H1504.72v78.933h76.03V1135.36Z" fill="url(#sum1-grad)"/></svg>
+        <span class="sub">BBS · v0.4.0</span>
+      </div>
+
+      <div class="top-row-cluster">
+        <div class="top-grp grp-link">
+          <span class="grp-lbl">Link</span>
+          <span id="conn-status" class="pill">Offline</span>
+          <button id="btn-connect-ws" title="Connect Wi-Fi / USB-NCM WebSocket">WS</button>
+          <button id="btn-connect-midi" title="Connect USB WebMIDI">USB</button>
+          <button id="btn-connect-ble" title="Connect BLE-MIDI">BLE</button>
+          <button id="btn-wifi-open" title="Wi-Fi STA Provisioning &amp; MIDI Ports">Setup</button>
+          <span class="grp-sep"></span>
+          <span id="hw-pill" class="pill hidden"></span>
+          <span id="fbank-pill" class="pill hidden"></span>
+          <span id="bat-pill" class="pill">BAT --%</span>
+        </div>
+
+        <div class="top-grp grp-sys">
+          <span class="grp-lbl">Sys</span>
+          <button id="btn-save" title="Save all settings to SUM-1 flash [Ctrl+S]">SAVE</button>
+          <button id="btn-snap-export" title="Export mixer scene to JSON">Export</button>
+          <button id="btn-snap-import" title="Import mixer scene from JSON">Import</button>
+          <input id="file-snap-import" type="file" accept="application/json" class="hidden">
+          <button id="btn-glo-open" title="SUM-1 GLO settings and USB Tech diagnostics">GLO</button>
+          <button id="btn-docs-open" title="User Guide [?]">?</button>
+        </div>
+      </div>
     </div>
 
-    <div class="top-groups">
-      <div class="top-grp grp-link">
-        <span class="grp-lbl">Link</span>
-        <span id="conn-status" class="pill">Offline</span>
-        <button id="btn-connect-ws" title="Connect Wi-Fi / USB-NCM WebSocket">WS</button>
-        <button id="btn-connect-midi" title="Connect USB WebMIDI">USB MIDI</button>
-        <button id="btn-connect-ble" title="Connect BLE-MIDI">BLE</button>
-        <button id="btn-wifi-open" title="Wi-Fi STA Provisioning &amp; MIDI Ports">Setup</button>
-        <span id="hw-pill" class="pill hidden"></span>
-        <span id="fbank-pill" class="pill hidden"></span>
-        <span id="bat-pill" class="pill">BAT --%</span>
-      </div>
+    <div class="top-row">
+      <div class="top-row-cluster">
+        <div class="top-grp grp-clock">
+          <span class="grp-lbl">Clock</span>
+          <span id="beat-dot"></span>
+          <button id="btn-bpm-dec">&minus;</button>
+          <input id="bpm-val" type="number" min="40" max="240" value="120">
+          <button id="btn-bpm-inc">+</button>
+          <button id="btn-tap" title="Tap Tempo [T]">TAP</button>
+          <button id="btn-clk-play" title="Toggle Clock [Space]">CLK: STOP</button>
+          <span class="grp-sep"></span>
+          <select id="song-root" title="Song Root"></select>
+          <select id="song-scale" title="Song Scale"></select>
+          <button id="btn-clear-solos" class="mini-btn solo-btn active hidden" title="Clear all active channel solos">SOLO &times;</button>
+        </div>
 
-      <div class="top-grp grp-clock">
-        <span class="grp-lbl">Clock</span>
-        <span id="beat-dot"></span>
-        <button id="btn-bpm-dec">&minus;</button>
-        <input id="bpm-val" type="number" min="40" max="240" value="120">
-        <button id="btn-bpm-inc">+</button>
-        <button id="btn-tap" title="Tap Tempo [T]">TAP</button>
-        <button id="btn-clk-play" title="Toggle Clock [Space]">CLK: STOP</button>
-        <span class="grp-sep"></span>
-        <select id="song-root" title="Song Root"></select>
-        <select id="song-scale" title="Song Scale"></select>
-        <button id="btn-clear-solos" class="mini-btn solo-btn active hidden" title="Clear all active channel solos">SOLO &times;</button>
-      </div>
-
-      <div class="top-grp grp-decks">
-        <span class="grp-lbl">Decks</span>
-        <button id="btn-midi-deck" title="Toggle USB-MIDI Controller Deck"><span id="midi-top-dot" class="fx-dot"></span> MIDI</button>
-        <button id="btn-rec-deck" title="Wireless Lossless Audio Recorder"><span id="rec-top-dot" class="fx-dot"></span> <span id="rec-top-lbl">REC</span></button>
+        <div class="top-grp grp-decks">
+          <span class="grp-lbl">Decks</span>
+          <button id="btn-midi-deck" title="Toggle USB-MIDI Controller Deck"><span id="midi-top-dot" class="fx-dot"></span> MIDI</button>
+          <button id="btn-rec-deck" title="Wireless Lossless Audio Recorder"><span id="rec-top-dot" class="fx-dot"></span> <span id="rec-top-lbl">REC</span></button>
+        </div>
       </div>
 
       <div class="top-grp grp-view">
@@ -331,16 +349,6 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
         <span class="grp-sep"></span>
         <button id="btn-toggle-all" title="Collapse or expand all mixer strips">Collapse All</button>
         <button id="btn-compact-empty" class="active" title="Auto-collapse empty USB channels">Compact Empty</button>
-      </div>
-
-      <div class="top-grp grp-sys">
-        <span class="grp-lbl">Sys</span>
-        <button id="btn-save" title="Save all settings to SUM-1 flash [Ctrl+S]">SAVE</button>
-        <button id="btn-snap-export" title="Export mixer scene to JSON">Export</button>
-        <button id="btn-snap-import" title="Import mixer scene from JSON">Import</button>
-        <input id="file-snap-import" type="file" accept="application/json" class="hidden">
-        <button id="btn-glo-open" title="SUM-1 GLO settings and USB Tech diagnostics">GLO</button>
-        <button id="btn-docs-open" title="User Guide [?]">?</button>
       </div>
     </div>
   </header>
