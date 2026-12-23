@@ -9,7 +9,7 @@ import { Fm1Transport, getTransportAvailability } from './io.js';
 import { renderLcdCanvas } from './lcd.js';
 import {
   LiveAudioMonitor, REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
-  formatRecStamp, measurePcmPeak, parseRecHeader,
+  formatRecStamp, measureMixPeak, measurePcmPeak, parseRecHeader,
 } from './rec.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,6 +39,7 @@ const dispPeaks = {
   mstHoldL: 0,
   mstHoldR: 0,
 };
+const recEnv = { chL: [0, 0, 0, 0], chR: [0, 0, 0, 0], mstL: 0, mstR: 0, lastDecayMs: 0 };
 const holdTimers = { chL: [0, 0, 0, 0], chR: [0, 0, 0, 0], mstL: 0, mstR: 0 };
 const clipUntil = { ch: [0, 0, 0, 0] };
 const lastNonZeroAmt = Array.from({ length: 5 }, () => new Uint8Array(16).fill(128));
@@ -367,6 +368,7 @@ function applyRemoteParam(d) {
 function handleIncomingPacket(pkt) {
   if (pkt.type === PKT_TYPE.METERS) {
     lastWsMetersMs = Date.now();
+    recEnv.lastDecayMs = 0;
     const m = pkt.data;
     const oldVoc = state.vocCh;
     for (let i = 0; i < 4; i++) {
@@ -1905,6 +1907,39 @@ function updateMetersLoop() {
     if (holdEl) holdEl.style.left = `${Math.min(100, (holdVal * 100) / 255).toFixed(1)}%`;
   };
   const now = performance.now();
+  if (recActive && (Date.now() - lastWsMetersMs) >= 180) {
+    if (recEnv.lastDecayMs === 0) {
+      for (let i = 0; i < 4; i++) {
+        recEnv.chL[i] = state.ch[i].peakL;
+        recEnv.chR[i] = state.ch[i].peakR;
+      }
+      recEnv.mstL = state.master.peakL;
+      recEnv.mstR = state.master.peakR;
+      recEnv.lastDecayMs = now;
+    } else {
+      const dt = now - recEnv.lastDecayMs;
+      if (dt > 0) {
+        const factor = Math.pow(0.875, Math.min(200, dt) / 33);
+        for (let i = 0; i < 4; i++) {
+          recEnv.chL[i] = recEnv.chL[i] * factor; if (recEnv.chL[i] < 0.5) recEnv.chL[i] = 0;
+          recEnv.chR[i] = recEnv.chR[i] * factor; if (recEnv.chR[i] < 0.5) recEnv.chR[i] = 0;
+        }
+        recEnv.mstL = recEnv.mstL * factor; if (recEnv.mstL < 0.5) recEnv.mstL = 0;
+        recEnv.mstR = recEnv.mstR * factor; if (recEnv.mstR < 0.5) recEnv.mstR = 0;
+        recEnv.lastDecayMs = now;
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      state.ch[i].peakL = Math.round(recEnv.chL[i]);
+      state.ch[i].peakR = Math.round(recEnv.chR[i]);
+      if (state.ch[i].peakL > dispPeaks.chL[i]) dispPeaks.chL[i] = state.ch[i].peakL;
+      if (state.ch[i].peakR > dispPeaks.chR[i]) dispPeaks.chR[i] = state.ch[i].peakR;
+    }
+    state.master.peakL = Math.round(recEnv.mstL);
+    state.master.peakR = Math.round(recEnv.mstR);
+    if (state.master.peakL > dispPeaks.mstL) dispPeaks.mstL = state.master.peakL;
+    if (state.master.peakR > dispPeaks.mstR) dispPeaks.mstR = state.master.peakR;
+  }
   const md = meterDom;
   if (md) {
     for (let i = 0; i < 4; i++) {
@@ -2335,6 +2370,15 @@ function stopAudioRecording() {
 
 function updateMetersFromRecDemux(demux, hdr) {
   if (!demux || !hdr || (Date.now() - lastWsMetersMs) < 180) return;
+  if (recEnv.lastDecayMs === 0) {
+    for (let i = 0; i < 4; i++) {
+      recEnv.chL[i] = state.ch[i].peakL;
+      recEnv.chR[i] = state.ch[i].peakR;
+    }
+    recEnv.mstL = state.master.peakL;
+    recEnv.mstR = state.master.peakR;
+    recEnv.lastDecayMs = performance.now();
+  }
   let anySolo = false;
   for (let i = 0; i < 4; i++) {
     if (state.ch[i].active && state.ch[i].solo) {
@@ -2342,53 +2386,40 @@ function updateMetersFromRecDemux(demux, hdr) {
       break;
     }
   }
-  let estMstL = 0;
-  let estMstR = 0;
+  const audChunks = [];
+  const audChs = [];
   const mask = hdr.mask || 0;
   for (let ti = 0; ti < hdr.numTracks; ti++) {
     const arr = demux.chunks[ti];
     if (!arr || arr.length === 0) continue;
-    const pk = measurePcmPeak(arr[arr.length - 1], hdr.trackChannels[ti]);
+    const chunk = arr[arr.length - 1];
+    const chCount = hdr.trackChannels[ti];
+    const pk = measurePcmPeak(chunk, chCount);
     const bit = hdr.trackBits[ti];
     if (bit === 0) {
+      if (pk.l > recEnv.mstL) recEnv.mstL = pk.l;
+      if (pk.r > recEnv.mstR) recEnv.mstR = pk.r;
       if (pk.l > dispPeaks.mstL) dispPeaks.mstL = pk.l;
       if (pk.r > dispPeaks.mstR) dispPeaks.mstR = pk.r;
-      state.master.peakL = pk.l;
-      state.master.peakR = pk.r;
     } else if (bit >= 1 && bit <= 4) {
       const ch = bit - 1;
+      if (pk.l > recEnv.chL[ch]) recEnv.chL[ch] = pk.l;
+      if (pk.r > recEnv.chR[ch]) recEnv.chR[ch] = pk.r;
       if (pk.l > dispPeaks.chL[ch]) dispPeaks.chL[ch] = pk.l;
       if (pk.r > dispPeaks.chR[ch]) dispPeaks.chR[ch] = pk.r;
-      state.ch[ch].peakL = pk.l;
-      state.ch[ch].peakR = pk.r;
       const audible = !state.ch[ch].mute && (!anySolo || state.ch[ch].solo);
       if (audible) {
-        estMstL += pk.l;
-        estMstR += pk.r;
+        audChunks.push(chunk);
+        audChs.push(chCount);
       }
     }
   }
-  for (let ch = 0; ch < 4; ch++) {
-    if (!(mask & (1 << (ch + 1)))) {
-      state.ch[ch].peakL = 0;
-      state.ch[ch].peakR = 0;
-    }
-  }
-  if (!(mask & 1)) {
-    const mGain = (state.master.mute || !state.master.dacEnabled)
-      ? 0
-      : (state.master.vol / 255) * (state.master.trim / 200);
-    let ml = Math.min(255, Math.round(estMstL * mGain));
-    let mr = Math.min(255, Math.round(estMstR * mGain));
-    if (state.master.mono) {
-      const mm = Math.round((ml + mr) / 2);
-      ml = mm;
-      mr = mm;
-    }
-    if (ml > dispPeaks.mstL) dispPeaks.mstL = ml;
-    if (mr > dispPeaks.mstR) dispPeaks.mstR = mr;
-    state.master.peakL = ml;
-    state.master.peakR = mr;
+  if (!(mask & 1) && audChunks.length > 0) {
+    const mpk = measureMixPeak(audChunks, audChs, state.master);
+    if (mpk.l > recEnv.mstL) recEnv.mstL = mpk.l;
+    if (mpk.r > recEnv.mstR) recEnv.mstR = mpk.r;
+    if (mpk.l > dispPeaks.mstL) dispPeaks.mstL = mpk.l;
+    if (mpk.r > dispPeaks.mstR) dispPeaks.mstR = mpk.r;
   }
 }
 
@@ -2506,6 +2537,7 @@ async function startAudioRecording() {
     recAbort = null;
     recActive = false;
     recHeader = null;
+    recEnv.lastDecayMs = 0;
     if (monInline) {
       monInline = false;
       monBit = -1;

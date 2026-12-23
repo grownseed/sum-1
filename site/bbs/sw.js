@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sum1-bbs-v0.12.0-811c8f6d';
+const CACHE_NAME = 'sum1-bbs-v0.12.0-b2b3841d';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

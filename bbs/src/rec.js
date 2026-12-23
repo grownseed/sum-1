@@ -247,6 +247,75 @@ export function measurePcmPeak(chunk, channels = 2) {
   return { l: Math.min(255, maxL >> 7), r: Math.min(255, maxR >> 7) };
 }
 
+export function levelToGainQ15(lvl) {
+  const v = Math.max(0, Math.min(255, lvl | 0));
+  return Math.floor((v * v * 819) / 1024);
+}
+
+export function measureMixPeak(trackChunks, trackChannels, masterCfg) {
+  if (!masterCfg || masterCfg.mute || !masterCfg.dacEnabled || !trackChunks || trackChunks.length === 0) {
+    return { l: 0, r: 0 };
+  }
+  const nTracks = trackChunks.length;
+  const views = new Array(nTracks);
+  let frames = Infinity;
+  for (let t = 0; t < nTracks; t++) {
+    const c = trackChunks[t];
+    if (!c) return { l: 0, r: 0 };
+    const ch = trackChannels[t] === 1 ? 1 : 2;
+    const f = Math.floor(c.byteLength / (ch * 2));
+    if (f < frames) frames = f;
+    views[t] = new DataView(c.buffer, c.byteOffset, c.byteLength);
+  }
+  if (!Number.isFinite(frames) || frames <= 0) return { l: 0, r: 0 };
+
+  const mPot = levelToGainQ15(masterCfg.vol ?? 0);
+  const mTrim = levelToGainQ15(masterCfg.trim ?? 200);
+  const mGain = Math.min(65535, (mPot * (mTrim >> 1)) >> 14);
+  const pan = masterCfg.pan ?? 0;
+  const mGl = pan > 0 ? ((mGain * (64 - pan)) >> 6) : mGain;
+  const mGr = pan < 0 ? ((mGain * (64 + pan)) >> 6) : mGain;
+  const drv = (256 + (masterCfg.lim ?? 0)) / 256;
+  const sL = (mGl / 32768) * drv;
+  const sR = (mGr / 32768) * drv;
+  const isMono = Boolean(masterCfg.mono);
+
+  let maxL = 0;
+  let maxR = 0;
+  for (let f = 0; f < frames; f++) {
+    let sl = 0;
+    let sr = 0;
+    for (let t = 0; t < nTracks; t++) {
+      if (trackChannels[t] === 1) {
+        const s = views[t].getInt16(f * 2, true);
+        sl += s;
+        sr += s;
+      } else {
+        const o = f * 4;
+        sl += views[t].getInt16(o, true);
+        sr += views[t].getInt16(o + 2, true);
+      }
+    }
+    if (sl > 65535) sl = 65535;
+    else if (sl < -65535) sl = -65535;
+    if (sr > 65535) sr = 65535;
+    else if (sr < -65535) sr = -65535;
+    if (isMono) {
+      const mm = (sl + sr) * 0.5;
+      sl = mm;
+      sr = mm;
+    }
+    const al = Math.abs(sl * sL);
+    const ar = Math.abs(sr * sR);
+    if (al > maxL) maxL = al;
+    if (ar > maxR) maxR = ar;
+  }
+  return {
+    l: Math.min(255, Math.min(32767, Math.round(maxL)) >> 7),
+    r: Math.min(255, Math.min(32767, Math.round(maxR)) >> 7),
+  };
+}
+
 export class LiveAudioMonitor {
   constructor(opts = {}) {
     this.targetLatencySec = opts.targetLatencySec ?? 0.08;

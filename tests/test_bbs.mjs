@@ -42,7 +42,7 @@ import { Fm1Transport, bleMidiDecodePacket, bleMidiEncodeSysex, getTransportAvai
 import { renderLcdCanvas } from '../bbs/src/lcd.js';
 import {
   LiveAudioMonitor, REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
-  crc32Update, formatRecStamp, measurePcmPeak, parseRecHeader,
+  crc32Update, formatRecStamp, levelToGainQ15, measureMixPeak, measurePcmPeak, parseRecHeader,
 } from '../bbs/src/rec.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -946,6 +946,35 @@ assert.ok(swSrc.includes('./index.html'), 'Service worker must precache ./index.
   sdv.setInt16(9, -4096, true);   // 32
   assert.deepEqual(measurePcmPeak(st.subarray(3, 7), 2), { l: 64, r: 128 });
   assert.deepEqual(measurePcmPeak(st.subarray(3), 2), { l: 255, r: 128 });
+}
+
+// levelToGainQ15 & measureMixPeak tests (quadratic taper, phase cancellation, mute, mono)
+{
+  assert.equal(levelToGainQ15(0), 0);
+  assert.equal(levelToGainQ15(200), 31992); // ~1.0 unity
+  const mkSt = (l, r) => {
+    const b = new Uint8Array(8);
+    const dv = new DataView(b.buffer);
+    dv.setInt16(0, l, true); dv.setInt16(2, r, true);
+    dv.setInt16(4, l, true); dv.setInt16(6, r, true);
+    return b;
+  };
+  const a = mkSt(16384, 16384);
+  const b = mkSt(-16384, 16384);
+  // Quadratic Master taper at vol=84, trim=200 (~0.176x linear)
+  const pkSingle = measureMixPeak([a], [2], { vol: 84, trim: 200, pan: 0, lim: 0, mono: false, mute: false, dacEnabled: true });
+  assert.ok(pkSingle.l >= 20 && pkSingle.l <= 25 && pkSingle.l === pkSingle.r, `unexpected taper peak ${JSON.stringify(pkSingle)}`);
+  // Phase cancellation on L, coherent sum on R (200x200 unity taper = 0.953x -> 244)
+  const pkSum = measureMixPeak([a, b], [2, 2], { vol: 200, trim: 200, pan: 0, lim: 0, mono: false, mute: false, dacEnabled: true });
+  assert.equal(pkSum.l, 0);
+  assert.equal(pkSum.r, 244);
+  // Mono fold blends L=0, R=32768 -> 16384 (~128 scaled by ~0.976^2)
+  const pkMono = measureMixPeak([a, b], [2, 2], { vol: 200, trim: 200, pan: 0, lim: 0, mono: true, mute: false, dacEnabled: true });
+  assert.equal(pkMono.l, pkMono.r);
+  assert.ok(pkMono.l >= 118 && pkMono.l <= 128, `unexpected mono peak ${JSON.stringify(pkMono)}`);
+  // Mute / DAC off zeroes output
+  assert.deepEqual(measureMixPeak([a], [2], { vol: 200, trim: 200, pan: 0, lim: 0, mono: false, mute: true, dacEnabled: true }), { l: 0, r: 0 });
+  assert.deepEqual(measureMixPeak([a], [2], { vol: 200, trim: 200, pan: 0, lim: 0, mono: false, mute: false, dacEnabled: false }), { l: 0, r: 0 });
 }
 
 console.log(`PASS: SUM-1 BBS & protocol tests (gzip=${(gzBytes.length / 1024).toFixed(1)} kB)`);
