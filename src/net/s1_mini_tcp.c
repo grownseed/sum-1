@@ -278,14 +278,14 @@ static uint32_t stream_read_chunk(const s1_mini_tcp_conn_t *c, uint32_t offset, 
 
 static uint8_t s_tcp_chunk[S1_MINI_TCP_MSS_MAX];
 
-static void retransmit_one(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t now_ms) {
-    if (c->state != S1_TCP_ESTABLISHED) return;
+static bool retransmit_one(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t now_ms) {
+    if (c->state != S1_TCP_ESTABLISHED) { c->need_retx = false; return false; }
     uint32_t inflight = c->snd_nxt - c->snd_una;
-    if (inflight == 0u) return;
+    if (inflight == 0u) { c->need_retx = false; return false; }
     uint16_t mss = eff_mss(srv);
     if (c->is_ws) {
         uint32_t off = c->snd_una - c->ws_tx_base_seq;
-        if (off >= c->ws_tx_len) return;
+        if (off >= c->ws_tx_len) { c->need_retx = false; return false; }
         uint32_t n = (uint32_t)c->ws_tx_len - off;
         if (n > inflight) n = inflight;
         if (n > mss) n = mss;
@@ -293,27 +293,40 @@ static void retransmit_one(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uin
                          c->ws_tx + off, n, false)) {
             c->last_tx_ms = now_ms;
             c->rto_start_ms = now_ms;
+            c->need_retx = false;
+            return true;
         }
-        return;
+        return false;
     }
     uint32_t off = c->snd_una - c->stream_base_seq;
     uint32_t total = c->is_rec ? rec_total_seq(srv, c) : (c->hdr_len + c->body_len);
-    if (off >= total) return;
+    if (off >= total) { c->need_retx = false; return false; }
     uint32_t want = total - off;
     if (want > inflight) want = inflight;
     if (want > mss) want = mss;
     uint32_t n = c->is_rec ? rec_read_chunk(srv, c, off, s_tcp_chunk, want)
                            : stream_read_chunk(c, off, s_tcp_chunk, want);
-    if (n == 0u) return;
+    if (n == 0u) { c->need_retx = false; return false; }
     uint8_t fl = TCP_FLAG_ACK | ((!c->is_rec && (off + n >= total)) ? TCP_FLAG_PSH : 0u);
     if (send_segment(srv, c, c->snd_una, c->rcv_nxt, fl, s_tcp_chunk, n, false)) {
         c->last_tx_ms = now_ms;
         c->rto_start_ms = now_ms;
+        c->need_retx = false;
+        return true;
     }
+    return false;
 }
 
 static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t now_ms) {
     if (c->state != S1_TCP_ESTABLISHED) return;
+
+    if (c->need_retx) {
+        if (c->snd_nxt == c->snd_una) {
+            c->need_retx = false;
+        } else {
+            (void)retransmit_one(srv, c, now_ms);
+        }
+    }
 
     uint16_t mss = eff_mss(srv);
     if (c->is_ws) {
@@ -1077,6 +1090,18 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
             c->retries = 0u;
             c->dup_acks = 0u;
             c->rto_start_ms = now_ms;
+            if (c->snd_una == c->snd_nxt) {
+                c->in_recovery = false;
+                c->need_retx = false;
+            } else if (c->in_recovery) {
+                if ((int32_t)(c->snd_una - c->recover_seq) >= 0) {
+                    c->in_recovery = false;
+                    c->need_retx = false;
+                } else if (c->is_rec) {
+                    c->need_retx = true;
+                    (void)retransmit_one(srv, c, now_ms);
+                }
+            }
             if (c->is_ws) compact_ws_tx(c);
             if (c->state == S1_TCP_SYN_RCVD && c->snd_una == c->snd_nxt) {
                 c->state = S1_TCP_ESTABLISHED;
@@ -1095,10 +1120,18 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
                 return;
             }
         } else if (adv == 0 && max_adv > 0 && payload_len == 0u && c->state == S1_TCP_ESTABLISHED) {
-            uint8_t thresh = c->is_ws ? 2u : 3u;
+            uint8_t thresh = (c->is_ws || c->is_rec) ? 2u : 3u;
             if (++c->dup_acks >= thresh) {
                 c->dup_acks = 0u;
-                retransmit_one(srv, c, now_ms);
+                if (c->is_rec && c->in_recovery) {
+                    return;
+                }
+                if (c->is_rec) {
+                    c->in_recovery = true;
+                    c->recover_seq = c->snd_nxt;
+                }
+                c->need_retx = true;
+                (void)retransmit_one(srv, c, now_ms);
                 return;
             }
         }
@@ -1192,25 +1225,43 @@ void s1_mini_tcp_poll(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
             uint32_t max_w = c->is_ws ? S1_MINI_TCP_WS_TX_CAP : (eff_wnd_segs(srv) * (uint32_t)mss);
             if (wnd_cap > max_w) wnd_cap = max_w;
 
-            uint32_t base_rto = c->is_rec ? 95u : (c->is_ws ? S1_TCP_WS_RTO_MS : S1_TCP_RTO_MS);
-            uint32_t shift = (c->retries < 4u) ? (uint32_t)c->retries : 4u;
-            uint32_t rto_ms = base_rto << shift;
+            uint32_t rto_ms;
+            if (c->is_rec) {
+                if (c->retries == 0u) {
+                    rto_ms = 65u;
+                } else if (c->retries == 1u) {
+                    rto_ms = 110u;
+                } else {
+                    uint32_t rshift = ((uint32_t)(c->retries - 2u) < 3u) ? (uint32_t)(c->retries - 2u) : 3u;
+                    rto_ms = 220u << rshift;
+                }
+            } else {
+                uint32_t base_rto = c->is_ws ? S1_TCP_WS_RTO_MS : S1_TCP_RTO_MS;
+                uint32_t shift = (c->retries < 4u) ? (uint32_t)c->retries : 4u;
+                rto_ms = base_rto << shift;
+            }
             if (rto_ms > 1500u) rto_ms = 1500u;
             uint8_t max_r = c->is_ws ? S1_TCP_WS_MAX_RETRIES : S1_TCP_MAX_RETRIES;
             if (c->snd_nxt != c->snd_una && tcp_elapsed_ms(now_ms, c->rto_start_ms) >= rto_ms) {
                 if (++c->retries > max_r) { conn_reset(srv, c); continue; }
                 if (c->is_rec && c->retries == 1u) {
-                    retransmit_one(srv, c, now_ms);
+                    c->in_recovery = true;
+                    c->recover_seq = c->snd_nxt;
+                    c->need_retx = true;
+                    (void)retransmit_one(srv, c, now_ms);
                 } else {
+                    c->in_recovery = false;
+                    c->need_retx = false;
                     c->snd_nxt = c->snd_una;
                     c->rto_start_ms = now_ms;
                     pump_tx(srv, c, now_ms);
                 }
             } else if (c->is_rec) {
                 uint32_t avail_unsent = (total > sent) ? (total - sent) : 0u;
-                if (inflight < wnd_cap && avail_unsent > 0u &&
-                    (avail_unsent >= mss || sent < c->hdr_len ||
-                     tcp_elapsed_ms(now_ms, c->last_tx_ms) >= 12u)) {
+                if (c->need_retx ||
+                    (inflight < wnd_cap && avail_unsent > 0u &&
+                     (avail_unsent >= mss || sent < c->hdr_len ||
+                      tcp_elapsed_ms(now_ms, c->last_tx_ms) >= 12u))) {
                     pump_tx(srv, c, now_ms);
                 }
             } else if (total > 0u && sent < total && inflight < wnd_cap &&

@@ -343,7 +343,7 @@ typedef struct {
     volatile uint32_t rec_drops;
 } s1_mixer_t;
 
-#define S1_REC_RING_BYTES 139264u /* 136 KiB: ~197 ms @ 4 ST (705.6 KB/s), ~226 ms @ 3 ST + 1 MO */
+#define S1_REC_RING_BYTES 147456u /* 144 KiB: ~209 ms @ 4 ST (705.6 KB/s), ~239 ms @ 3 ST + 1 MO */
 #define S1_REC_BIT_MST    0x01u
 #define S1_REC_BIT_CH(c)  (1u << ((c) + 1u))
 #define S1_REC_TAP_POST   0u

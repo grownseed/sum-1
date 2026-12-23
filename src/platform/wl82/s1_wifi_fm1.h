@@ -1134,7 +1134,7 @@ static void s1_wifi_poll(void) {
                     if (g_s1w.tx_rate_idx > g_s1w.rec_min_idx) g_s1w.tx_rate_idx--;
                     g_s1w.rec_clean_s = 0u;
                 } else if (fails <= 2u && g_s1w.tx_rate_idx < g_s1w.rec_target_idx) {
-                    if (++g_s1w.rec_clean_s >= 3u) {
+                    if (++g_s1w.rec_clean_s >= 8u) {
                         g_s1w.tx_rate_idx++;
                         g_s1w.rec_clean_s = 0u;
                     }
@@ -1217,7 +1217,7 @@ static void s1_wifi_bench_step(uint32_t now) {
 static void s1_wifi_set_rec_mode(bool on, uint8_t frame_bytes) {
     if (on) {
         bool heavy = (frame_bytes >= 10u); /* >= 441 KB/s (e.g. 3+ ST or 2 ST + 2 MO) */
-        uint8_t tgt = heavy ? 7u : 6u;     /* ofdm54 for heavy, ofdm24 for light */
+        uint8_t tgt = (frame_bytes >= 16u) ? 7u : 6u; /* ofdm54 for 4+ ST, ofdm24 for <= 617.4 KB/s */
         g_s1w.rec_mode       = true;
         g_s1w.rec_target_idx = tgt;
         g_s1w.rec_min_idx    = heavy ? 5u : 4u; /* ofdm12 floor for heavy, ofdm6 for light */

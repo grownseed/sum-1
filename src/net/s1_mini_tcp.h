@@ -58,11 +58,14 @@ typedef struct {
     uint32_t         last_tx_ms;
     uint32_t         rto_start_ms;
     uint32_t         last_rx_ms;
+    uint32_t         recover_seq;
     uint8_t          retries;
     uint8_t          dup_acks;
 
     bool             is_ws;
     bool             is_rec;
+    bool             in_recovery;
+    bool             need_retx;
     bool             close_after_tx;
     bool             fin_sent;
 

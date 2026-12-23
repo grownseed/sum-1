@@ -5901,8 +5901,8 @@ static void test_mixer_rec_and_http(void) {
     assert(g_test_rec_mix.rec_drops > 0u);
     assert(s1_mixer_rec_avail(&g_test_rec_mix) <= S1_REC_RING_BYTES);
 
-    /* 3b. Non-power-of-2 (136 KiB) ring wraparound with odd-byte consume split */
-    assert(S1_REC_RING_BYTES == 139264u);
+    /* 3b. Non-power-of-2 (144 KiB) ring wraparound with odd-byte consume split */
+    assert(S1_REC_RING_BYTES == 147456u);
     assert(s1_mixer_rec_start(&g_test_rec_mix, S1_REC_BIT_MST, 0u, S1_REC_TAP_POST));
     for (int k = 0; k < 160; k++) {
         s1_mixer_render(&g_test_rec_mix, dac_out, 256u);
@@ -5976,16 +5976,24 @@ static void test_mixer_rec_and_http(void) {
     assert(g_net_mock.count == 1u);
     assert(g_net_mock.lens[0] == 20u + 1360u);
 
-    /* 3 DUP-ACKs trigger exactly 1 single-segment retransmit at snd_una */
+    /* 2 DUP-ACKs trigger exactly 1 single-segment fast retransmit at snd_una */
     g_net_mock.count = 0u;
-    for (uint32_t k = 0u; k < 3u; k++) {
+    for (uint32_t k = 0u; k < 2u; k++) {
         slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
         s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 15u + k);
     }
     assert(g_net_mock.count == 1u);
     assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
 
-    /* 95 ms RTO single-segment recovery on c->is_rec (no RTO at t=100, single retx at t=115) */
+    /* Trailing DUP-ACKs while in recovery do NOT spam duplicate retransmits of snd_una */
+    g_net_mock.count = 0u;
+    for (uint32_t k = 0u; k < 2u; k++) {
+        slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
+        s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 17u + k);
+    }
+    assert(g_net_mock.count == 0u);
+
+    /* 65 ms RTO single-segment recovery on c->is_rec (no RTO at t=60, single retx at t=82) */
     g_net_mock.count = 0u;
     s1_mini_tcp_poll(&srv, 50u);
     /* Tail 1200 B flushes after 12 ms idle, NOT a retransmit of s1_seq */
@@ -5993,17 +6001,17 @@ static void test_mixer_rec_and_http(void) {
     assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq + 1360u);
     assert(g_net_mock.lens[0] == 20u + 1200u);
     g_net_mock.count = 0u;
-    s1_mini_tcp_poll(&srv, 100u);
+    s1_mini_tcp_poll(&srv, 60u);
     assert(g_net_mock.count == 0u);
     g_net_mock.count = 0u;
-    s1_mini_tcp_poll(&srv, 115u);
+    s1_mini_tcp_poll(&srv, 82u);
     assert(g_net_mock.count == 1u);
     assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
 
     /* ACK those 1360 B -> advances rec_r by 1360 B */
     s1_seq += 1360u;
     slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
-    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 117u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 84u);
     assert(g_test_rec_consumed == 1360u);
     assert(s1_mixer_rec_avail(&g_test_rec_mix) == 2560u - 1360u);
 
@@ -6011,7 +6019,7 @@ static void test_mixer_rec_and_http(void) {
     s1_seq += 1200u;
     slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
     test_wr16be(seg + 14, 65535u);
-    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 118u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 85u);
     assert(s1_mixer_rec_avail(&g_test_rec_mix) == 0u);
     s1_mini_tcp_set_tuning(&srv, 1360u, 10u);
     for (int k = 0; k < 6; k++) {
@@ -6022,7 +6030,7 @@ static void test_mixer_rec_and_http(void) {
     static const uint32_t expect_burst[4] = { 4u, 4u, 2u, 0u };
     for (int p = 0; p < 4; p++) {
         g_net_mock.count = 0u;
-        s1_mini_tcp_poll(&srv, 119u + (uint32_t)p);
+        s1_mini_tcp_poll(&srv, 86u + (uint32_t)p);
         assert(g_net_mock.count == expect_burst[p]);
         for (uint32_t j = 0u; j < g_net_mock.count; j++) {
             assert(g_net_mock.lens[j] == 20u + 1360u);
@@ -6031,6 +6039,41 @@ static void test_mixer_rec_and_http(void) {
         wnd_segs_sent += g_net_mock.count;
     }
     assert(wnd_segs_sent == 10u && wnd_bytes_sent == 13600u);
+
+    /* Deferred fast-retransmit on full window + NewReno partial-ACK recovery */
+    g_net_mock.count = 0u;
+    g_net_mock_tx_gate = false;
+    for (uint32_t k = 0u; k < 2u; k++) {
+        slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
+        test_wr16be(seg + 14, 65535u);
+        s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 90u + k);
+    }
+    assert(g_net_mock.count == 0u);
+    assert(srv.conns[0].in_recovery && srv.conns[0].need_retx);
+    g_net_mock_tx_gate = true;
+    s1_mini_tcp_pump(&srv, 92u);
+    assert(g_net_mock.count == 1u);
+    assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
+    assert(!srv.conns[0].need_retx);
+
+    /* Partial ACK for seg #1 immediately retransmits seg #2 without waiting for RTO */
+    g_net_mock.count = 0u;
+    s1_seq += 1360u;
+    slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
+    test_wr16be(seg + 14, 65535u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 93u);
+    assert(g_net_mock.count >= 1u);
+    assert(test_rd32be(g_net_mock.frames[0] + 4) == s1_seq);
+    assert(srv.conns[0].in_recovery);
+
+    /* Full recovery ACK clears in_recovery */
+    uint32_t rec_end = srv.conns[0].recover_seq;
+    s1_seq = rec_end;
+    slen = build_tcp_seg(seg, 50001u, 80u, c1_seq, s1_seq, 0x10u, NULL, 0u);
+    test_wr16be(seg + 14, 65535u);
+    s1_mini_tcp_rx(&srv, cli_ip, cli_mac, seg, (uint32_t)slen, 94u);
+    assert(!srv.conns[0].in_recovery && !srv.conns[0].need_retx);
+
     s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
 
     /* Client 2 gets 409 Conflict while Client 1 is recording */
