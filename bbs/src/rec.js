@@ -221,6 +221,32 @@ export function formatRecStamp(date = new Date()) {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
 }
 
+export function measurePcmPeak(chunk, channels = 2) {
+  if (!chunk || chunk.length < 2) return { l: 0, r: 0 };
+  const dv = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+  if (channels === 1) {
+    let maxA = 0;
+    for (let i = 0; i + 1 < chunk.byteLength; i += 2) {
+      const s = dv.getInt16(i, true);
+      const a = s < 0 ? -s : s;
+      if (a > maxA) maxA = a;
+    }
+    const p = Math.min(255, maxA >> 7);
+    return { l: p, r: p };
+  }
+  let maxL = 0;
+  let maxR = 0;
+  for (let i = 0; i + 3 < chunk.byteLength; i += 4) {
+    const sl = dv.getInt16(i, true);
+    const sr = dv.getInt16(i + 2, true);
+    const al = sl < 0 ? -sl : sl;
+    const ar = sr < 0 ? -sr : sr;
+    if (al > maxL) maxL = al;
+    if (ar > maxR) maxR = ar;
+  }
+  return { l: Math.min(255, maxL >> 7), r: Math.min(255, maxR >> 7) };
+}
+
 export class LiveAudioMonitor {
   constructor(opts = {}) {
     this.targetLatencySec = opts.targetLatencySec ?? 0.08;

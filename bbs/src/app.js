@@ -9,7 +9,7 @@ import { Fm1Transport, getTransportAvailability } from './io.js';
 import { renderLcdCanvas } from './lcd.js';
 import {
   LiveAudioMonitor, REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
-  formatRecStamp, parseRecHeader,
+  formatRecStamp, measurePcmPeak, parseRecHeader,
 } from './rec.js';
 
 const $ = (id) => document.getElementById(id);
@@ -61,6 +61,7 @@ let recTimer = null;
 let recStatusTimer = null;
 let recError = '';
 let recHeader = null;
+let lastWsMetersMs = 0;
 const audioMon = new LiveAudioMonitor();
 let monBit = -1; // 0 = MST, 1..4 = CH1..CH4
 let monAbort = null;
@@ -365,6 +366,7 @@ function applyRemoteParam(d) {
 
 function handleIncomingPacket(pkt) {
   if (pkt.type === PKT_TYPE.METERS) {
+    lastWsMetersMs = Date.now();
     const m = pkt.data;
     const oldVoc = state.vocCh;
     for (let i = 0; i < 4; i++) {
@@ -2331,6 +2333,65 @@ function stopAudioRecording() {
   }
 }
 
+function updateMetersFromRecDemux(demux, hdr) {
+  if (!demux || !hdr || (Date.now() - lastWsMetersMs) < 180) return;
+  let anySolo = false;
+  for (let i = 0; i < 4; i++) {
+    if (state.ch[i].active && state.ch[i].solo) {
+      anySolo = true;
+      break;
+    }
+  }
+  let estMstL = 0;
+  let estMstR = 0;
+  const mask = hdr.mask || 0;
+  for (let ti = 0; ti < hdr.numTracks; ti++) {
+    const arr = demux.chunks[ti];
+    if (!arr || arr.length === 0) continue;
+    const pk = measurePcmPeak(arr[arr.length - 1], hdr.trackChannels[ti]);
+    const bit = hdr.trackBits[ti];
+    if (bit === 0) {
+      if (pk.l > dispPeaks.mstL) dispPeaks.mstL = pk.l;
+      if (pk.r > dispPeaks.mstR) dispPeaks.mstR = pk.r;
+      state.master.peakL = pk.l;
+      state.master.peakR = pk.r;
+    } else if (bit >= 1 && bit <= 4) {
+      const ch = bit - 1;
+      if (pk.l > dispPeaks.chL[ch]) dispPeaks.chL[ch] = pk.l;
+      if (pk.r > dispPeaks.chR[ch]) dispPeaks.chR[ch] = pk.r;
+      state.ch[ch].peakL = pk.l;
+      state.ch[ch].peakR = pk.r;
+      const audible = !state.ch[ch].mute && (!anySolo || state.ch[ch].solo);
+      if (audible) {
+        estMstL += pk.l;
+        estMstR += pk.r;
+      }
+    }
+  }
+  for (let ch = 0; ch < 4; ch++) {
+    if (!(mask & (1 << (ch + 1)))) {
+      state.ch[ch].peakL = 0;
+      state.ch[ch].peakR = 0;
+    }
+  }
+  if (!(mask & 1)) {
+    const mGain = (state.master.mute || !state.master.dacEnabled)
+      ? 0
+      : (state.master.vol / 255) * (state.master.trim / 200);
+    let ml = Math.min(255, Math.round(estMstL * mGain));
+    let mr = Math.min(255, Math.round(estMstR * mGain));
+    if (state.master.mono) {
+      const mm = Math.round((ml + mr) / 2);
+      ml = mm;
+      mr = mm;
+    }
+    if (ml > dispPeaks.mstL) dispPeaks.mstL = ml;
+    if (mr > dispPeaks.mstR) dispPeaks.mstR = mr;
+    state.master.peakL = ml;
+    state.master.peakR = mr;
+  }
+}
+
 async function startAudioRecording() {
   if (recActive || recMask === 0) return;
   const prevMonBit = monBit;
@@ -2406,22 +2467,28 @@ async function startAudioRecording() {
         if (merged.length > REC_HEADER_BYTES) {
           const got = demux.push(merged.subarray(REC_HEADER_BYTES));
           recBytes = demux.totalBytes;
-          if (got > 0 && monInline && monBit >= 0) {
-            const ti = hdr.trackBits ? hdr.trackBits.indexOf(monBit) : -1;
-            if (ti >= 0) {
-              audioMon.start(hdr.sampleRate || 44100, hdr.trackChannels[ti] || 2);
-              audioMon.pushPcm(demux.chunks[ti][demux.chunks[ti].length - 1]);
+          if (got > 0) {
+            updateMetersFromRecDemux(demux, hdr);
+            if (monInline && monBit >= 0) {
+              const ti = hdr.trackBits ? hdr.trackBits.indexOf(monBit) : -1;
+              if (ti >= 0) {
+                audioMon.start(hdr.sampleRate || 44100, hdr.trackChannels[ti] || 2);
+                audioMon.pushPcm(demux.chunks[ti][demux.chunks[ti].length - 1]);
+              }
             }
           }
         }
       } else {
         const got = demux.push(value);
         recBytes = demux.totalBytes;
-        if (got > 0 && monInline && monBit >= 0 && recHeader) {
-          const ti = recHeader.trackBits ? recHeader.trackBits.indexOf(monBit) : -1;
-          if (ti >= 0) {
-            audioMon.start(recHeader.sampleRate || 44100, recHeader.trackChannels[ti] || 2);
-            audioMon.pushPcm(demux.chunks[ti][demux.chunks[ti].length - 1]);
+        if (got > 0) {
+          if (recHeader) updateMetersFromRecDemux(demux, recHeader);
+          if (monInline && monBit >= 0 && recHeader) {
+            const ti = recHeader.trackBits ? recHeader.trackBits.indexOf(monBit) : -1;
+            if (ti >= 0) {
+              audioMon.start(recHeader.sampleRate || 44100, recHeader.trackChannels[ti] || 2);
+              audioMon.pushPcm(demux.chunks[ti][demux.chunks[ti].length - 1]);
+            }
           }
         }
       }

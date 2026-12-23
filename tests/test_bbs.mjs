@@ -42,7 +42,7 @@ import { Fm1Transport, bleMidiDecodePacket, bleMidiEncodeSysex, getTransportAvai
 import { renderLcdCanvas } from '../bbs/src/lcd.js';
 import {
   LiveAudioMonitor, REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
-  crc32Update, formatRecStamp, parseRecHeader,
+  crc32Update, formatRecStamp, measurePcmPeak, parseRecHeader,
 } from '../bbs/src/rec.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -923,6 +923,29 @@ assert.ok(swSrc.includes('./index.html'), 'Service worker must precache ./index.
   assert.equal(scheduled[2].buffer.channels, 1);
   assert.ok(Math.abs(scheduled[2].buffer._data[0][0] - 0.5) < 1e-4);
   mon.stop();
+}
+
+// measurePcmPeak tests (mono, stereo, silence, full-scale clamp, unaligned subarray)
+{
+  assert.deepEqual(measurePcmPeak(new Uint8Array(0), 2), { l: 0, r: 0 });
+  assert.deepEqual(measurePcmPeak(new Uint8Array(1), 1), { l: 0, r: 0 });
+  assert.deepEqual(measurePcmPeak(new Uint8Array(8), 2), { l: 0, r: 0 });
+
+  const mo = new Uint8Array(10); // 2-byte prefix + 4 mono samples
+  const mdv = new DataView(mo.buffer);
+  mdv.setInt16(2, 16384, true);   // 16384 >> 7 = 128
+  mdv.setInt16(4, -32768, true);  // 32768 >> 7 = 256 -> clamped to 255
+  assert.deepEqual(measurePcmPeak(mo.subarray(2, 4), 1), { l: 128, r: 128 });
+  assert.deepEqual(measurePcmPeak(mo.subarray(2), 1), { l: 255, r: 255 });
+
+  const st = new Uint8Array(11); // 3-byte unaligned prefix + 2 stereo frames
+  const sdv = new DataView(st.buffer);
+  sdv.setInt16(3, 8192, true);    // 64
+  sdv.setInt16(5, -16384, true);  // 128
+  sdv.setInt16(7, 32767, true);   // 255
+  sdv.setInt16(9, -4096, true);   // 32
+  assert.deepEqual(measurePcmPeak(st.subarray(3, 7), 2), { l: 64, r: 128 });
+  assert.deepEqual(measurePcmPeak(st.subarray(3), 2), { l: 255, r: 128 });
 }
 
 console.log(`PASS: SUM-1 BBS & protocol tests (gzip=${(gzBytes.length / 1024).toFixed(1)} kB)`);
