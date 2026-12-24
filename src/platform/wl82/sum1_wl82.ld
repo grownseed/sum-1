@@ -1,15 +1,15 @@
 /* SUM-1 bare-metal M-VAVE FM-1 (JieLi AC7911B / wl82) linker script.
  * Code & rodata execute in place from XIP flash (app.bin offset 0 = 0x02000120).
  * .ram_text (flash driver) is copied to RAMTEXT (0x01C00000); .data to RAM.
- * RAM spans 0x01C08000..0x01C74000 (432 KiB) — holds 115.2 KiB RGB565 framebuffer,
- * DSP buffers, USB buffers, and app state with generous headroom.
+ * RAM spans 0x01C08000..0x01C7A000 (456 KiB) — holds framebuffer, DSP buffers,
+ * USB buffers, and app state.
  * 0x01C7FD50.. is reserved by boot ROM / SPL (boot info, mailbox, vector table). */
 MEMORY
 {
     XIP     (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
     RAMTEXT (rwx) : ORIGIN = 0x01C00000, LENGTH = 0x6000
-    RAM     (rwx) : ORIGIN = 0x01C08000, LENGTH = 432K
-    NOINIT  (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
+    RAM     (rwx) : ORIGIN = 0x01C08000, LENGTH = 456K
+    NOINIT  (rw)  : ORIGIN = 0x01C7F800, LENGTH = 0x0550
 }
 
 SECTIONS
@@ -67,12 +67,12 @@ SECTIONS
         *(.noinit*)
     } > NOINIT
 
-    _guard0     = 0x01C74000;
-    _ustack_lo  = 0x01C74100;
-    _ustack_top = 0x01C7A000;
-    _guard1     = 0x01C7A000;
-    _sstack_lo  = 0x01C7A100;
-    _sstack_top = 0x01C7C000;
+    _guard0     = 0x01C7A000;
+    _ustack_lo  = 0x01C7A100;
+    _ustack_top = 0x01C7E000;
+    _guard1     = 0x01C7E000;
+    _sstack_lo  = 0x01C7E100;
+    _sstack_top = 0x01C7F800;
 
     /DISCARD/ : {
         *(.comment)
