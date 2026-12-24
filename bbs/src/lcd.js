@@ -141,9 +141,10 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       ['USB POLL', sys.pollMode ? 'BULK-EMU' : 'ISO', fg], ['USB RESCAN', 'PRESS SEL >', fg],
       ['WIFI', wfs[sys.wifiMode] || 'SOFTAP', sys.wifiMode ? acc : dim],
       ['BLE MIDI', !sys.bleEnabled ? 'OFF' : sys.bleConnected ? 'CONNECTED' : 'ADV', !sys.bleEnabled ? dim : sys.bleConnected ? cyn : acc],
+      ['BLE DEV', !sys.bleEnabled ? 'OFF' : 'SCAN / PAIR >', !sys.bleEnabled ? dim : acc],
       ['DAC OUT', m.dacEnabled ? 'ON (3.5MM)' : 'MUTED', m.dacEnabled ? fg : dim],
       ['MIDI CLK', ['OFF', 'MASTER (TX)', 'EXT SYNC'][sys.midiClkMode] || 'OFF', sys.midiClkMode === 2 ? cyn : sys.midiClkMode ? fg : dim],
-    ].forEach((r, i) => { T(19, 77 + i * 15, r[0], dim, 7); T(104, 77 + i * 15, r[1], r[2], 7); });
+    ].forEach((r, i) => { T(19, 75 + i * 13, r[0], dim, 7); T(104, 75 + i * 13, r[1], r[2], 7); });
     T(6, 183, `HUB:${dg ? dg.hubPorts : 4}P CH:${actN} BPM:${m.bpm} ISR:${dg ? dg.isrMaxUs : 0}US`, fg, 7);
     T(6, 195, `RSSI:${sys.wifiRssi}dBm`, dim, 7);
     if (sys.wifiMode === 2 && sys.wifiLink === 2) {

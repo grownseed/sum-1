@@ -49,7 +49,7 @@ together and plays the result out of the unit's **3.5 mm headphone/line jack**.
   play notes in Chromatic or Scale-locked mode with cross-port **Hold/Latch** and
   **Layer All**, tweak 3 × 4 CC banks plus a 4-port `MULTI` bank, send debounced
   Program Changes, adjust per-port channel volume directly, and customize CC
-  maps/templates in the browser (plus bidirectional BLE-MIDI & USB-Device MIDI
+  maps/templates in the browser (plus bidirectional BLE-MIDI Peripheral & **Central** — pair directly with external Bluetooth MIDI pad controllers via **`GLO → BLE DEV`** with Just Works / Passkey pairing & `LAST` auto-reconnect — & USB-Device MIDI
   Out/In with Ch 16 mixer/scene remote, wireless Vocoder, Ch 1–15 bridge,
   optional `EXT SYNC` clock, and the polished 2-row color-themed **BBS** studio web companion via Wi-Fi / USB-C NCM or `https://sum-1.io/bbs/` — color-coded strip sections, mixed-case USB device names, hardware-matched SVG source icons, `Compact Empty`, and **BBS / Both / LCD** workspace views including a standalone live hardware LCD mirror via `?view=lcd`).
 - **Record lossless multitrack WAV stems & monitor live in your browser (`REC` / `🎧 Mon`):**

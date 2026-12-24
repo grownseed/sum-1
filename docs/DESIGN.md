@@ -344,10 +344,22 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   - Browser client (`bbs/src/rec.js`): `RecDemuxer`, `buildWavBlobParts`, zero-dependency
     STORE `buildStoreZipParts`, and `LiveAudioMonitor` (Web Audio `AudioBufferSourceNode`
     with ~80 ms jitter buffer over plain HTTP, plus zero-overhead inline tee from active recordings).
-- **BLE-MIDI & RF Coexistence** ([`s1_ble_fm1.h`](../src/platform/wl82/s1_ble_fm1.h) +
-  `src/platform/wl82/ble/`): MPL-2.0 clean-room stack running IRQ 45 (event) + IRQ 29
-  (RX) at priority 2 (strictly below ALNK0 prio 3 and TIMER5 prio 4), sharing the
-  2.4 GHz radio with Wi-Fi via `rf_share.h` (`rfs_rf_up()`).
+- **BLE-MIDI Central & Peripheral & RF Coexistence** ([`s1_ble_fm1.h`](../src/platform/wl82/s1_ble_fm1.h),
+  [`s1_ble_ctrl.[ch]`](../src/midi/s1_ble_ctrl.c), `src/platform/wl82/ble/`):
+  clean-room MPL-2.0 stack running with **`BLE_CENTRAL=1`** (`BLE_LL_ENC=1`, `BLE_SMP_LEGACY=1`)
+  in IRQ 45 (event) + IRQ 29 (RX) at priority 2 (strictly below ALNK0 prio 3 and TIMER5 prio 4),
+  sharing the 2.4 GHz radio with Wi-Fi via `rf_share.h` (`rfs_rf_up()`).
+  Supports both Peripheral (`SUM-1 XXXX`) and Central (scanning, GATT client, SMP initiator
+  Just Works + 6-digit Passkey MITM escalation, `IRK` RPA resolution, duty-cycled `LAST` reconnect,
+  and 70-byte `ble_dev_store` persistence in `s1_store_blob_t.reserved1[16..85]`).
+  Foreground BLE scanning and new background `LAST` searches pause automatically while Wi-Fi
+  `REC` is active; already-connected Central links remain active.
+- **SRAM Layout (456 KiB `RAM` + 20-Row Banded TFT):**
+  Unused `.noinit` was reclaimed to `0x01C7F800..0x01C7FD50` (`456 B` used), right-sizing CPU0
+  stacks (`_ustack` 15.75 KiB, `_sstack` 5.75 KiB) to expand `RAM` from `432 KiB` to `456 KiB`.
+  TFT rendering (`s1_text.[ch]`, `s1_ui.c`, `s1_splash.c`) clips and renders in **20-row RGB565
+  bands** (`g_fb_band`, `9.6 KiB` vs `112.5 KiB`), keeping pixel-exact full 16-bit color while
+  freeing `~148 KiB` of SRAM (`~149 KiB` free after `BLE_CENTRAL=1`).
 - **Debug RPC:** JSON over UDP port `5891` ([`s1_rpc.[ch]`](../src/debug/s1_rpc.c)): ping
   (identity/version/RSSI), status, diag (SIE registers, hub ports, descriptors), logs,
   mode/rescan/role, reboot/uboot, timed capture runs, plus `wrate` / `wbench` Wi-Fi
@@ -386,7 +398,8 @@ Details and commands are in [DEVELOPMENT.md](DEVELOPMENT.md). In short:
 | --- | --- |
 | `src/platform/wl82/sum1_wl82.c` | Shared WL82 bring-up, TIMER5/ALNK0 ISRs, DAC/CPU1 DSP, Wi-Fi OTA commit, boot guard, TFT glue |
 | `src/platform/wl82/s1_usb_host.h` | Multi-device host: hub enumeration, port polling/hot-plug, SOF-paced round-robin IN scheduler, USB-MIDI TX, DRP role switching |
-| `src/platform/wl82/s1_ble_fm1.h`, `ble/*` | Clean-room MPL-2.0 BLE-MIDI peripheral (`SUM-1 XXXX`), IRQ 45/29 prio 2, `rf_share.h` RF coexistence, bidirectional MIDI Out/In |
+| `src/platform/wl82/s1_ble_fm1.h`, `ble/*` | Clean-room MPL-2.0 BLE-MIDI stack (`BLE_CENTRAL=1`: Peripheral `SUM-1 XXXX` + Central scanner/GATT client/SMP initiator), IRQ 45/29 prio 2, `rf_share.h` coexistence |
+| `src/midi/s1_ble_ctrl.[ch]` | Portable MPL-2.0 BLE Central manager (AD parser, RSSI sorting, `LAST` RPA reconnect, MITM/KEY recovery, Wi-Fi `REC` scan pause, 70 B flash store) |
 | `src/midi/s1_midi_ctrl.[ch]`, `s1_midi_in.[ch]` | 4-port `SEQ` controller engine (`FL_AUTO`) and standard MIDI-In router (Ch 16 mixer/scene remote, Vocoder play, Ch 1–15 hub/TRS bridge, `EXT SYNC` clock) |
 | `src/platform/wl82/s1_wifi_fm1.h` | Cooperative Wi-Fi STA/SoftAP, mDNS, UDP debug/OTA, HTTP/WS server |
 | `src/platform/wl82/s1_libc.c`, `s1_softfp.c`, `freestanding/`, `sum1_wl82.ld`, `sum1_smk37.ld` | Minimal freestanding libc/soft-float runtime, headers and per-board linker scripts |

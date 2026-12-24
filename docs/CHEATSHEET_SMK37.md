@@ -71,7 +71,7 @@ MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (
 | **Top (`P1–4` / Ctrl)** | **1 · P1** (Target / Layer) | **2 · P2** (Target / Layer) | **3 · P3** (Target / Layer) | **4 · P4** (Target / Layer) | **5 · HOLD** (MIDI Latch) | **6 · LAYER** (Layer All) | **7 · CLK** (Play / Stop) | **8 · PANIC** (All Notes Off) |
 | **Bottom (`Bank` / Audio)** | **9 · BANK 1** (SYNTH) | **10 · BANK 2** (MOD/FX) | **11 · BANK 3** (MIX/USR) | **12 · BANK 4** (MULTI) | **13 · MUTE 1** (Mute CH1) | **14 · MUTE 2** (Mute CH2) | **15 · MUTE 3** (Mute CH3) | **16 · MUTE 4** (Mute CH4) |
 
-3.5 mm **TRS Out**, **BLE-MIDI**, & **USB-Device MIDI** mirror `SEQ` notes, CCs, wheels, CC#64, PC & clock (`MASTER`). Incoming BLE/USB-Device MIDI bridges Ch 1–15 to hub/TRS (or Vocoder) & maps Ch 16 to mixer/scenes/Vocoder; `GLO MIDI CLK` = `MASTER`/`EXT SYNC`/`OFF`.
+3.5 mm **TRS Out**, **BLE-MIDI** (Peripheral + Central direct controller pairing via `GLOBE → BLE DEV`), & **USB-Device MIDI** mirror `SEQ` notes, CCs, wheels, CC#64, PC & clock (`MASTER`). Incoming BLE/USB-Device MIDI bridges Ch 1–15 to hub/TRS (or Vocoder) & maps Ch 16 to mixer/scenes/Vocoder; `GLO MIDI CLK` = `MASTER`/`EXT SYNC`/`OFF`.
 
 ---
 

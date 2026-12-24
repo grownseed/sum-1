@@ -258,7 +258,7 @@ FM1_SPEC = {
         "  - `2/2 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut\n"
         "- **`SEQ` (`MIDI EDIT`):** `1/2 ROUT` (`K1` CH, `K2` Vel, `K3` `CHR`/`SCL`, `K4` Clock `ON`/`OFF`) → `2/2 MAP` (`K1–K4` CC# `0..127` for current bank, or `MULTI` CC slot pick). Shows `NOUSB` badge when 0 USB-MIDI devices are plugged in.\n"
         "- **BLE & USB-Device MIDI / `MIDI CLK`:** `SEQ` MIDI & 24 PPQN clock mirror over BLE-MIDI (`SUM-1 XXXX`) and USB-Device MIDI. Incoming Ch 1–15 routes to matching hub synths (or Vocoder fallback); Ch 16 controls mixer (`CC 20–31`/`102–109`/`7`/`9–15`), Scenes 1–2 (`PC 0/1`), & Vocoder (`CC#64`). Use `https://sum-1.io/bbs/` for BLE/WebMIDI BBS (**`BBS`/`Both`/`LCD`** views, `?view=lcd`). Over HTTP (`sum1.local`, `192.168.4.1`, `192.168.8.1`), BBS **`REC`** records lossless 44.1 kHz WAV/ZIP multitrack stems and **`Mon`** monitors live (~80 ms buffer; zero extra Wi-Fi traffic during a take). First-time Wi-Fi: connect via Hotspot (`192.168.4.1`), USB-C (`192.168.8.1`), BLE, or WebMIDI → BBS **Setup** → **Save to SUM-1**.\n"
-        "- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`DAC OUT`** / **`MIDI CLK`** (`MASTER (TX)` / `EXT SYNC` / `OFF`), then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Shows a 4-bar Wi-Fi signal meter when connected in STA. Press `GLO` a 2nd time for **`USB TECH`** (device names + live mini L/R meters), and 3rd time (or `HOME`) to exit."
+        "- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`BLE DEV`** (scan & pair external BT MIDI controllers directly; `OCT−` backs out, `REC` forgets `LAST`) / **`DAC OUT`** / **`MIDI CLK`** (`MASTER (TX)` / `EXT SYNC` / `OFF`), then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Shows a 4-bar Wi-Fi signal meter when connected in STA. Press `GLO` a 2nd time for **`USB TECH`** (device names + live mini L/R meters), and 3rd time (or `HOME`) to exit."
     ),
 }
 
@@ -533,7 +533,7 @@ SMK37_SPEC = {
         ("16 · MUTE 4", "Mute CH4", "orange"),
     ],
     "seq_pads_note": (
-        "3.5 mm **TRS Out**, **BLE-MIDI**, & **USB-Device MIDI** mirror `SEQ` notes, CCs, wheels, CC#64, PC & clock (`MASTER`). "
+        "3.5 mm **TRS Out**, **BLE-MIDI** (Peripheral + Central direct controller pairing via `GLOBE → BLE DEV`), & **USB-Device MIDI** mirror `SEQ` notes, CCs, wheels, CC#64, PC & clock (`MASTER`). "
         "Incoming BLE/USB-Device MIDI bridges Ch 1–15 to hub/TRS (or Vocoder) & maps Ch 16 to mixer/scenes/Vocoder; `GLO MIDI CLK` = `MASTER`/`EXT SYNC`/`OFF`."
     ),
     "md_intro": "Quick reference for every button, encoder, fader bank, RGB pad, wheel, pedal, and screen on the **SMK-37**.\nAlso see the [User Guide](USER_GUIDE.md), [FM-1 Cheatsheet](CHEATSHEET_FM1.md), and [1-Page Printable PDF](https://sum-1.io/assets/sum1-smk37-cheatsheet.pdf).",

@@ -362,7 +362,7 @@ Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: o
 - **What gets saved:** tempo (**BPM**), Master controls (**trim**, **balance**,
   **mute**, **song key/scale**, **limiter**, **mono**, **Master EQ**,
   **Sidechain / Ducker**, **Master FX**), **Quick Mix Scenes 1 & 2** (`C♯5`/`D♯5`), **BLE MIDI**
-  enable/disable preference, **SMK-37 `PAD LED` brightness**, and up to **16 remembered USB devices** (each
+  enable/disable preference, the remembered **`LAST` BLE-MIDI Central controller** (with `LTK`/`IRK` bond keys), **SMK-37 `PAD LED` brightness**, and up to **16 remembered USB devices** (each
   device's **volume**, **pan**, **mute**, **solo**, **input strip**
   `PRE`/`IN`/`PHS`/`LC`, **3-band EQ**, **per-channel key override**, **16 effects**, and
   **vocoder** `CAR`/`FMT`/`REL`/`CH`/`MIX`/`OCT` settings), plus up to
@@ -403,7 +403,8 @@ Unavailable transport buttons are greyed out with a hover/tap info bubble explai
 **First-time Wi-Fi setup (joining your router):** connect to BBS via any initial transport above (Hotspot `192.168.4.1`, USB-C Network `192.168.8.1`, BLE-MIDI, or USB WebMIDI), click **Setup** in the BBS top bar, enter your Wi-Fi **SSID** and **password**, and click **Save to SUM-1**. SUM-1 writes the credentials to flash and joins your network automatically in `STA` mode (`http://sum1.local` or the IP shown on **GLO** / **`GLOBE`**).
 
 The top-bar Bluetooth icon shows **dim grey** when BLE is off, **blue** when
-advertising, and **cyan** when a BLE-MIDI client is connected.
+advertising (Peripheral), **amber** while scanning / connecting / pairing as
+Central, and **cyan** when a BLE-MIDI peer is connected (either role).
 
 ### Lossless Wireless Recording (`REC`) & Live Monitoring (`🎧 Mon`)
 
@@ -431,6 +432,13 @@ Inside the LCD pane:
 ## BLE-MIDI, TRS MIDI In & USB-Device MIDI Remote Control
 
 SUM-1 speaks standard MIDI over **BLE-MIDI (`SUM-1 XXXX`)** (while mixing USB Host audio), **USB-Device MIDI** (when plugged into a PC in `DEVICE (PC)` or `AUTO` mode), and **FM-1 3.5 mm TRS MIDI IN** (SMK-37 has TRS MIDI OUT only). If a standard DAW, synth app, or controller connects instead of BBS, SUM-1 keeps BBS telemetry muted automatically so only clean MIDI traffic flows:
+
+- **Direct Controller Pairing (BLE-MIDI Central, `GLO → BLE DEV`):** SUM-1 can scan for and pair directly with external Bluetooth MIDI pad controllers, keyboards, pedals, and other FM-1s — no phone or adapter needed.
+  - Open **GLO**, highlight **`BLE DEV`**, and press **SEL** (or turn **SELECT** / **K2**) to open **`BLE DEVICES`**.
+  - Pick **`PERIPHERAL (ADV)`** to stay discoverable for BBS/DAWs, pick a nearby BLE-MIDI device to connect & pair (supports open controllers, Just Works, and encrypted **6-digit Passkey** pairing shown as a centered modal over any screen), pick **`LAST: <name>`** to reconnect to your remembered controller, or pick **`FORGET LAST`** (or press **`REC`**) to clear it. Press **`OCT−`** (or **`HOME`**) to go back.
+  - Once connected, pressing **`SAVE`** persists your remembered `LAST` controller, bond keys (`LTK`), and identity key (`IRK`) to flash so SUM-1 automatically reconnects across reboots (including devices with rotating private BLE addresses).
+  - **Single-link & Wi-Fi `REC` notes:** SUM-1 keeps one active BLE LE connection at a time — while connected out to a controller (Central), inbound BLE-MIDI / BBS-over-BLE waits (Wi-Fi BBS continues working normally). During active wireless recording (`REC`), foreground BLE scanning pauses automatically (`SCAN PAUSED (REC)`) to keep Wi-Fi bandwidth clear; already-connected controllers stay linked.
+  - **Tip for vocalists/players:** set the pad controller to **MIDI Ch 12–15** (`Ch 12` = CH1 … `Ch 15` = CH4) so **`CC 42–57`** controls that channel's 16 FX amounts directly (e.g. `50` Echo, `51` Reverb, `55` Auto-Tune, `56` Choir, `57` Anti-FB) and **`CC 85–93`** handles volume/pan/mute/solo/EQ without affecting other channels.
 
 - **MIDI Out (SUM-1 → DAW / iPad / Phone):** Notes, CCs, Pitch/Mod wheels, Sustain, Program Change, and 24 PPQN Clock (`MIDI CLK = MASTER`) mirror out over BLE-MIDI and USB-Device MIDI.
 - **Direct Target Control (`CH 11–15`):** `CH 11` = **Master**, `CH 12–15` = **CH1–CH4**. Send FX amounts (**`CC 42–57`**) or Mixer/EQ (**`CC 85–93`**) straight to that bus without affecting the selected `CH 16` target (notes and all other CCs on `CH 11–15` still bridge normally).
@@ -467,6 +475,7 @@ endpoints.
 | **USB RESCAN** | action | Restart device detection. |
 | **WIFI** | `OFF` / `SOFTAP` / `STA` | Hotspot, join saved network, or off. Shows the IP address and `sum1.local`. Configure your router SSID/password once via BBS **Setup**. |
 | **BLE MIDI** | `OFF` / `ADV` / `CONNECTED` | Turn Bluetooth LE MIDI radio on/off (`SUM-1 XXXX`). Saved with **SAVE**. |
+| **BLE DEV** | `SCAN / PAIR >` / `L:<name>` / `><peer>` | Open **`BLE DEVICES`** to scan, connect/pair directly to external BLE-MIDI controllers (Central mode, Just Works + 6-digit Passkey), switch back to `PERIPHERAL (ADV)`, or manage/forget `LAST` (saved with **SAVE**). |
 | **DAC OUT** | `ON (3.5MM)` / `MUTED` | Master switch for the 3.5 mm output. |
 | **MIDI CLK** | `MASTER (TX)` / `EXT SYNC` / `OFF` | Master 24 PPQN clock out (default), sync BPM/transport to external BLE/USB-Device MIDI clock, or off. |
 | **PAD LED** *(SMK-37)* | `HIGH` / `MED (50%)` / `LOW (25%)` / `OFF` | RGB pad brightness (reduces battery/charger draw). Saved with **SAVE**. |
