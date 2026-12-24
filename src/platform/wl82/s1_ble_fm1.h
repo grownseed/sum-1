@@ -12,8 +12,7 @@
 #define BLE_DEVICE_NAME "SUM-1"
 #define BLE_NAME_SEP    " "
 #define BLE_NAME_HEX    1
-#define BLE_CENTRAL     0
-#define BLE_DIAG        0
+#define BLE_CENTRAL     1
 #define BLE_LL_ENC      1
 #define BLE_SMP_LEGACY  1
 
@@ -31,6 +30,8 @@ static volatile uint32_t g_ble_tx_pkt[S1_BLE_TX_RING_N];
 static volatile uint16_t g_ble_tx_ms[S1_BLE_TX_RING_N];
 static volatile uint32_t g_ble_tx_w, g_ble_tx_r;
 static volatile uint8_t  g_ble_ready;
+static struct ble_keys   g_ble_cen_keys;
+static volatile uint8_t  g_ble_cen_keys_new;
 static bool              g_ble_hw_up;
 static bool              g_ble_enabled;
 static bool              g_ble_fast_adv = true;
@@ -75,6 +76,15 @@ BLE_API void ble_app_peer_id(const uint8_t irk[16], const uint8_t addr[6], uint8
     (void)irk;
     (void)addr;
     (void)addr_rand;
+}
+#endif
+
+#if BLE_CEN_PAIR
+BLE_API void ble_app_central_keys(const struct ble_keys *k) {
+    if (!k) return;
+    g_ble_cen_keys = *k;
+    RING_PUBLISH();
+    g_ble_cen_keys_new = 1u;
 }
 #endif
 
@@ -147,8 +157,9 @@ static void s1_ble_stop(void) {
     fm1_ble_irqs_hold(1);
     ble_enable(0);
     fm1_ble_irqs_hold(0);
-    g_ble_ready   = 0u;
-    g_ble_enabled = false;
+    g_ble_ready        = 0u;
+    g_ble_cen_keys_new = 0u;
+    g_ble_enabled      = false;
 }
 
 static void s1_ble_set_enabled(bool on, const uint8_t mac[6]) {
@@ -174,6 +185,89 @@ static bool s1_ble_is_enabled(void) {
 
 static bool s1_ble_is_connected(void) {
     return g_ble_enabled && g_ble_ready != 0u;
+}
+
+static bool s1_ble_is_central(void) {
+    return g_ble_enabled && ble_ll_central() != 0;
+}
+
+static bool s1_ble_is_periph_connected(void) {
+    return g_ble_enabled && ble_ll_connected() != 0 && ble_ll_central() == 0;
+}
+
+static bool s1_ble_is_scanning(void) {
+    return g_ble_enabled && ble_ll_scanning() != 0;
+}
+
+static void s1_ble_scan_set(bool on) {
+    if (!g_ble_hw_up || !g_ble_enabled) return;
+    fm1_ble_irqs_hold(1);
+    ble_ll_scan(on ? 1 : 0);
+    fm1_ble_irqs_hold(0);
+}
+
+static uint8_t s1_ble_scan_take(uint8_t *pdu, uint16_t *rssi) {
+    if (!g_ble_hw_up || !g_ble_enabled) return 0u;
+    return ble_ll_scan_take(pdu, rssi);
+}
+
+static int s1_ble_central_connect(const struct ble_peer *p) {
+    if (!g_ble_hw_up || !g_ble_enabled || !p) return 0;
+    fm1_ble_irqs_hold(1);
+    int rc = ble_central_connect(p);
+    fm1_ble_irqs_hold(0);
+    return rc;
+}
+
+static void s1_ble_central_cancel(void) {
+    if (!g_ble_hw_up) return;
+    fm1_ble_irqs_hold(1);
+    ble_central_cancel();
+    fm1_ble_irqs_hold(0);
+}
+
+static uint8_t s1_ble_central_state(void) {
+    return (g_ble_hw_up && g_ble_enabled) ? ble_central_state() : (uint8_t)BLE_CS_IDLE;
+}
+
+static uint8_t s1_ble_central_fail(void) {
+    return g_ble_hw_up ? ble_central_fail() : (uint8_t)BLE_CF_NONE;
+}
+
+static uint8_t s1_ble_central_code(void) {
+    return g_ble_hw_up ? ble_central_code() : 0u;
+}
+
+static int s1_ble_central_pairing(void) {
+    return (g_ble_hw_up && g_ble_enabled) ? ble_central_pairing() : 0;
+}
+
+static int s1_ble_central_prompted(void) {
+    return g_ble_hw_up ? ble_central_prompted() : 0;
+}
+
+static int s1_ble_central_mitm(void) {
+    return g_ble_hw_up ? ble_central_mitm() : 0;
+}
+
+static uint32_t s1_ble_central_passkey(void) {
+    return (g_ble_hw_up && g_ble_enabled) ? ble_central_passkey() : BLE_NO_PASSKEY;
+}
+
+static int s1_ble_rpa_resolve_wrap(const uint8_t irk[16], const uint8_t addr[6]) {
+    return ble_rpa_resolve(irk, addr);
+}
+
+static bool s1_ble_take_central_keys(struct ble_keys *out) {
+    if (!g_ble_hw_up || !g_ble_cen_keys_new) return false;
+    fm1_ble_irqs_hold(1);
+    bool got = (g_ble_cen_keys_new != 0u);
+    if (got) {
+        if (out) *out = g_ble_cen_keys;
+        g_ble_cen_keys_new = 0u;
+    }
+    fm1_ble_irqs_hold(0);
+    return got;
 }
 
 static const char *s1_ble_name(void) {
