@@ -9,12 +9,12 @@
 #include <stddef.h>
 #include "../mix/s1_stream.h"
 
-#define S1_LOG_CAP        64u
+#define S1_LOG_CAP        32u
 #define S1_LOG_MSG_MAX    44u
 #define S1_DESC_CAP       256u
 #define S1_DESC_SLOTS     4u
 #define S1_HUB_MAX_PORTS  7u
-#define S1_CAP_MAX_SECS   180u
+#define S1_CAP_MAX_SECS   30u
 
 typedef struct {
     uint32_t ms;

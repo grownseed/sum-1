@@ -429,7 +429,7 @@ size_t s1_rpc_handle(s1_rpc_t *rpc, const uint8_t *in, size_t in_len,
     } else if (strcmp(cmd, "run") == 0) {
         char mtok[16], dtok[16], qtok[16];
         s1_poll_mode_t m = rpc->sched ? rpc->sched->mode : S1_POLL_BULK_EMU;
-        uint32_t dur = 120u, quiet = 0u;
+        uint32_t dur = S1_CAP_MAX_SECS, quiet = 0u;
         if (next_tok(&p, mtok, sizeof(mtok)) > 0u) {
             if (strcmp(mtok, "iso") == 0) m = S1_POLL_ISO;
             else if (strcmp(mtok, "bulk") == 0 || strcmp(mtok, "bulk-emu") == 0) m = S1_POLL_BULK_EMU;
