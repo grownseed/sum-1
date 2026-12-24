@@ -133,7 +133,9 @@ static uint8_t  g_flash_ok;
 static uint8_t  g_boots_ok;
 static bool     g_display_ready;
 static bool     g_top_locked;
-static uint16_t g_fb[S1_FB_W * S1_FB_H] __attribute__((aligned(4)));
+#define S1_TFT_BAND_H 20u
+#define S1_TFT_BANDS  (S1_FB_H / S1_TFT_BAND_H)
+static uint16_t g_fb_band[S1_FB_W * S1_TFT_BAND_H] __attribute__((aligned(4)));
 
 static s1_deferred_act_t g_defer_act;
 static uint32_t          g_defer_at_ms;
@@ -1351,16 +1353,19 @@ static void rpc_wifi_bench(void *ctx, uint32_t dst_ip, uint16_t dst_port,
 }
 
 /* ---------------- Display ---------------- */
-#define S1_TFT_BAND_H 20u
-#define S1_TFT_BANDS  (S1_FB_H / S1_TFT_BAND_H)
 static uint32_t g_band_h1[S1_TFT_BANDS];
 static uint32_t g_band_h2[S1_TFT_BANDS];
 static uint8_t  g_bands_valid;
 
-static void s1_flush_bands(bool poll_wifi, bool force_all) {
+typedef void (*s1_band_draw_fn)(uint16_t *fb, void *ctx);
+
+static void s1_render_and_flush_bands(s1_band_draw_fn draw_fn, void *ctx,
+                                      bool poll_wifi, bool force_all) {
     for (uint16_t b = 0u; b < S1_TFT_BANDS; b++) {
         uint16_t row = (uint16_t)(b * S1_TFT_BAND_H);
-        const uint32_t *wp = (const uint32_t *)(const void *)(g_fb + (size_t)row * S1_FB_W);
+        s1_fb_set_band((int)row, (int)S1_TFT_BAND_H);
+        draw_fn(g_fb_band, ctx);
+        const uint32_t *wp = (const uint32_t *)(const void *)g_fb_band;
         uint32_t words = ((uint32_t)S1_FB_W * S1_TFT_BAND_H) / 2u;
         uint32_t h1 = 2166136261u;
         uint32_t h2 = 0x9E3779B9u;
@@ -1373,9 +1378,10 @@ static void s1_flush_bands(bool poll_wifi, bool force_all) {
             g_band_h1[b] = h1;
             g_band_h2[b] = h2;
             if (fm1_lcd_blit(0, row, S1_FB_W, S1_TFT_BAND_H,
-                             g_fb + (size_t)row * S1_FB_W,
+                             g_fb_band,
                              (uint32_t)S1_FB_W * S1_TFT_BAND_H) != 0) {
                 g_bands_valid = 0u;
+                s1_fb_reset_band();
                 return;
             }
             if (poll_wifi) {
@@ -1384,7 +1390,45 @@ static void s1_flush_bands(bool poll_wifi, bool force_all) {
             }
         }
     }
+    s1_fb_reset_band();
     g_bands_valid = 1u;
+}
+
+static void draw_fault_band(uint16_t *fb, void *ctx) {
+    const fm1_crash_t *c = (const fm1_crash_t *)ctx;
+    char line[40];
+    s1_fill(fb, 0, 0, S1_FB_W, S1_FB_H, s1_rgb(128, 0, 0));
+    s1_text(fb, 12, 10, "SUM-1 FAULT", 0xFFFFu, 2);
+    if (c) {
+        snprintf(line, sizeof(line), "VEC %u", (unsigned)c->vec);         s1_text(fb, 12, 50, line, 0xFFFFu, 1);
+        snprintf(line, sizeof(line), "PC  %08x", (unsigned)c->pc);        s1_text(fb, 12, 62, line, 0xFFFFu, 1);
+        snprintf(line, sizeof(line), "UP  %u MS", (unsigned)c->uptime_ms); s1_text(fb, 12, 74, line, 0xFFFFu, 1);
+    }
+    s1_text(fb, 12, 210, "REBOOTING...", 0xFFFFu, 1);
+}
+
+#ifndef S1_NO_WIFI_OTA
+static void draw_ota_band(uint16_t *fb, void *ctx) {
+    (void)ctx;
+    s1_fill(fb, 0, 0, S1_FB_W, S1_FB_H, s1_rgb(8, 24, 32));
+    s1_text(fb, 12, 80, "WIFI OTA FLASHING", s1_rgb(40, 220, 175), 2);
+    s1_text(fb, 12, 114, "DO NOT POWER OFF...", 0xFFFFu, 1);
+}
+#endif
+
+static void draw_splash_band(uint16_t *fb, void *ctx) {
+    uint32_t elapsed_ms = *(const uint32_t *)ctx;
+    (void)s1_splash_render(fb, elapsed_ms);
+}
+
+typedef struct {
+    const s1_sys_status_t *sys;
+    uint32_t               now;
+} s1_ui_band_ctx_t;
+
+static void draw_ui_band(uint16_t *fb, void *ctx) {
+    const s1_ui_band_ctx_t *uc = (const s1_ui_band_ctx_t *)ctx;
+    s1_ui_render(&g_s1_ui, fb, &g_s1_mixer, &s1h_sched, uc->sys, uc->now);
 }
 
 static void s1_fault(const fm1_crash_t *c) {
@@ -1392,16 +1436,7 @@ static void s1_fault(const fm1_crash_t *c) {
         fm1_lcd_init();
         fm1_lcd_backlight(1);
     }
-    char line[40];
-    s1_fill(g_fb, 0, 0, S1_FB_W, S1_FB_H, s1_rgb(128, 0, 0));
-    s1_text(g_fb, 12, 10, "SUM-1 FAULT", 0xFFFFu, 2);
-    if (c) {
-        snprintf(line, sizeof(line), "VEC %u", (unsigned)c->vec);         s1_text(g_fb, 12, 50, line, 0xFFFFu, 1);
-        snprintf(line, sizeof(line), "PC  %08x", (unsigned)c->pc);        s1_text(g_fb, 12, 62, line, 0xFFFFu, 1);
-        snprintf(line, sizeof(line), "UP  %u MS", (unsigned)c->uptime_ms); s1_text(g_fb, 12, 74, line, 0xFFFFu, 1);
-    }
-    s1_text(g_fb, 12, 210, "REBOOTING...", 0xFFFFu, 1);
-    s1_flush_bands(false, true);
+    s1_render_and_flush_bands(draw_fault_band, (void *)c, false, true);
     for (uint32_t i = 0; i < 30u; i++) {
         fm1_wdt_feed();
         fm1_delay_ms(100);
@@ -1471,10 +1506,7 @@ static void s1_run_deferred_action(void) {
         fm1_enter_uboot();
 #ifndef S1_NO_WIFI_OTA
     } else if (act == S1_ACT_OTA_COMMIT) {
-        s1_fill(g_fb, 0, 0, S1_FB_W, S1_FB_H, s1_rgb(8, 24, 32));
-        s1_text(g_fb, 12, 80, "WIFI OTA FLASHING", s1_rgb(40, 220, 175), 2);
-        s1_text(g_fb, 12, 114, "DO NOT POWER OFF...", 0xFFFFu, 1);
-        s1_flush_bands(false, true);
+        s1_render_and_flush_bands(draw_ota_band, NULL, false, true);
         s1_ble_stop();
         s1w_radio_gate_off();
         s1h_detach();
@@ -1639,8 +1671,8 @@ static void s1_main(void) {
     uint16_t splash_prev_btns = 0u;
     uint32_t splash_prev_keys = 0u;
     s1_board_poll_splash_keys(&splash_prev_btns, &splash_prev_keys);
-    (void)s1_splash_render(g_fb, 0u);
-    s1_flush_bands(true, true);
+    uint32_t splash_el0 = 0u;
+    s1_render_and_flush_bands(draw_splash_band, &splash_el0, true, true);
     s1_board_flush_post_lcd();
 
     uint32_t t0 = fm1_ms;
@@ -1663,10 +1695,11 @@ static void s1_main(void) {
                 g_s1_ui.prev_keys    = keys;
             } else if ((uint32_t)(snow - splash_draw_ms) >= 33u) {
                 splash_draw_ms = snow;
-                if (!s1_splash_render(g_fb, (uint32_t)(snow - splash_start_ms))) {
+                uint32_t el = (uint32_t)(snow - splash_start_ms);
+                if (el >= S1_SPLASH_DURATION_MS) {
                     splash_active = false;
                 } else {
-                    s1_flush_bands(true, false);
+                    s1_render_and_flush_bands(draw_splash_band, &el, true, false);
                     s1_board_flush_post_lcd();
                 }
             }
@@ -2034,16 +2067,19 @@ static void s1_main(void) {
         if ((uint32_t)(now - last_draw_ms) >= draw_period) {
             last_draw_ms = now;
             if (splash_active) {
-                if (!s1_splash_render(g_fb, (uint32_t)(now - splash_start_ms))) {
+                uint32_t el = (uint32_t)(now - splash_start_ms);
+                if (el >= S1_SPLASH_DURATION_MS) {
                     splash_active = false;
+                } else {
+                    s1_render_and_flush_bands(draw_splash_band, &el, true, false);
                 }
             }
             if (!splash_active) {
                 s1_sys_status_t sys;
                 s1_fill_sys_status(&sys);
-                s1_ui_render(&g_s1_ui, g_fb, &g_s1_mixer, &s1h_sched, &sys, now);
+                s1_ui_band_ctx_t uctx = { .sys = &sys, .now = now };
+                s1_render_and_flush_bands(draw_ui_band, &uctx, true, false);
             }
-            s1_flush_bands(true, false);
         }
         s1_board_flush_post_lcd();
         if (!http_streaming && !rec_streaming && g_defer_act == S1_ACT_NONE) {

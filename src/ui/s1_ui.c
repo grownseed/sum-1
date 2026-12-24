@@ -162,10 +162,11 @@ static void ui_edit_eq_knob(s1_eq_cfg_t *eq, uint8_t p, int8_t d,
 /* 8x9 open ring (MSB = col 0): once at x+2 for Mono, twice (x, x+5) for interlocking Stereo */
 static const uint8_t k_ring8[9] = { 0x3Cu, 0x66u, 0xC3u, 0x81u, 0x81u, 0x81u, 0xC3u, 0x66u, 0x3Cu };
 static void draw_ring8(uint16_t *fb, int ox, int oy, uint16_t col) {
+    if (!s1_fb_band_intersects(oy, 9)) return;
     for (int r = 0; r < 9; r++) {
         uint8_t bits = k_ring8[r];
         for (int c = 0; c < 8; c++) {
-            if (bits & (0x80u >> c)) fb[(oy + r) * S1_FB_W + (ox + c)] = col;
+            if (bits & (0x80u >> c)) s1_pixel(fb, ox + c, oy + r, col);
         }
     }
 }
@@ -2463,6 +2464,7 @@ static void render_fx_tag_row(uint16_t *fb, int y, const s1_fx_slot_t *slots, bo
 static void render_top_status_bar(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t *mix,
                                   const s1_sched_t *sched, const s1_sys_status_t *sys,
                                   uint32_t now_ms) {
+    if (!s1_fb_band_intersects(0, 23)) return;
     uint16_t bar_bg    = s1_rgb(8, 12, 16);
     uint16_t bar_line  = s1_rgb(72, 130, 140);
     uint16_t fg        = s1_rgb(255, 255, 255);
@@ -2577,14 +2579,14 @@ static void render_top_status_bar(const s1_ui_t *ui, uint16_t *fb, const s1_mixe
         if (bw > 0 && !blink_hide) {
             s1_fill(fb, 174, 7, bw, 8, fill_col);
         }
-        if (on_usb) {
+        if (on_usb && s1_fb_band_intersects(7, 6)) {
             static const uint8_t k_bolt[7] = { 0x06u, 0x0Cu, 0x1Eu, 0x0Cu, 0x18u, 0x10u, 0x00u };
             for (int r = 0; r < 6; r++) {
                 uint8_t bits = k_bolt[r];
                 for (int c = 0; c < 5; c++) {
                     if (bits & (0x10u >> c)) {
-                        fb[(7 + r) * S1_FB_W + (179 + c)] = bar_bg;
-                        fb[(7 + r) * S1_FB_W + (178 + c)] = fg;
+                        s1_pixel(fb, 179 + c, 7 + r, bar_bg);
+                        s1_pixel(fb, 178 + c, 7 + r, fg);
                     }
                 }
             }

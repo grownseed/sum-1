@@ -21,19 +21,56 @@ static const uint8_t k_font5x7[64][5] = {
     {0x02,0x04,0x08,0x10,0x20},{0x00,0x41,0x41,0x7F,0x00},{0x04,0x02,0x01,0x02,0x04},{0x40,0x40,0x40,0x40,0x40},
 };
 
+static int s_fb_y0 = 0;
+static int s_fb_h  = S1_FB_H;
+
+void s1_fb_set_band(int y0, int h) {
+    if (y0 < 0) y0 = 0;
+    if (y0 > S1_FB_H) y0 = S1_FB_H;
+    if (h < 0) h = 0;
+    if (h > S1_FB_H - y0) h = S1_FB_H - y0;
+    s_fb_y0 = y0;
+    s_fb_h  = h;
+}
+
+void s1_fb_reset_band(void) {
+    s_fb_y0 = 0;
+    s_fb_h  = S1_FB_H;
+}
+
+int s1_fb_band_y0(void) {
+    return s_fb_y0;
+}
+
+int s1_fb_band_h(void) {
+    return s_fb_h;
+}
+
+void s1_pixel(uint16_t *fb, int x, int y, uint16_t c) {
+    if ((unsigned)x >= (unsigned)S1_FB_W) return;
+    int ly = y - s_fb_y0;
+    if ((unsigned)ly >= (unsigned)s_fb_h) return;
+    fb[ly * S1_FB_W + x] = c;
+}
+
 void s1_fill(uint16_t *fb, int x, int y, int w, int h, uint16_t c) {
     if (x < 0) { w += x; x = 0; }
-    if (y < 0) { h += y; y = 0; }
     if (x + w > S1_FB_W) w = S1_FB_W - x;
-    if (y + h > S1_FB_H) h = S1_FB_H - y;
-    for (int j = 0; j < h; j++) {
-        uint16_t *row = fb + (y + j) * S1_FB_W + x;
+    if (w <= 0 || h <= 0) return;
+    int y0 = y;
+    int y1 = y + h;
+    int by0 = s_fb_y0;
+    int by1 = s_fb_y0 + s_fb_h;
+    if (y0 < by0) y0 = by0;
+    if (y1 > by1) y1 = by1;
+    for (int py = y0; py < y1; py++) {
+        uint16_t *row = fb + (py - by0) * S1_FB_W + x;
         for (int i = 0; i < w; i++) row[i] = c;
     }
 }
 
 void s1_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t c) {
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0 || !s1_fb_band_intersects(y, h)) return;
     s1_fill(fb, x, y, w, 1, c);
     s1_fill(fb, x, y + h - 1, w, 1, c);
     s1_fill(fb, x, y, 1, h, c);
@@ -41,6 +78,7 @@ void s1_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t c) {
 }
 
 void s1_icon_2x(uint16_t *fb, int ox, int oy, const uint8_t *rows, int w, int h, uint16_t col) {
+    if (w <= 0 || h <= 0 || !s1_fb_band_intersects(oy, h * 2)) return;
     for (int r = 0; r < h; r++) {
         uint8_t bits = rows[r];
         for (int c = 0; c < w; c++) {
@@ -58,12 +96,14 @@ void s1_text(uint16_t *fb, int x, int y, const char *s, uint16_t c, int scale) {
     for (; *s; s++) {
         char ch = *s;
         if (ch == '\n') { cx = x; y += 9 * scale; continue; }
-        if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
-        if (ch < 32 || ch > 95) ch = '?';
-        const uint8_t *cols = k_font5x7[ch - 32];
-        for (int col = 0; col < 5; col++) {
-            for (int row = 0; row < 7; row++) {
-                if (cols[col] & (1u << row)) s1_fill(fb, cx + col * scale, y + row * scale, scale, scale, c);
+        if (s1_fb_band_intersects(y, 7 * scale)) {
+            if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+            if (ch < 32 || ch > 95) ch = '?';
+            const uint8_t *cols = k_font5x7[ch - 32];
+            for (int col = 0; col < 5; col++) {
+                for (int row = 0; row < 7; row++) {
+                    if (cols[col] & (1u << row)) s1_fill(fb, cx + col * scale, y + row * scale, scale, scale, c);
+                }
             }
         }
         cx += 6 * scale;
@@ -71,6 +111,7 @@ void s1_text(uint16_t *fb, int x, int y, const char *s, uint16_t c, int scale) {
 }
 
 void s1_bar(uint16_t *fb, int x, int y, int w, int h, uint16_t value, uint16_t on, uint16_t off) {
+    if (w <= 0 || h <= 0 || !s1_fb_band_intersects(y, h)) return;
     int fill = (int)(((uint32_t)value * (uint32_t)w) / 32767u);
     if (fill > w) fill = w;
     s1_fill(fb, x, y, fill, h, on);
@@ -78,7 +119,7 @@ void s1_bar(uint16_t *fb, int x, int y, int w, int h, uint16_t value, uint16_t o
 }
 
 void s1_meter(uint16_t *fb, int x, int y, int w, int h, uint16_t value, uint16_t bg) {
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0 || !s1_fb_band_intersects(y, h)) return;
     /* Quasi-log lift so quiet audio is clearly visible while peaks still hit red cleanly */
     uint32_t v = value;
     uint32_t lifted = (v < 8192u) ? (v * 2u) : (16384u + ((v - 8192u) * 2u) / 3u);

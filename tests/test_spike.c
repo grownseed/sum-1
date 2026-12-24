@@ -6100,6 +6100,71 @@ static void test_mixer_rec_and_http(void) {
     assert(g_test_rec_mix.rec_mask == 0u);
 }
 
+static void test_banded_render_equivalence(void) {
+    static uint16_t fb_full[S1_FB_W * S1_FB_H];
+    static uint16_t fb_banded[S1_FB_W * S1_FB_H];
+    static uint16_t band[S1_FB_W * 20];
+
+    s1_mixer_t mix;
+    s1_sched_t sched;
+    s1_ui_t ui;
+    s1_sys_status_t sys;
+    s1_mixer_init(&mix);
+    s1_sched_init(&sched, S1_POLL_BULK_EMU);
+    s1_ui_init(&ui);
+    memset(&sys, 0, sizeof(sys));
+    sys.usb_in_host   = 1u;
+    sys.usb_vbus      = 1u;
+    sys.usb_run       = 1u;
+    sys.usb_dev_conn  = 0u;
+    sys.battery_pct   = 72u;
+    sys.wifi_mode     = S1_WIFI_STA;
+    sys.wifi_link     = S1_WST_CONNECTED;
+    sys.ble_enabled   = 1u;
+    sys.ble_connected = 0u;
+    sys.wifi_ip_str   = "192.168.1.42";
+    sys.ble_name      = "SUM-1 ABCD";
+
+    sched.occupied[0] = 1u;
+    sched.cfg[0].hub_port = 1u; sched.cfg[0].rate = 48000u; sched.cfg[0].channels = 2u; sched.cfg[0].subframe = 2u;
+    sched.occupied[1] = 1u;
+    sched.cfg[1].hub_port = 2u; sched.cfg[1].rate = 16000u; sched.cfg[1].channels = 1u; sched.cfg[1].subframe = 2u;
+    sched.n = 2u;
+    mix.ch[0].active = 1u; mix.ch[0].peak_l = 22000u; mix.ch[0].peak_r = 18000u;
+    mix.ch[0].fx[S1_FX_ECHO].p[0] = 160u;
+    mix.ch[1].active = 1u; mix.ch[1].peak_l = 12000u; mix.ch[1].peak_r = 12000u;
+    mix.master_peak_l = 25000u; mix.master_peak_r = 21000u;
+    snprintf(ui.hud_msg, sizeof(ui.hud_msg), "CH1 ECHO 63%%");
+    ui.hud_until_ms = 5000u;
+
+    const s1_screen_t screens[4] = { S1_SCR_MIXER, S1_SCR_MIDI, S1_SCR_GLO, S1_SCR_USB_TECH };
+    for (size_t s = 0u; s < 4u; s++) {
+        ui.screen = screens[s];
+        s1_fb_reset_band();
+        s1_ui_render(&ui, fb_full, &mix, &sched, &sys, 1000u);
+        for (int b = 0; b < S1_FB_H / 20; b++) {
+            s1_fb_set_band(b * 20, 20);
+            s1_ui_render(&ui, band, &mix, &sched, &sys, 1000u);
+            memcpy(fb_banded + (size_t)(b * 20) * S1_FB_W, band, sizeof(band));
+        }
+        s1_fb_reset_band();
+        assert(memcmp(fb_full, fb_banded, sizeof(fb_full)) == 0);
+    }
+
+    const uint32_t splash_ts[5] = { 120u, 850u, 1050u, 1700u, 2150u };
+    for (size_t i = 0u; i < 5u; i++) {
+        s1_fb_reset_band();
+        assert(s1_splash_render(fb_full, splash_ts[i]));
+        for (int b = 0; b < S1_FB_H / 20; b++) {
+            s1_fb_set_band(b * 20, 20);
+            assert(s1_splash_render(band, splash_ts[i]));
+            memcpy(fb_banded + (size_t)(b * 20) * S1_FB_W, band, sizeof(band));
+        }
+        s1_fb_reset_band();
+        assert(memcmp(fb_full, fb_banded, sizeof(fb_full)) == 0);
+    }
+}
+
 int main(void) {
     test_fm1_descriptor();
     test_scheduler_round_robin();
@@ -6124,6 +6189,7 @@ int main(void) {
     test_choir_dsp_and_ui();
     test_autotune_choir_smoothness_and_resampler();
     test_splash_animation();
+    test_banded_render_equivalence();
     test_s1_proto();
     test_midi_ctrl_and_ui();
     test_midi_store_fl_auto();

@@ -61,6 +61,10 @@ static inline uint16_t blend_rgb565(uint16_t dst, uint8_t r, uint8_t g, uint8_t 
 
 static void render_glyph(uint16_t *fb, const s1_splash_glyph_t *g, uint32_t local_ms,
                          bool cut_stripe, int cut_head_x, uint8_t master_a) {
+    int by0 = s1_fb_band_y0();
+    int by1 = by0 + s1_fb_band_h();
+    if (SPLASH_LOGO_Y + SPLASH_LOGO_H <= by0 || SPLASH_LOGO_Y >= by1) return;
+
     uint32_t u = (local_ms >= SPLASH_CHAR_DUR) ? 256u : ((local_ms * 256u) / SPLASH_CHAR_DUR);
     uint32_t p = splash_ease_out(u);
     int cur_w = (int)(((uint32_t)g->w * p) >> 8);
@@ -71,6 +75,7 @@ static void render_glyph(uint16_t *fb, const s1_splash_glyph_t *g, uint32_t loca
 
     for (int row = 0; row < SPLASH_LOGO_H; row++) {
         int py = SPLASH_LOGO_Y + row;
+        if (py < by0 || py >= by1) continue;
         bool in_cut_y = cut_stripe && (py >= SPLASH_STRIPE_Y0 && py < SPLASH_STRIPE_Y1);
 
         /* Vertical gradient: #ffb400 (255,180,0) -> #7800ff (120,0,255) */
@@ -83,7 +88,7 @@ static void render_glyph(uint16_t *fb, const s1_splash_glyph_t *g, uint32_t loca
             gb = (uint8_t)(((uint32_t)gb * master_a) / 255u);
         }
 
-        uint16_t *dst_row = &fb[py * S1_FB_W];
+        uint16_t *dst_row = &fb[(py - by0) * S1_FB_W];
         for (int dx = 0; dx < cur_w; dx++) {
             int px = start_x + dx;
             if ((unsigned)px >= S1_FB_W) continue;
@@ -99,10 +104,15 @@ static void render_glyph(uint16_t *fb, const s1_splash_glyph_t *g, uint32_t loca
 }
 
 static void apply_one_halo(uint16_t *fb) {
+    int by0 = s1_fb_band_y0();
+    int by1 = by0 + s1_fb_band_h();
+    if (SPLASH_STRIPE_Y1 <= by0 || SPLASH_STRIPE_Y0 >= by1) return;
+
     for (int row = 0; row < SPLASH_LOGO_H; row++) {
         int py = SPLASH_LOGO_Y + row;
         if (py < SPLASH_STRIPE_Y0 || py >= SPLASH_STRIPE_Y1) continue;
-        uint16_t *dst_row = &fb[py * S1_FB_W];
+        if (py < by0 || py >= by1) continue;
+        uint16_t *dst_row = &fb[(py - by0) * S1_FB_W];
         const uint8_t *src = &k_halo_1_4bpp[row * SPLASH_HALO_STRIDE];
         for (int x = 0; x < SPLASH_HALO_W; x++) {
             int px = SPLASH_HALO_X + x;
@@ -125,9 +135,7 @@ bool s1_splash_render(uint16_t *fb, uint32_t elapsed_ms) {
     if (elapsed_ms >= S1_SPLASH_DURATION_MS) return false;
 
     /* Pure black background */
-    for (int i = 0; i < S1_FB_W * S1_FB_H; i++) {
-        fb[i] = 0x0000u;
-    }
+    s1_fill(fb, 0, 0, S1_FB_W, S1_FB_H, 0x0000u);
 
     uint8_t master_a = 255u;
     if (elapsed_ms > SPLASH_FADE_START) {
