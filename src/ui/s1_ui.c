@@ -675,6 +675,14 @@ static void glo_activate_item(s1_ui_t *ui, s1_mixer_t *mix, const s1_sched_t *sc
         s1_ui_hud(ui, next ? "BLE MIDI: ON" : "BLE MIDI: OFF", now_ms);
         break;
     }
+    case S1_GLO_BLE_DEV:
+        if (!sys->ble_enabled) {
+            s1_ui_hud(ui, "ENABLE BLE FIRST", now_ms);
+        } else {
+            ui->ble_devs_open = 1u;
+            ui->ble_dev_sel   = 0u;
+        }
+        break;
     case S1_GLO_DAC_OUT:
         mix->dac_enabled = mix->dac_enabled ? 0u : 1u;
         s1_ui_hud(ui, mix->dac_enabled ? "DAC: ON 3.5MM" : "DAC: MUTED", now_ms);
@@ -795,9 +803,14 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->home_used_for_scene = 0u;
             ui->screen         = S1_SCR_MIXER;
             s1_ui_hud(ui, "MIXER", now_ms);
+        } else if (ui->screen == S1_SCR_GLO && ui->ble_devs_open) {
+            ui->home_held           = 0u;
+            ui->home_used_for_scene = 0u;
+            ui->ble_devs_open       = 0u;
         } else if (ui->screen != S1_SCR_MIXER) {
             ui->home_held           = 0u;
             ui->home_used_for_scene = 0u;
+            ui->ble_devs_open       = 0u;
             ui->screen              = S1_SCR_MIXER;
         } else {
             ui->home_held           = 1u;
@@ -839,6 +852,7 @@ void s1_ui_process_input(s1_ui_t *ui,
         if (ui->screen == S1_SCR_MIXER || ui->screen == S1_SCR_MIDI) {
             ui->screen = S1_SCR_GLO;
         } else if (ui->screen == S1_SCR_GLO) {
+            ui->ble_devs_open = 0u;
             ui->screen = S1_SCR_USB_TECH;
         } else {
             ui->screen = S1_SCR_MIXER;
@@ -877,6 +891,7 @@ void s1_ui_process_input(s1_ui_t *ui,
         } else {
             if (ui->k_mode == S1_KMODE_VOC) voc_exit(ui, mix, S1_KMODE_LEVELS);
             ui->screen         = S1_SCR_MIDI;
+            ui->ble_devs_open  = 0u;
             ui->midi.edit_open = 0u;
             if (ui->midi_conn_mask == 0u) {
                 s1_ui_hud(ui, "MIDI: NO DEVS", now_ms);
@@ -896,6 +911,57 @@ void s1_ui_process_input(s1_ui_t *ui,
 
     /* ---- GLO Settings Screen Navigation (PRE/K1:NAV, SEL/OCT:SET) ---- */
     if (ui->screen == S1_SCR_GLO) {
+        if (ui->ble_devs_open) {
+            if (!sys->ble_enabled) {
+                ui->ble_devs_open = 0u;
+                return;
+            }
+            uint8_t extra = sys->ble_has_last ? 2u : 0u;
+            int total = 1 + (int)extra + (int)sys->ble_scan_cnt;
+            if (ui->ble_dev_sel >= (uint8_t)total) ui->ble_dev_sel = (uint8_t)(total - 1);
+            int nav = (int)in->enc[S1_ENC_PRESETS] + (int)in->enc[S1_ENC_K1];
+            if (ext_pressed & (1u << S1_EXT_BTN_PREV)) nav -= 1;
+            if (ext_pressed & (1u << S1_EXT_BTN_NEXT)) nav += 1;
+            if (nav != 0) {
+                int sel = ((int)ui->ble_dev_sel + nav) % total;
+                if (sel < 0) sel += total;
+                ui->ble_dev_sel = (uint8_t)sel;
+            }
+            if (pressed & (1u << S1_BTN_OCT_M)) {
+                ui->ble_devs_open = 0u;
+                return;
+            }
+            if ((pressed & (1u << S1_BTN_REC)) && sys->ble_has_last) {
+                act->ble_dev_action = S1_BLE_ACT_FORGET;
+                s1_ui_hud(ui, "BLE FORGOT LAST", now_ms);
+                return;
+            }
+            bool pick = ((pressed & (1u << S1_BTN_SEL)) != 0u) ||
+                        ((pressed & (1u << S1_BTN_OCT_P)) != 0u) ||
+                        (in->enc[S1_ENC_SELECT] != 0) ||
+                        (in->enc[S1_ENC_K2] != 0);
+            if (pick) {
+                uint8_t row = ui->ble_dev_sel;
+                if (row == 0u) {
+                    act->ble_dev_action = S1_BLE_ACT_PERIPH;
+                    s1_ui_hud(ui, "BLE: PERIPHERAL", now_ms);
+                } else if (sys->ble_has_last && row == 1u) {
+                    act->ble_dev_action = S1_BLE_ACT_LAST;
+                    s1_ui_hud(ui, "BLE: CONNECT LAST", now_ms);
+                } else if (sys->ble_has_last && row == 2u) {
+                    act->ble_dev_action = S1_BLE_ACT_FORGET;
+                    s1_ui_hud(ui, "BLE FORGOT LAST", now_ms);
+                } else {
+                    uint8_t pidx = (uint8_t)(row - (1u + extra));
+                    if (pidx < sys->ble_scan_cnt) {
+                        act->ble_dev_action = S1_BLE_ACT_PICK;
+                        act->ble_pick_idx   = pidx;
+                        s1_ui_hudf(ui, now_ms, "PAIR: %.12s", sys->ble_scan_list[pidx].name);
+                    }
+                }
+            }
+            return;
+        }
         int n = (int)glo_row_count(sys);
         if (ui->glo_sel >= (uint8_t)n) ui->glo_sel = 0u;
         int nav = (int)in->enc[S1_ENC_PRESETS] + (int)in->enc[S1_ENC_K1];
@@ -2556,7 +2622,10 @@ static void render_top_status_bar(const s1_ui_t *ui, uint16_t *fb, const s1_mixe
     {
         static const uint8_t k_bt[7] = { 0x04u, 0x06u, 0x15u, 0x0Eu, 0x15u, 0x06u, 0x04u };
         uint16_t bc = !sys->ble_enabled ? col_off :
-                      sys->ble_connected ? col_cyan : col_blue;
+                      sys->ble_connected ? col_cyan :
+                      (sys->ble_cen_phase == S1_BLEC_SCANNING ||
+                       sys->ble_cen_phase == S1_BLEC_CONNECTING ||
+                       sys->ble_cen_phase == S1_BLEC_PAIRING) ? col_amber : col_blue;
         s1_icon_2x(fb, 153, 4, k_bt, 5, 7, bc);
     }
 
@@ -3267,6 +3336,16 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
     if (!sys->ble_enabled) {
         s1_text(fb, 8, 55, "BLE:  OFF (RF SAVING)", dim, 1);
         draw_rtext(fb, 55, "[--]", dim);
+    } else if (sys->ble_is_central && sys->ble_connected) {
+        snprintf(line, sizeof(line), "BLE:  >%.17s",
+                 sys->ble_peer_name[0] ? sys->ble_peer_name : "MIDI");
+        s1_text(fb, 8, 55, line, cyan, 1);
+        draw_rtext(fb, 55, "[CTR]", cyan);
+    } else if (sys->ble_cen_phase == S1_BLEC_CONNECTING || sys->ble_cen_phase == S1_BLEC_PAIRING) {
+        snprintf(line, sizeof(line), "BLE:  >%.17s",
+                 sys->ble_peer_name[0] ? sys->ble_peer_name : "SEARCH...");
+        s1_text(fb, 8, 55, line, amber, 1);
+        draw_rtext(fb, 55, (sys->ble_cen_phase == S1_BLEC_PAIRING) ? "[PR]" : "[..]", amber);
     } else {
         const char *bname = (sys->ble_name && sys->ble_name[0]) ? sys->ble_name : "SUM-1";
         snprintf(line, sizeof(line), "BLE:  %.18s", bname);
@@ -3274,7 +3353,7 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
         draw_rtext(fb, 55, sys->ble_connected ? "[ON]" : "[ADV]", sys->ble_connected ? cyan : acc);
     }
 
-    /* ---- 7 Navigable Settings Rows ---- */
+    /* ---- Navigable Settings Rows ---- */
     const char *role_val = (sys->usb_role == S1_USB_ROLE_AUTO) ? "AUTO (HOST)" :
                            (sys->usb_role == S1_USB_ROLE_HOST) ? "HOST ONLY" : "DEVICE (PC)";
     const char *poll_val = (sched->mode == S1_POLL_BULK_EMU) ? "BULK-EMU" : "ISO";
@@ -3285,6 +3364,22 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
         (sys->wifi_link == S1_WST_JOINING) ? "STA (JOIN...)" : "STA (OK)";
     const char *ble_val  = !sys->ble_enabled ? "OFF" :
                            sys->ble_connected ? "CONNECTED" : "ADV";
+    char ble_dev_buf[24];
+    if (!sys->ble_enabled) {
+        snprintf(ble_dev_buf, sizeof(ble_dev_buf), "OFF");
+    } else if (sys->ble_is_central && sys->ble_connected) {
+        snprintf(ble_dev_buf, sizeof(ble_dev_buf), ">%.12s",
+                 sys->ble_peer_name[0] ? sys->ble_peer_name : "MIDI");
+    } else if (sys->ble_cen_phase == S1_BLEC_PAIRING) {
+        snprintf(ble_dev_buf, sizeof(ble_dev_buf), "PAIR...");
+    } else if (sys->ble_cen_phase == S1_BLEC_CONNECTING) {
+        snprintf(ble_dev_buf, sizeof(ble_dev_buf), "CONN...");
+    } else if (sys->ble_has_last && sys->ble_sel_last) {
+        snprintf(ble_dev_buf, sizeof(ble_dev_buf), "L:%.10s",
+                 sys->ble_last_name[0] ? sys->ble_last_name : "DEV");
+    } else {
+        snprintf(ble_dev_buf, sizeof(ble_dev_buf), "SCAN / PAIR >");
+    }
     const char *dac_val  = mix->dac_enabled ? "ON (3.5MM)" : "MUTED";
     const char *mclk_val = (sys->midi_clk_on == S1_MCLK_MASTER) ? "MASTER (TX)" :
                            (sys->midi_clk_on == S1_MCLK_EXT)    ? "EXT SYNC" : "OFF";
@@ -3292,18 +3387,19 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
     const char *pad_val  = k_pad_vals[sys->pad_led_level & 3u];
 
     const char *labels[S1_GLO_COUNT] = {
-        "USB ROLE", "USB POLL", "USB RESCAN", "WIFI", "BLE MIDI", "DAC OUT", "MIDI CLK", "PAD LED"
+        "USB ROLE", "USB POLL", "USB RESCAN", "WIFI", "BLE MIDI", "BLE DEV", "DAC OUT", "MIDI CLK", "PAD LED"
     };
     const char *vals[S1_GLO_COUNT] = {
-        role_val, poll_val, "PRESS SEL >", wifi_val, ble_val, dac_val, mclk_val, pad_val
+        role_val, poll_val, "PRESS SEL >", wifi_val, ble_val, ble_dev_buf, dac_val, mclk_val, pad_val
     };
 
     uint8_t nrows = glo_row_count(sys);
-    int step = (nrows > 7u) ? 13 : 15;
-    int rh   = (nrows > 7u) ? 12 : 14;
-    int ty   = (nrows > 7u) ? 2 : 3;
+    int step = (nrows > 8u) ? 12 : ((nrows > 7u) ? 13 : 15);
+    int rh   = step - 1;
+    int ty   = 2;
+    int ry0  = (nrows > 8u) ? 73 : 74;
     for (uint8_t i = 0; i < nrows; i++) {
-        int ry = 74 + (int)i * step;
+        int ry = ry0 + (int)i * step;
         bool is_sel = (i == ui->glo_sel);
         if (is_sel) {
             s1_fill(fb, 4, ry, 232, rh, selbg);
@@ -3318,6 +3414,11 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
             vc = acc;
         } else if (!is_sel && i == S1_GLO_BLE) {
             vc = !sys->ble_enabled ? dim : (sys->ble_connected ? cyan : acc);
+        } else if (!is_sel && i == S1_GLO_BLE_DEV) {
+            vc = !sys->ble_enabled ? dim :
+                 (sys->ble_is_central && sys->ble_connected) ? cyan :
+                 (sys->ble_cen_phase == S1_BLEC_CONNECTING || sys->ble_cen_phase == S1_BLEC_PAIRING) ? amber :
+                 (sys->ble_cen_phase == S1_BLEC_FAILED) ? red : acc;
         } else if (!is_sel && i == S1_GLO_MIDI_CLK && sys->midi_clk_on == S1_MCLK_EXT) {
             vc = cyan;
         } else if (!is_sel && ((i == S1_GLO_WIFI && sys->wifi_mode == S1_WIFI_OFF) ||
@@ -3627,16 +3728,145 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
     }
 }
 
+static void render_ble_devices_screen(const s1_ui_t *ui, uint16_t *fb,
+                                      const s1_sys_status_t *sys, uint32_t now_ms) {
+    uint16_t bg    = s1_rgb(0, 0, 0);
+    uint16_t card  = s1_rgb(10, 14, 18);
+    uint16_t selbg = s1_rgb(20, 62, 74);
+    uint16_t fg    = s1_rgb(255, 255, 255);
+    uint16_t acc   = s1_rgb(56, 255, 196);
+    uint16_t amber = s1_rgb(255, 208, 64);
+    uint16_t cyan  = s1_rgb(96, 232, 255);
+    uint16_t red   = s1_rgb(255, 84, 84);
+    uint16_t dim   = s1_rgb(176, 198, 210);
+
+    s1_fill(fb, 0, 0, S1_FB_W, S1_FB_H, bg);
+    s1_rect(fb, 2, 2, 236, 236, acc);
+    s1_fill(fb, 2, 2, 236, 20, s1_rgb(20, 68, 62));
+    s1_text(fb, 10, 8, "SUM", fg, 1);
+    s1_text(fb, 28, 8, "-1", amber, 1);
+    s1_text(fb, 48, 8, "BLE DEVICES", cyan, 1);
+
+    const char *pill = sys->ble_scan_paused ? "[REC!]" :
+                       (sys->ble_cen_phase == S1_BLEC_CONNECTED) ? "[CONN]" :
+                       (sys->ble_cen_phase == S1_BLEC_PAIRING) ? "[PAIR]" :
+                       (sys->ble_cen_phase == S1_BLEC_CONNECTING) ? "[..]" :
+                       (sys->ble_cen_phase == S1_BLEC_SCANNING) ? "[SCAN]" : "[ADV]";
+    uint16_t pcol = sys->ble_scan_paused ? amber :
+                    (sys->ble_cen_phase == S1_BLEC_CONNECTED) ? cyan :
+                    (sys->ble_cen_phase == S1_BLEC_FAILED) ? red : acc;
+    draw_rtext(fb, 8, pill, pcol);
+
+    /* Status strip */
+    draw_card(fb, 4, 25, 232, 18, card, s1_rgb(72, 148, 152));
+    const char *stxt = sys->ble_status_msg[0] ? sys->ble_status_msg :
+                       sys->ble_scan_paused ? "SCAN PAUSED (REC)" :
+                       (sys->ble_cen_phase == S1_BLEC_CONNECTED && sys->ble_peer_name[0]) ? sys->ble_peer_name :
+                       "SCANNING BLE-MIDI...";
+    uint16_t scol = (sys->ble_cen_phase == S1_BLEC_FAILED) ? red :
+                    (sys->ble_cen_phase == S1_BLEC_CONNECTED) ? cyan :
+                    sys->ble_scan_paused ? amber : dim;
+    s1_text(fb, 10, 31, stxt, scol, 1);
+
+    /* Scrollable device list (up to 8 visible rows, 18 px each) */
+    uint8_t extra = sys->ble_has_last ? 2u : 0u;
+    uint8_t total = (uint8_t)(1u + extra + sys->ble_scan_cnt);
+    uint8_t sel   = (ui->ble_dev_sel < total) ? ui->ble_dev_sel : (uint8_t)(total - 1u);
+    uint8_t start = (sel >= 8u) ? (uint8_t)(sel - 7u) : 0u;
+    uint8_t shown = 0u;
+    for (uint8_t r = start; r < total && shown < 8u; r++, shown++) {
+        int ry = 46 + (int)shown * 19;
+        bool is_sel = (r == sel);
+        if (is_sel) {
+            s1_fill(fb, 4, ry, 232, 17, selbg);
+            s1_fill(fb, 4, ry, 3, 17, acc);
+            s1_text(fb, 10, ry + 5, ">", amber, 1);
+        }
+        char label[28];
+        if (r == 0u) {
+            snprintf(label, sizeof(label), "PERIPHERAL (ADV)");
+            s1_text(fb, 19, ry + 5, label, is_sel ? fg : dim, 1);
+            if (!sys->ble_sel_last && !sys->ble_is_central) {
+                draw_rtext(fb, ry + 5, "[*]", acc);
+            }
+        } else if (sys->ble_has_last && r == 1u) {
+            snprintf(label, sizeof(label), "LAST: %.14s",
+                     sys->ble_last_name[0] ? sys->ble_last_name : "DEVICE");
+            s1_text(fb, 19, ry + 5, label, is_sel ? fg : cyan, 1);
+            if (sys->ble_is_central && sys->ble_connected) {
+                draw_rtext(fb, ry + 5, "[ON]", cyan);
+            } else if (sys->ble_sel_last) {
+                draw_rtext(fb, ry + 5, "[*]", amber);
+            }
+        } else if (sys->ble_has_last && r == 2u) {
+            s1_text(fb, 19, ry + 5, "FORGET LAST", is_sel ? red : dim, 1);
+        } else {
+            uint8_t pidx = (uint8_t)(r - (1u + extra));
+            if (pidx < sys->ble_scan_cnt) {
+                const s1_ble_peer_item_t *it = &sys->ble_scan_list[pidx];
+                s1_text(fb, 19, ry + 5, it->name, is_sel ? fg : acc, 1);
+                for (int b = 0; b < 3; b++) {
+                    int bh = 3 + b * 2;
+                    uint16_t bc = (b < (int)it->bars) ? ((it->bars >= 3u) ? acc : amber) : s1_rgb(48, 58, 66);
+                    s1_fill(fb, 214 + b * 5, ry + 13 - bh, 3, bh, bc);
+                }
+            }
+        }
+    }
+
+    if (sys->ble_scan_cnt == 0u && !sys->ble_scan_paused) {
+        int ny = 46 + (int)shown * 19 + 4;
+        if (ny < 196) {
+            s1_text(fb, 19, ny, "(LISTENING FOR MIDI...)", dim, 1);
+        }
+    }
+
+    /* Bottom hint bar (or active HUD) */
+    bool hud_on = (ui->hud_msg[0] != '\0' && (int32_t)(ui->hud_until_ms - now_ms) > 0);
+    s1_fill(fb, 3, 214, 234, 23, s1_rgb(16, 46, 44));
+    if (hud_on) {
+        draw_centered_hud(fb, 219, 222, ui->hud_msg, amber);
+    } else {
+        s1_text(fb, 10, 222,
+                (S1_KNOB_LABEL_BASE > 1u) ? "K4/K5:NAV K2:PICK OCT-:BACK" : "PRE/K1:NAV SEL:PICK OCT-:BACK",
+                acc, 1);
+    }
+}
+
+static void render_passkey_overlay(uint16_t *fb, uint32_t passkey) {
+    uint16_t bg    = s1_rgb(12, 18, 24);
+    uint16_t amber = s1_rgb(255, 208, 64);
+    uint16_t cyan  = s1_rgb(96, 232, 255);
+    uint16_t fg    = s1_rgb(255, 255, 255);
+    s1_fill(fb, 22, 68, 196, 104, bg);
+    s1_rect(fb, 22, 68, 196, 104, amber);
+    s1_rect(fb, 23, 69, 194, 102, amber);
+    s1_fill(fb, 24, 70, 192, 20, s1_rgb(48, 36, 10));
+    s1_text(fb, 42, 76, "BLE PAIRING PASSKEY", amber, 1);
+    char pk[12];
+    snprintf(pk, sizeof(pk), "%06u", (unsigned)(passkey % 1000000u));
+    /* 6 chars * 12px = 72px centered in 240px -> x = 84 */
+    s1_text(fb, 84, 108, pk, cyan, 2);
+    s1_text(fb, 66, 146, "ENTER ON DEVICE", fg, 1);
+}
+
 void s1_ui_render(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t *mix,
                   const s1_sched_t *sched, const s1_sys_status_t *sys, uint32_t now_ms) {
     if (!ui || !fb || !mix || !sched || !sys) return;
     if (ui->screen == S1_SCR_GLO) {
-        render_glo_screen(ui, fb, mix, sched, sys, now_ms);
+        if (ui->ble_devs_open) {
+            render_ble_devices_screen(ui, fb, sys, now_ms);
+        } else {
+            render_glo_screen(ui, fb, mix, sched, sys, now_ms);
+        }
     } else if (ui->screen == S1_SCR_USB_TECH) {
         render_usb_tech_screen(ui, fb, mix, sched, sys, now_ms);
     } else if (ui->screen == S1_SCR_MIDI) {
         render_midi_screen(ui, fb, mix, sched, sys, now_ms);
     } else {
         render_mixer_screen(ui, fb, mix, sched, sys, now_ms);
+    }
+    if (sys->ble_passkey_valid) {
+        render_passkey_overlay(fb, sys->ble_passkey);
     }
 }

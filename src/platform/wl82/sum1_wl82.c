@@ -621,6 +621,68 @@ static uint16_t s1_bbs_shadow_diff(void) {
     return dirty;
 }
 
+static s1_ble_ctrl_t g_ble_ctrl;
+
+static void s1_ble_op_scan_set(void *ctx, bool on) { (void)ctx; s1_ble_scan_set(on); }
+static uint8_t s1_ble_op_scan_take(void *ctx, uint8_t *pdu, uint16_t *rssi) {
+    (void)ctx;
+    return s1_ble_scan_take(pdu, rssi);
+}
+static bool s1_ble_op_connect(void *ctx, const s1_ble_connect_req_t *req) {
+    (void)ctx;
+    struct ble_peer p;
+    memset(&p, 0, sizeof(p));
+    memcpy(p.addr, req->addr, 6u);
+    p.addr_rand = req->addr_rand;
+    p.bonded    = req->bonded;
+    p.sec       = req->sec;
+    memcpy(p.ltk, req->ltk, 16u);
+    memcpy(p.rand, req->rand, 8u);
+    p.ediv      = req->ediv;
+    return s1_ble_central_connect(&p) != 0;
+}
+static void s1_ble_op_cancel(void *ctx) { (void)ctx; s1_ble_central_cancel(); }
+static void s1_ble_op_get_state(void *ctx, s1_ble_hw_state_t *out) {
+    (void)ctx;
+    out->cen_state   = s1_ble_central_state();
+    out->cen_fail    = s1_ble_central_fail();
+    out->cen_code    = s1_ble_central_code();
+    out->is_central  = s1_ble_is_central() ? 1u : 0u;
+    out->is_periph   = s1_ble_is_periph_connected() ? 1u : 0u;
+    out->is_scanning = s1_ble_is_scanning() ? 1u : 0u;
+    out->pairing     = s1_ble_central_pairing() ? 1u : 0u;
+    out->prompted    = s1_ble_central_prompted() ? 1u : 0u;
+    out->mitm        = s1_ble_central_mitm() ? 1u : 0u;
+    out->passkey     = s1_ble_central_passkey();
+}
+static bool s1_ble_op_take_keys(void *ctx, s1_ble_keys_t *out) {
+    (void)ctx;
+    struct ble_keys k;
+    if (!s1_ble_take_central_keys(&k)) return false;
+    out->has = k.has;
+    memcpy(out->ltk, k.ltk, 16u);
+    memcpy(out->rand, k.rand, 8u);
+    out->ediv = k.ediv;
+    memcpy(out->irk, k.irk, 16u);
+    memcpy(out->id, k.id, 6u);
+    out->id_rand = k.id_rand;
+    return true;
+}
+static bool s1_ble_op_rpa_resolve(void *ctx, const uint8_t irk[16], const uint8_t addr[6]) {
+    (void)ctx;
+    return s1_ble_rpa_resolve_wrap(irk, addr) != 0;
+}
+
+static const s1_ble_ops_t k_s1_ble_ops = {
+    .scan_set    = s1_ble_op_scan_set,
+    .scan_take   = s1_ble_op_scan_take,
+    .connect     = s1_ble_op_connect,
+    .cancel      = s1_ble_op_cancel,
+    .get_state   = s1_ble_op_get_state,
+    .take_keys   = s1_ble_op_take_keys,
+    .rpa_resolve = s1_ble_op_rpa_resolve,
+};
+
 static void s1_ble_apply_enable(bool on) {
     s1w_init_mac();
     g_s1_store.ble_enabled = on ? 1u : 0u;
@@ -630,6 +692,7 @@ static void s1_ble_apply_enable(bool on) {
     } else if (!on) {
         s1_ble_stop();
     }
+    if (!on) s1_ble_ctrl_on_ble_off(&g_ble_ctrl);
 }
 
 static void s1_exec_ui_actions(const s1_ui_actions_t *act, uint32_t now) {
@@ -648,6 +711,22 @@ static void s1_exec_ui_actions(const s1_ui_actions_t *act, uint32_t now) {
         s1h.midi_clk_on = nm;
     }
     if (act->set_ble_enable)   s1_ble_apply_enable(act->new_ble_enable != 0u);
+    if (act->ble_dev_action != S1_BLE_ACT_NONE) {
+        bool ble_chg = false;
+        if (act->ble_dev_action == S1_BLE_ACT_PERIPH) {
+            s1_ble_ctrl_select_none(&g_ble_ctrl, g_s1_store.ble_dev_raw, &ble_chg);
+        } else if (act->ble_dev_action == S1_BLE_ACT_LAST) {
+            s1_ble_ctrl_select_last(&g_ble_ctrl, now, g_s1_store.ble_dev_raw, &ble_chg);
+        } else if (act->ble_dev_action == S1_BLE_ACT_PICK) {
+            (void)s1_ble_ctrl_pick_scan(&g_ble_ctrl, act->ble_pick_idx, now);
+        } else if (act->ble_dev_action == S1_BLE_ACT_FORGET) {
+            s1_ble_ctrl_forget_last(&g_ble_ctrl, g_s1_store.ble_dev_raw, &ble_chg);
+        }
+        if (ble_chg) {
+            (void)s1_store_poll_dirty(&g_s1_store, &g_s1_mixer, &s1h_sched);
+            g_s1_ui.save_dirty = g_s1_store.dirty;
+        }
+    }
     if (act->set_pad_led) {
         g_s1_store.pad_led_level = act->new_pad_led & 3u;
         s1_board_set_pad_brightness(g_s1_store.pad_led_level);
@@ -1469,11 +1548,23 @@ static void s1_fill_sys_status(s1_sys_status_t *sys) {
     sys->wifi_ip_str  = s1_wifi_status_str();
     sys->wifi_err_str = s1_wifi_status_str();
 
-    sys->ble_enabled   = g_ble_boot_started ? (uint8_t)(s1_ble_is_enabled() ? 1u : 0u)
-                                            : g_s1_store.ble_enabled;
-    sys->ble_connected = (uint8_t)(s1_ble_is_connected() ? 1u : 0u);
-    sys->pad_led_level = g_s1_store.pad_led_level;
-    sys->ble_name      = s1_ble_name();
+    sys->ble_enabled       = g_ble_boot_started ? (uint8_t)(s1_ble_is_enabled() ? 1u : 0u)
+                                                : g_s1_store.ble_enabled;
+    sys->ble_connected     = (uint8_t)(s1_ble_is_connected() ? 1u : 0u);
+    sys->ble_is_central    = (uint8_t)(s1_ble_is_central() ? 1u : 0u);
+    sys->ble_cen_phase     = (uint8_t)g_ble_ctrl.phase;
+    sys->ble_scan_paused   = g_ble_ctrl.scan_paused;
+    sys->ble_has_last      = s1_ble_ctrl_has_last(&g_ble_ctrl) ? 1u : 0u;
+    sys->ble_sel_last      = (g_ble_ctrl.store.sel == S1_BLE_SEL_LAST) ? 1u : 0u;
+    sys->ble_scan_cnt      = g_ble_ctrl.visible_cnt;
+    sys->ble_passkey_valid = g_ble_ctrl.passkey_valid;
+    sys->ble_passkey       = g_ble_ctrl.passkey;
+    memcpy(sys->ble_peer_name, g_ble_ctrl.peer_name, sizeof(sys->ble_peer_name));
+    s1_ble_ctrl_last_name(&g_ble_ctrl, sys->ble_last_name);
+    memcpy(sys->ble_status_msg, g_ble_ctrl.status_msg, sizeof(sys->ble_status_msg));
+    memcpy(sys->ble_scan_list, g_ble_ctrl.visible, sizeof(sys->ble_scan_list));
+    sys->pad_led_level     = g_s1_store.pad_led_level;
+    sys->ble_name          = s1_ble_name();
 
     sys->battery_pct  = s1_board_battery_pct();
     sys->isr_max_us   = g_s1_diag.isr_max_us;
@@ -1570,6 +1661,7 @@ static void s1_main(void) {
         (void)s1_store_load_scenes(&g_s1_store, g_s1_ui.scenes);
         (void)s1_store_load_midi(&g_s1_store);
     }
+    s1_ble_ctrl_init(&g_ble_ctrl, &k_s1_ble_ops, NULL, g_s1_store.ble_dev_raw);
     s1_store_mark_clean(&g_s1_store, &g_s1_mixer, &s1h_sched);
     snprintf(s1h.last_err, sizeof(s1h.last_err), "-");
 
@@ -1860,6 +1952,21 @@ static void s1_main(void) {
         if ((uint32_t)(now - last_ctrl_ms) >= 33u) {
             last_ctrl_ms = now;
             s1_ble_set_fast_adv(now < 60000u || g_s1_ui.screen == S1_SCR_GLO);
+            {
+                bool rec_busy = s1_mini_tcp_is_recording(&g_s1w.tcp) ||
+                                (!s1h_active() && s1_mini_tcp_is_recording(&g_s1_ncm.tcp));
+                bool ble_chg = false, ble_paired = false;
+                s1_ble_ctrl_poll(&g_ble_ctrl, now, g_ble_boot_started && s1_ble_is_enabled(),
+                                 (g_s1_ui.screen == S1_SCR_GLO && g_s1_ui.ble_devs_open != 0u),
+                                 rec_busy, g_s1_store.ble_dev_raw, &ble_chg, &ble_paired);
+                if (ble_chg) {
+                    (void)s1_store_poll_dirty(&g_s1_store, &g_s1_mixer, &s1h_sched);
+                    g_s1_ui.save_dirty = g_s1_store.dirty;
+                }
+                if (ble_paired) {
+                    s1_ui_hud(&g_s1_ui, "BLE PAIRED (SAVE)", now);
+                }
+            }
 
             s1_input_t in;
             s1_board_poll_input(&in, now, g_s1_mixer.master_vol, g_s1_ui.screen != S1_SCR_MIDI);

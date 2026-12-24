@@ -1435,11 +1435,11 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1548u, &act);
 
     memset(&in, 0, sizeof(in));
-    in.enc[S1_ENC_PRESETS] = +2; /* MIDI CLK row */
+    in.enc[S1_ENC_PRESETS] = +3; /* MIDI CLK row (skips BLE DEV) */
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1550u, &act);
     assert(ui.glo_sel == S1_GLO_MIDI_CLK);
 
-    /* FM-1 (board_id == 0) wraps GLO at 7 rows; SMK-37 (board_id == 2) exposes PAD LED row 7 */
+    /* FM-1 (board_id == 0) wraps GLO at 8 rows; SMK-37 (board_id == 2) exposes PAD LED row 8 */
     sys.board_id = 0u;
     memset(&in, 0, sizeof(in));
     in.enc[S1_ENC_PRESETS] = +1;
@@ -6152,6 +6152,29 @@ static void test_banded_render_equivalence(void) {
         assert(memcmp(fb_full, fb_banded, sizeof(fb_full)) == 0);
     }
 
+    /* Also verify BLE DEVICES submenu and global passkey overlay band-equivalence */
+    sys.ble_scan_cnt = 1u;
+    strncpy(sys.ble_scan_list[0].name, "SMC-PAD", S1_BLE_NAME_MAX);
+    sys.ble_scan_list[0].bars = 3u;
+    sys.ble_has_last = 1u;
+    strncpy(sys.ble_last_name, "SMC-PAD", S1_BLE_NAME_MAX);
+    sys.ble_passkey_valid = 1u;
+    sys.ble_passkey = 123456u;
+    ui.screen = S1_SCR_GLO;
+    ui.ble_devs_open = 1u;
+    ui.ble_dev_sel = 1u;
+    s1_fb_reset_band();
+    s1_ui_render(&ui, fb_full, &mix, &sched, &sys, 1000u);
+    for (int b = 0; b < S1_FB_H / 20; b++) {
+        s1_fb_set_band(b * 20, 20);
+        s1_ui_render(&ui, band, &mix, &sched, &sys, 1000u);
+        memcpy(fb_banded + (size_t)(b * 20) * S1_FB_W, band, sizeof(band));
+    }
+    s1_fb_reset_band();
+    assert(memcmp(fb_full, fb_banded, sizeof(fb_full)) == 0);
+    ui.ble_devs_open = 0u;
+    sys.ble_passkey_valid = 0u;
+
     const uint32_t splash_ts[5] = { 120u, 850u, 1050u, 1700u, 2150u };
     for (size_t i = 0u; i < 5u; i++) {
         s1_fb_reset_band();
@@ -6350,6 +6373,52 @@ static void test_ble_ctrl_and_persistence(void) {
     s1_ble_ctrl_forget_last(&ctrl2, st2.ble_dev_raw, &changed);
     assert(changed && !s1_ble_ctrl_has_last(&ctrl2));
     assert(s1_store_poll_dirty(&st2, &mix, NULL));
+
+    /* 8. UI flow: GLO -> BLE DEV -> BLE DEVICES -> pick/forget/OCT- back */
+    s1_ui_t ui;
+    s1_sched_t sched;
+    s1_sys_status_t sys;
+    s1_input_t in;
+    s1_ui_actions_t act;
+    s1_ui_init(&ui);
+    s1_sched_init(&sched, S1_POLL_BULK_EMU);
+    memset(&sys, 0, sizeof(sys));
+    sys.ble_enabled  = 1u;
+    sys.ble_has_last = 1u;
+    sys.ble_scan_cnt = 1u;
+    strncpy(sys.ble_last_name, "SMC-PAD", S1_BLE_NAME_MAX);
+    strncpy(sys.ble_scan_list[0].name, "PKB-1", S1_BLE_NAME_MAX);
+    sys.ble_scan_list[0].bars = 3u;
+
+    ui.screen  = S1_SCR_GLO;
+    ui.glo_sel = S1_GLO_BLE_DEV;
+    memset(&in, 0, sizeof(in)); in.buttons = (1u << S1_BTN_SEL);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2000u, &act);
+    assert(ui.ble_devs_open == 1u && ui.ble_dev_sel == 0u);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2010u, &act);
+
+    /* Move to row 3 (PKB-1) and pick */
+    memset(&in, 0, sizeof(in)); in.enc[S1_ENC_PRESETS] = +3;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2020u, &act);
+    assert(ui.ble_dev_sel == 3u);
+    memset(&in, 0, sizeof(in)); in.buttons = (1u << S1_BTN_SEL);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2030u, &act);
+    assert(act.ble_dev_action == S1_BLE_ACT_PICK && act.ble_pick_idx == 0u);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2040u, &act);
+
+    /* REC forgets LAST */
+    memset(&in, 0, sizeof(in)); in.buttons = (1u << S1_BTN_REC);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2050u, &act);
+    assert(act.ble_dev_action == S1_BLE_ACT_FORGET);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2060u, &act);
+
+    /* OCT- closes submenu back to GLO */
+    memset(&in, 0, sizeof(in)); in.buttons = (1u << S1_BTN_OCT_M);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2070u, &act);
+    assert(ui.screen == S1_SCR_GLO && ui.ble_devs_open == 0u);
 }
 
 int main(void) {

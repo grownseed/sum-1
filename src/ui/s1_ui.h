@@ -10,6 +10,7 @@
 #include "mix/s1_mixer.h"
 #include "mix/s1_stream.h"
 #include "midi/s1_midi_ctrl.h"
+#include "midi/s1_ble_ctrl.h"
 
 /* FM-1 physical button bit positions (matches felucca-bsp fm1_in.buttons) */
 typedef enum {
@@ -115,10 +116,11 @@ enum {
     S1_GLO_USB_RESCAN = 2,
     S1_GLO_WIFI       = 3,
     S1_GLO_BLE        = 4,
-    S1_GLO_DAC_OUT    = 5,
-    S1_GLO_MIDI_CLK   = 6,
-    S1_GLO_PAD_LED    = 7,
-    S1_GLO_COUNT      = 8
+    S1_GLO_BLE_DEV    = 5,
+    S1_GLO_DAC_OUT    = 6,
+    S1_GLO_MIDI_CLK   = 7,
+    S1_GLO_PAD_LED    = 8,
+    S1_GLO_COUNT      = 9
 };
 
 typedef enum {
@@ -151,7 +153,19 @@ typedef struct {
     const char    *wifi_err_str;
 
     uint8_t        ble_enabled;      /* 1 = BLE-MIDI radio/advertising enabled */
-    uint8_t        ble_connected;    /* 1 = BLE-MIDI central subscribed & ready */
+    uint8_t        ble_connected;    /* 1 = BLE-MIDI peer ready (peripheral or central) */
+    uint8_t        ble_is_central;   /* 1 = active link is central role */
+    uint8_t        ble_cen_phase;    /* s1_ble_cen_phase_t */
+    uint8_t        ble_scan_paused;  /* 1 = scan paused during active Wi-Fi REC */
+    uint8_t        ble_has_last;     /* 1 = LAST device remembered */
+    uint8_t        ble_sel_last;     /* 1 = LAST mode selected for auto-reconnect */
+    uint8_t        ble_scan_cnt;     /* 0..S1_BLE_SCAN_MAX confirmed nearby peers */
+    uint8_t        ble_passkey_valid;/* 1 = display 6-digit passkey overlay */
+    uint32_t       ble_passkey;      /* 0..999999 when ble_passkey_valid */
+    char           ble_peer_name[S1_BLE_NAME_MAX + 1u];
+    char           ble_last_name[S1_BLE_NAME_MAX + 1u];
+    char           ble_status_msg[32];
+    s1_ble_peer_item_t ble_scan_list[S1_BLE_SCAN_MAX];
     uint8_t        pad_led_level;    /* 0=HIGH, 1=MED, 2=LOW, 3=OFF (SMK-37 pads) */
     const char    *ble_name;         /* e.g. "SUM-1 A1B2" */
 
@@ -165,6 +179,14 @@ typedef struct {
     uint8_t        edit_page;        /* 0..2 active EDIT page */
     const char    *version;
 } s1_sys_status_t;
+
+enum {
+    S1_BLE_ACT_NONE   = 0u,
+    S1_BLE_ACT_PERIPH = 1u,
+    S1_BLE_ACT_LAST   = 2u,
+    S1_BLE_ACT_PICK   = 3u,
+    S1_BLE_ACT_FORGET = 4u
+};
 
 /* Hardware input event bundle for one UI tick */
 typedef struct {
@@ -204,6 +226,8 @@ typedef struct {
     uint8_t        new_midi_clk;
     uint8_t        set_ble_enable;
     uint8_t        new_ble_enable;
+    uint8_t        ble_dev_action;   /* S1_BLE_ACT_* */
+    uint8_t        ble_pick_idx;
     uint8_t        set_pad_led;
     uint8_t        new_pad_led;
     uint8_t        midi_transport;   /* 0=none, 1=START (0xFA), 2=STOP (0xFC) */
@@ -225,6 +249,8 @@ typedef struct {
 typedef struct {
     s1_screen_t screen;
     uint8_t     glo_sel;             /* 0..S1_GLO_COUNT-1 */
+    uint8_t     ble_devs_open;       /* 1 = BLE DEVICES submenu open under GLO */
+    uint8_t     ble_dev_sel;         /* selected row in BLE DEVICES submenu */
 
     /* Hybrid Black Key selection:
      * - selected_ch: latched channel (-1 = Master, 0..3 = CH1..4)
