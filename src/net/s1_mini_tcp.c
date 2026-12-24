@@ -890,14 +890,19 @@ static void handle_ws_rx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint3
 /* ================= Public API ================= */
 
 void s1_mini_tcp_init(s1_mini_tcp_server_t *srv,
+                      s1_mini_tcp_conn_t *conns,
+                      uint8_t max_conns,
                       uint16_t listen_port,
                       uint32_t local_ip,
                       bool captive_portal,
                       const s1_net_cb_t *cb,
                       s1_mini_tcp_tx_fn tx_fn,
                       void *tx_ctx) {
-    if (!srv) return;
+    if (!srv || !conns || max_conns == 0u) return;
     memset(srv, 0, sizeof(*srv));
+    memset(conns, 0, (size_t)max_conns * sizeof(conns[0]));
+    srv->conns = conns;
+    srv->max_conns = max_conns;
     srv->running = true;
     srv->listen_port = listen_port ? listen_port : 80u;
     srv->local_ip = local_ip;
@@ -928,15 +933,15 @@ void s1_mini_tcp_set_tuning(s1_mini_tcp_server_t *srv, uint16_t mss, uint8_t wnd
 }
 
 void s1_mini_tcp_stop(s1_mini_tcp_server_t *srv) {
-    if (!srv) return;
+    if (!srv || !srv->conns) return;
     srv->running = false;
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         conn_reset(srv, &srv->conns[i]);
     }
 }
 
 static s1_mini_tcp_conn_t *find_conn(s1_mini_tcp_server_t *srv, uint32_t peer_ip, uint16_t peer_port) {
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         if (srv->conns[i].state != S1_TCP_CLOSED &&
             srv->conns[i].peer_ip == peer_ip &&
             srv->conns[i].peer_port == peer_port) {
@@ -947,12 +952,12 @@ static s1_mini_tcp_conn_t *find_conn(s1_mini_tcp_server_t *srv, uint32_t peer_ip
 }
 
 static s1_mini_tcp_conn_t *alloc_conn(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         if (srv->conns[i].state == S1_TCP_CLOSED) return &srv->conns[i];
     }
     int victim = -1;
     uint32_t oldest = 0;
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         const s1_mini_tcp_conn_t *c = &srv->conns[i];
         bool closing = (c->state == S1_TCP_FIN_WAIT_2 || c->state == S1_TCP_FIN_WAIT_1 ||
                         c->state == S1_TCP_LAST_ACK);
@@ -966,7 +971,7 @@ static s1_mini_tcp_conn_t *alloc_conn(s1_mini_tcp_server_t *srv, uint32_t now_ms
         conn_reset(srv, &srv->conns[victim]);
         return &srv->conns[victim];
     }
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         const s1_mini_tcp_conn_t *c = &srv->conns[i];
         bool active_stream = (c->state == S1_TCP_ESTABLISHED && (c->is_rec || (c->hdr_len + c->body_len) > 0u));
         uint32_t age = tcp_elapsed_ms(now_ms, c->last_rx_ms);
@@ -976,7 +981,7 @@ static s1_mini_tcp_conn_t *alloc_conn(s1_mini_tcp_server_t *srv, uint32_t now_ms
         }
     }
     if (victim < 0) {
-        for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+        for (uint32_t i = 0; i < srv->max_conns; i++) {
             uint32_t age = tcp_elapsed_ms(now_ms, srv->conns[i].last_rx_ms);
             if (!srv->conns[i].is_ws && !srv->conns[i].is_rec && (victim < 0 || age > oldest)) {
                 victim = (int)i;
@@ -1189,8 +1194,8 @@ void s1_mini_tcp_rx(s1_mini_tcp_server_t *srv,
 }
 
 void s1_mini_tcp_poll(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
-    if (!srv || !srv->running) return;
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    if (!srv || !srv->running || !srv->conns) return;
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         s1_mini_tcp_conn_t *c = &srv->conns[i];
         if (c->state == S1_TCP_CLOSED) continue;
 
@@ -1273,7 +1278,7 @@ void s1_mini_tcp_poll(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
 }
 
 uint16_t s1_mini_tcp_ws_tx_free(s1_mini_tcp_server_t *srv, uint8_t conn_id) {
-    if (!srv || !srv->running || conn_id >= S1_MINI_TCP_MAX_CONNS) return 0u;
+    if (!srv || !srv->running || !srv->conns || conn_id >= srv->max_conns) return 0u;
     s1_mini_tcp_conn_t *c = &srv->conns[conn_id];
     if (c->state != S1_TCP_ESTABLISHED || !c->is_ws) return 0u;
     compact_ws_tx(c);
@@ -1282,7 +1287,7 @@ uint16_t s1_mini_tcp_ws_tx_free(s1_mini_tcp_server_t *srv, uint8_t conn_id) {
 
 bool s1_mini_tcp_send_ws(s1_mini_tcp_server_t *srv, uint8_t conn_id,
                          const uint8_t *data, uint16_t len, uint32_t now_ms) {
-    if (!srv || !srv->running || conn_id >= S1_MINI_TCP_MAX_CONNS || !data || len == 0u || len > 125u) {
+    if (!srv || !srv->running || !srv->conns || conn_id >= srv->max_conns || !data || len == 0u || len > 125u) {
         return false;
     }
     return queue_ws_frame(srv, &srv->conns[conn_id], 0x2u, data, len, now_ms);
@@ -1295,9 +1300,9 @@ bool s1_mini_tcp_broadcast_bin(s1_mini_tcp_server_t *srv, const uint8_t *data,
 
 bool s1_mini_tcp_broadcast_bin_except(s1_mini_tcp_server_t *srv, uint8_t skip_conn_id,
                                       const uint8_t *data, uint16_t len, uint32_t now_ms) {
-    if (!srv || !srv->running || !data || len == 0u || len > 125u) return false;
+    if (!srv || !srv->running || !srv->conns || !data || len == 0u || len > 125u) return false;
     bool sent = false;
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         if (i == skip_conn_id) continue;
         s1_mini_tcp_conn_t *c = &srv->conns[i];
         if (c->state == S1_TCP_ESTABLISHED && c->is_ws) {
@@ -1308,17 +1313,17 @@ bool s1_mini_tcp_broadcast_bin_except(s1_mini_tcp_server_t *srv, uint8_t skip_co
 }
 
 uint8_t s1_mini_tcp_ws_client_count(const s1_mini_tcp_server_t *srv) {
-    if (!srv || !srv->running) return 0u;
+    if (!srv || !srv->running || !srv->conns) return 0u;
     uint8_t n = 0u;
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         if (srv->conns[i].state == S1_TCP_ESTABLISHED && srv->conns[i].is_ws) n++;
     }
     return n;
 }
 
 bool s1_mini_tcp_is_streaming(const s1_mini_tcp_server_t *srv) {
-    if (!srv || !srv->running) return false;
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    if (!srv || !srv->running || !srv->conns) return false;
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         const s1_mini_tcp_conn_t *c = &srv->conns[i];
         if (c->state == S1_TCP_ESTABLISHED && !c->is_ws && !c->is_rec && c->body_len > 1024u) {
             return true;
@@ -1328,8 +1333,8 @@ bool s1_mini_tcp_is_streaming(const s1_mini_tcp_server_t *srv) {
 }
 
 bool s1_mini_tcp_is_recording(const s1_mini_tcp_server_t *srv) {
-    if (!srv || !srv->running) return false;
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    if (!srv || !srv->running || !srv->conns) return false;
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         const s1_mini_tcp_conn_t *c = &srv->conns[i];
         if (c->state == S1_TCP_ESTABLISHED && c->is_rec) {
             return true;
@@ -1339,8 +1344,8 @@ bool s1_mini_tcp_is_recording(const s1_mini_tcp_server_t *srv) {
 }
 
 bool s1_mini_tcp_has_pending_mac(const s1_mini_tcp_server_t *srv, const uint8_t mac[6]) {
-    if (!srv || !srv->running || !mac) return false;
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    if (!srv || !srv->running || !srv->conns || !mac) return false;
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         const s1_mini_tcp_conn_t *c = &srv->conns[i];
         if (c->state == S1_TCP_CLOSED || memcmp(c->peer_mac, mac, 6u) != 0) continue;
         if (c->snd_nxt != c->snd_una) return true;
@@ -1355,8 +1360,8 @@ bool s1_mini_tcp_has_pending_mac(const s1_mini_tcp_server_t *srv, const uint8_t 
 }
 
 void s1_mini_tcp_pump(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
-    if (!srv || !srv->running) return;
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    if (!srv || !srv->running || !srv->conns) return;
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         if (srv->conns[i].state == S1_TCP_ESTABLISHED) {
             pump_tx(srv, &srv->conns[i], now_ms);
         }
@@ -1364,8 +1369,8 @@ void s1_mini_tcp_pump(s1_mini_tcp_server_t *srv, uint32_t now_ms) {
 }
 
 void s1_mini_tcp_poke_mac(s1_mini_tcp_server_t *srv, const uint8_t mac[6], uint32_t now_ms) {
-    if (!srv || !srv->running || !mac) return;
-    for (uint32_t i = 0; i < S1_MINI_TCP_MAX_CONNS; i++) {
+    if (!srv || !srv->running || !srv->conns || !mac) return;
+    for (uint32_t i = 0; i < srv->max_conns; i++) {
         s1_mini_tcp_conn_t *c = &srv->conns[i];
         if (c->state == S1_TCP_CLOSED) continue;
         if (memcmp(c->peer_mac, mac, 6u) != 0) continue;

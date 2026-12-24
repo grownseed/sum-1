@@ -161,7 +161,7 @@ typedef struct {
 } s1_sx_rx_t;
 
 static uint16_t g_wifi_sync_mask[S1_MINI_TCP_MAX_CONNS];
-static uint16_t g_ncm_sync_mask[S1_MINI_TCP_MAX_CONNS];
+static uint16_t g_ncm_sync_mask[S1_USB_NCM_MAX_CONNS];
 static uint16_t g_midi_sync_mask;
 static uint16_t g_ble_sync_mask;
 static uint16_t g_bbs_meter_seq;
@@ -397,8 +397,10 @@ static void s1_bbs_pump_sync(uint32_t now_ms) {
     for (uint8_t ci = 0u; ci < S1_MINI_TCP_MAX_CONNS; ci++) {
         uint16_t m = g_wifi_sync_mask[ci];
         if (m) {
-            if (!g_s1w.tcp.running || s1_mini_tcp_ws_tx_free(&g_s1w.tcp, ci) == 0u) {
-                if (g_s1w.tcp.conns[ci].state != S1_TCP_ESTABLISHED || !g_s1w.tcp.conns[ci].is_ws) {
+            if (!g_s1w.tcp.running || !g_s1w.tcp.conns || ci >= g_s1w.tcp.max_conns ||
+                s1_mini_tcp_ws_tx_free(&g_s1w.tcp, ci) == 0u) {
+                if (!g_s1w.tcp.conns || ci >= g_s1w.tcp.max_conns ||
+                    g_s1w.tcp.conns[ci].state != S1_TCP_ESTABLISHED || !g_s1w.tcp.conns[ci].is_ws) {
                     g_wifi_sync_mask[ci] = 0u;
                 }
             } else {
@@ -414,9 +416,11 @@ static void s1_bbs_pump_sync(uint32_t now_ms) {
                 }
             }
         }
+        if (ci >= S1_USB_NCM_MAX_CONNS) continue;
         m = g_ncm_sync_mask[ci];
         if (m) {
             if (s1h_active() || !g_s1_ncm.running || !usb_ncm_ready() ||
+                !g_s1_ncm.tcp.conns || ci >= g_s1_ncm.tcp.max_conns ||
                 g_s1_ncm.tcp.conns[ci].state != S1_TCP_ESTABLISHED || !g_s1_ncm.tcp.conns[ci].is_ws) {
                 g_ncm_sync_mask[ci] = 0u;
             } else {
@@ -737,7 +741,7 @@ static void s1_bbs_on_packet(s1_bbs_src_t src, uint8_t conn_id,
     } else if (ptype == S1_PKT_SYNC_REQ) {
         if (src == S1_BBS_SRC_WIFI && conn_id < S1_MINI_TCP_MAX_CONNS) {
             g_wifi_sync_mask[conn_id] |= 0x03FFu;
-        } else if (src == S1_BBS_SRC_NCM && conn_id < S1_MINI_TCP_MAX_CONNS) {
+        } else if (src == S1_BBS_SRC_NCM && conn_id < S1_USB_NCM_MAX_CONNS) {
             g_ncm_sync_mask[conn_id] |= 0x03FFu;
         } else if (src == S1_BBS_SRC_MIDI) {
             g_midi_sync_mask |= 0x03FFu;

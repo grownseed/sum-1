@@ -121,6 +121,7 @@ static struct {
     /* IP + RPC + HTTP/WS */
     struct wifi_ip      wip;
     s1_mini_tcp_server_t tcp;
+    s1_mini_tcp_conn_t   tcp_conns[S1_MINI_TCP_MAX_CONNS];
     s1_net_cb_t         net_cb;
     s1_rpc_t           *rpc;
 
@@ -420,7 +421,8 @@ static void s1w_attach_services(void) {
     wifi_ip_bind(&g_s1w.wip, 5353u);
     wifi_ip_bind(&g_s1w.wip, 53u);
     wifi_ip_join(&g_s1w.wip, 0xE00000FBu);
-    s1_mini_tcp_init(&g_s1w.tcp, 80u, g_s1w.wip.ip, g_s1w.ap_up,
+    s1_mini_tcp_init(&g_s1w.tcp, g_s1w.tcp_conns, S1_MINI_TCP_MAX_CONNS,
+                     80u, g_s1w.wip.ip, g_s1w.ap_up,
                      &g_s1w.net_cb, s1w_tcp_tx_cb, NULL);
 }
 

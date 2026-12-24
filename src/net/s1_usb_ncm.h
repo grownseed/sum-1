@@ -21,6 +21,7 @@ extern "C" {
 #define S1_USB_NCM_PEER_IP     0xC0A80802u /* 192.168.8.2 (USB host PC/phone) */
 #define S1_USB_NCM_SUBNET_MASK 0xFFFFFF00u /* 255.255.255.0 */
 #define S1_USB_NCM_ETH_MAX     1518u
+#define S1_USB_NCM_MAX_CONNS   2u
 
 typedef bool (*s1_usb_ncm_eth_tx_fn)(void *ctx, const uint8_t *eth_frame, uint32_t eth_len);
 
@@ -33,6 +34,7 @@ typedef struct {
     s1_usb_ncm_eth_tx_fn  tx_fn;
     void                 *tx_ctx;
     s1_mini_tcp_server_t  tcp;
+    s1_mini_tcp_conn_t    tcp_conns[S1_USB_NCM_MAX_CONNS];
 
     /* Diagnostics */
     uint32_t              rx_frames;

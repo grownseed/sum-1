@@ -3396,7 +3396,8 @@ static void test_mini_tcp(void) {
     /* 2. TCP 3-way handshake + GET /api/status */
     memset(&g_net_mock, 0, sizeof(g_net_mock));
     s1_mini_tcp_server_t srv;
-    s1_mini_tcp_init(&srv, 80u, srv_ip, true, &cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_conn_t conns[S1_MINI_TCP_MAX_CONNS];
+    s1_mini_tcp_init(&srv, conns, S1_MINI_TCP_MAX_CONNS, 80u, srv_ip, true, &cb, net_mock_tcp_tx, NULL);
 
     uint8_t seg[1024];
     uint32_t c_seq = 1000u;
@@ -3425,7 +3426,7 @@ static void test_mini_tcp(void) {
     assert(strstr(status_rep, "200 OK") != NULL && strstr(status_rep, "{\"product\":\"SUM-1\",\"ok\":1}") != NULL);
 
     /* 3. GET / streams full gzipped BBS body + 304 ETag check */
-    s1_mini_tcp_init(&srv, 80u, srv_ip, false, &cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_init(&srv, conns, S1_MINI_TCP_MAX_CONNS, 80u, srv_ip, false, &cb, net_mock_tcp_tx, NULL);
     memset(&g_net_mock, 0, sizeof(g_net_mock));
     c_seq = 5000u;
     slen = build_tcp_seg(seg, 40002u, 80u, c_seq, 0u, 0x02u, NULL, 0u);
@@ -3445,7 +3446,7 @@ static void test_mini_tcp(void) {
     assert(strstr((const char *)(g_net_mock.frames[0] + 20), "Content-Encoding: gzip") != NULL);
 
     /* 3b. Dynamic MSS/window + GET /api/bench?kb=16 synthetic stream */
-    s1_mini_tcp_init(&srv, 80u, srv_ip, false, &cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_init(&srv, conns, S1_MINI_TCP_MAX_CONNS, 80u, srv_ip, false, &cb, net_mock_tcp_tx, NULL);
     s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
     assert(srv.tx_mss == 1360u && srv.wnd_segs == 6u);
     memset(&g_net_mock, 0, sizeof(g_net_mock));
@@ -3471,7 +3472,7 @@ static void test_mini_tcp(void) {
     assert(s1_mini_tcp_has_pending_mac(&srv, cli_mac));
     assert(!s1_mini_tcp_has_pending_mac(&srv, other_mac));
 
-    s1_mini_tcp_init(&srv, 80u, srv_ip, true, &cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_init(&srv, conns, S1_MINI_TCP_MAX_CONNS, 80u, srv_ip, true, &cb, net_mock_tcp_tx, NULL);
     s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
     memset(&g_net_mock, 0, sizeof(g_net_mock));
     g_net_mock_tx_gate = true;
@@ -3506,7 +3507,7 @@ static void test_mini_tcp(void) {
     assert(strstr((const char *)(g_net_mock.frames[0] + 20), "Content-Length: 16384") != NULL);
 
     /* Deferred pump flushes queued HTTP segments immediately after RX drain */
-    s1_mini_tcp_init(&srv, 80u, srv_ip, true, &cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_init(&srv, conns, S1_MINI_TCP_MAX_CONNS, 80u, srv_ip, true, &cb, net_mock_tcp_tx, NULL);
     s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
     memset(&g_net_mock, 0, sizeof(g_net_mock));
     g_net_mock_tx_gate = true;
@@ -3528,7 +3529,7 @@ static void test_mini_tcp(void) {
     assert(g_net_mock.count == 4u);
 
     /* 4. WebSocket /ws upgrade + masked binary RX + unmasked binary TX */
-    s1_mini_tcp_init(&srv, 80u, srv_ip, false, &cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_init(&srv, conns, S1_MINI_TCP_MAX_CONNS, 80u, srv_ip, false, &cb, net_mock_tcp_tx, NULL);
     memset(&g_net_mock, 0, sizeof(g_net_mock));
     c_seq = 9000u;
     slen = build_tcp_seg(seg, 40003u, 80u, c_seq, 0u, 0x02u, NULL, 0u);
@@ -5936,7 +5937,8 @@ static void test_mixer_rec_and_http(void) {
     g_test_rec_consumed = 0u;
     g_net_mock_tx_gate = true;
     memset(&g_net_mock, 0, sizeof(g_net_mock));
-    s1_mini_tcp_init(&srv, 80u, srv_ip, true, &rec_cb, net_mock_tcp_tx, NULL);
+    s1_mini_tcp_conn_t rec_conns[S1_MINI_TCP_MAX_CONNS];
+    s1_mini_tcp_init(&srv, rec_conns, S1_MINI_TCP_MAX_CONNS, 80u, srv_ip, true, &rec_cb, net_mock_tcp_tx, NULL);
     s1_mini_tcp_set_tuning(&srv, 1360u, 6u);
 
     /* Client 1 connects and starts /api/rec?mask=7&mono=4&tap=post (MST ST + CH1 ST + CH2 MO) */

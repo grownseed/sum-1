@@ -242,7 +242,8 @@ void s1_usb_ncm_init(s1_usb_ncm_t *ncm,
     ncm->tx_fn    = tx_fn;
     ncm->tx_ctx   = tx_ctx;
     ncm->running  = true;
-    s1_mini_tcp_init(&ncm->tcp, http_port ? http_port : 80u, ncm->local_ip, false,
+    s1_mini_tcp_init(&ncm->tcp, ncm->tcp_conns, S1_USB_NCM_MAX_CONNS,
+                     http_port ? http_port : 80u, ncm->local_ip, false,
                      cb, ncm_tcp_tx_cb, ncm);
 }
 

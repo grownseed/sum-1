@@ -18,7 +18,7 @@ extern "C" {
 #define S1_MINI_TCP_MAX_CONNS   4u
 #define S1_MINI_TCP_MSS         504u
 #define S1_MINI_TCP_MSS_MAX     1360u
-#define S1_MINI_TCP_RX_CAP      1536u
+#define S1_MINI_TCP_RX_CAP      1280u
 #define S1_MINI_TCP_HDR_CAP     384u
 #define S1_MINI_TCP_WS_TX_CAP   512u
 #define S1_MINI_TCP_SOFTAP_IP   "192.168.4.1"
@@ -97,7 +97,8 @@ typedef struct {
     s1_net_cb_t          cb;
     s1_mini_tcp_tx_fn    tx_fn;
     void                *tx_ctx;
-    s1_mini_tcp_conn_t   conns[S1_MINI_TCP_MAX_CONNS];
+    s1_mini_tcp_conn_t  *conns;
+    uint8_t              max_conns;
     uint32_t             iss_seed;
     uint32_t             rx_segs;
     uint32_t             tx_segs;
@@ -111,6 +112,8 @@ typedef struct {
 void s1_ws_compute_accept_key(const char *client_key, char accept_out[32]);
 
 void s1_mini_tcp_init(s1_mini_tcp_server_t *srv,
+                      s1_mini_tcp_conn_t *conns,
+                      uint8_t max_conns,
                       uint16_t listen_port,
                       uint32_t local_ip,
                       bool captive_portal,
