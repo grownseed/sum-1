@@ -22,13 +22,13 @@
 /* Dedicated lock-free SPSC rings:
  *   RX: BLE RX IRQ (prio 2) writes, main loop drains (256 slots fits multi-packet SysEx)
  *   TX: main loop writes atomically per SysEx/MIDI msg, BLE ATT event IRQ drains */
-#define S1_BLE_RX_RING_N 256u
-#define S1_BLE_TX_RING_N 256u
+#define S1_BLE_RX_RING_N 128u
+#define S1_BLE_TX_RING_N 128u
 static volatile uint32_t g_ble_rx_ring[S1_BLE_RX_RING_N];
 static volatile uint32_t g_ble_rx_w, g_ble_rx_r;
 static volatile uint32_t g_ble_rx_drops;
 static volatile uint32_t g_ble_tx_pkt[S1_BLE_TX_RING_N];
-static volatile uint32_t g_ble_tx_ms[S1_BLE_TX_RING_N];
+static volatile uint16_t g_ble_tx_ms[S1_BLE_TX_RING_N];
 static volatile uint32_t g_ble_tx_w, g_ble_tx_r;
 static volatile uint8_t  g_ble_ready;
 static bool              g_ble_hw_up;
@@ -40,7 +40,7 @@ BLE_API int ble_app_midi_peek(uint32_t *pkt, uint32_t *t_ms) {
     uint32_t r = g_ble_tx_r;
     if (r == g_ble_tx_w) return 0;
     *pkt  = g_ble_tx_pkt[r & (S1_BLE_TX_RING_N - 1u)];
-    *t_ms = g_ble_tx_ms[r & (S1_BLE_TX_RING_N - 1u)];
+    *t_ms = (uint32_t)g_ble_tx_ms[r & (S1_BLE_TX_RING_N - 1u)];
     return 1;
 }
 
@@ -197,7 +197,7 @@ static bool s1_ble_poll_rx(uint32_t *pkt_out) {
 
 static bool s1_ble_midi_send(const uint8_t *midi_bytes, size_t len) {
     if (!g_ble_enabled || !g_ble_ready || !midi_bytes || len == 0u) return false;
-    uint32_t t = fm1_ms;
+    uint16_t t = (uint16_t)fm1_ms;
     uint32_t w = g_ble_tx_w;
     uint32_t r = g_ble_tx_r;
     if (midi_bytes[0] == 0xF0u) {
@@ -247,7 +247,7 @@ static bool s1_ble_midi_send_ump(uint32_t ump) {
     if ((uint32_t)(w - r) >= S1_BLE_TX_RING_N) return false;
     uint32_t slot = w & (S1_BLE_TX_RING_N - 1u);
     g_ble_tx_pkt[slot] = ump & ~0xF0u;
-    g_ble_tx_ms[slot]  = fm1_ms;
+    g_ble_tx_ms[slot]  = (uint16_t)fm1_ms;
     RING_PUBLISH();
     g_ble_tx_w = w + 1u;
     return true;

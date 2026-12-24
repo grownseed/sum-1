@@ -153,6 +153,8 @@ static uint32_t eff_wnd_segs(const s1_mini_tcp_server_t *srv) {
     return (srv && srv->wnd_segs >= 1u && srv->wnd_segs <= 12u) ? (uint32_t)srv->wnd_segs : 3u;
 }
 
+static uint8_t s_tcp_seg[24u + S1_MINI_TCP_MSS_MAX];
+
 static bool send_segment(s1_mini_tcp_server_t *srv,
                          s1_mini_tcp_conn_t *c,
                          uint32_t seq,
@@ -162,29 +164,28 @@ static bool send_segment(s1_mini_tcp_server_t *srv,
                          uint32_t payload_len,
                          bool add_mss_opt) {
     if (!srv || !srv->tx_fn || !c) return false;
-    static uint8_t seg[24u + S1_MINI_TCP_MSS_MAX];
     uint16_t mss = eff_mss(srv);
     uint32_t hlen = add_mss_opt ? 24u : 20u;
     if (payload_len > mss) payload_len = mss;
 
-    memset(seg, 0, hlen);
-    wr_be16(seg + 0, srv->listen_port);
-    wr_be16(seg + 2, c->peer_port);
-    wr_be32(seg + 4, seq);
-    wr_be32(seg + 8, ack);
-    seg[12] = (uint8_t)((hlen / 4u) << 4);
-    seg[13] = flags;
-    wr_be16(seg + 14, calc_rx_window(c));
+    memset(s_tcp_seg, 0, hlen);
+    wr_be16(s_tcp_seg + 0, srv->listen_port);
+    wr_be16(s_tcp_seg + 2, c->peer_port);
+    wr_be32(s_tcp_seg + 4, seq);
+    wr_be32(s_tcp_seg + 8, ack);
+    s_tcp_seg[12] = (uint8_t)((hlen / 4u) << 4);
+    s_tcp_seg[13] = flags;
+    wr_be16(s_tcp_seg + 14, calc_rx_window(c));
     if (add_mss_opt) {
-        seg[20] = 2u; /* Kind: MSS */
-        seg[21] = 4u; /* Length: 4 */
-        wr_be16(seg + 22, mss);
+        s_tcp_seg[20] = 2u; /* Kind: MSS */
+        s_tcp_seg[21] = 4u; /* Length: 4 */
+        wr_be16(s_tcp_seg + 22, mss);
     }
-    if (payload && payload_len > 0) {
-        memcpy(seg + hlen, payload, payload_len);
+    if (payload && payload_len > 0u && payload != s_tcp_seg + hlen) {
+        memcpy(s_tcp_seg + hlen, payload, payload_len);
     }
-    wr_be16(seg + 16, tcp_checksum(srv->local_ip, c->peer_ip, seg, hlen + payload_len));
-    bool ok = srv->tx_fn(srv->tx_ctx, c->peer_ip, c->peer_mac, seg, hlen + payload_len);
+    wr_be16(s_tcp_seg + 16, tcp_checksum(srv->local_ip, c->peer_ip, s_tcp_seg, hlen + payload_len));
+    bool ok = srv->tx_fn(srv->tx_ctx, c->peer_ip, c->peer_mac, s_tcp_seg, hlen + payload_len);
     if (ok) srv->tx_segs++;
     return ok;
 }
@@ -276,8 +277,6 @@ static uint32_t stream_read_chunk(const s1_mini_tcp_conn_t *c, uint32_t offset, 
     return copied;
 }
 
-static uint8_t s_tcp_chunk[S1_MINI_TCP_MSS_MAX];
-
 static bool retransmit_one(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t now_ms) {
     if (c->state != S1_TCP_ESTABLISHED) { c->need_retx = false; return false; }
     uint32_t inflight = c->snd_nxt - c->snd_una;
@@ -304,11 +303,11 @@ static bool retransmit_one(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uin
     uint32_t want = total - off;
     if (want > inflight) want = inflight;
     if (want > mss) want = mss;
-    uint32_t n = c->is_rec ? rec_read_chunk(srv, c, off, s_tcp_chunk, want)
-                           : stream_read_chunk(c, off, s_tcp_chunk, want);
+    uint32_t n = c->is_rec ? rec_read_chunk(srv, c, off, s_tcp_seg + 20u, want)
+                           : stream_read_chunk(c, off, s_tcp_seg + 20u, want);
     if (n == 0u) { c->need_retx = false; return false; }
     uint8_t fl = TCP_FLAG_ACK | ((!c->is_rec && (off + n >= total)) ? TCP_FLAG_PSH : 0u);
-    if (send_segment(srv, c, c->snd_una, c->rcv_nxt, fl, s_tcp_chunk, n, false)) {
+    if (send_segment(srv, c, c->snd_una, c->rcv_nxt, fl, s_tcp_seg + 20u, n, false)) {
         c->last_tx_ms = now_ms;
         c->rto_start_ms = now_ms;
         c->need_retx = false;
@@ -372,13 +371,13 @@ static void pump_tx(s1_mini_tcp_server_t *srv, s1_mini_tcp_conn_t *c, uint32_t n
         if (want > mss) want = mss;
         if (want > room) want = room;
 
-        uint32_t n = c->is_rec ? rec_read_chunk(srv, c, sent, s_tcp_chunk, want)
-                               : stream_read_chunk(c, sent, s_tcp_chunk, want);
+        uint32_t n = c->is_rec ? rec_read_chunk(srv, c, sent, s_tcp_seg + 20u, want)
+                               : stream_read_chunk(c, sent, s_tcp_seg + 20u, want);
         if (n == 0u) break;
         bool is_last = (!c->is_rec && (sent + n >= total));
         bool was_idle = (c->snd_nxt == c->snd_una);
         uint8_t fl = TCP_FLAG_ACK | (is_last ? TCP_FLAG_PSH : 0u);
-        if (!send_segment(srv, c, c->snd_nxt, c->rcv_nxt, fl, s_tcp_chunk, n, false)) break;
+        if (!send_segment(srv, c, c->snd_nxt, c->rcv_nxt, fl, s_tcp_seg + 20u, n, false)) break;
         c->snd_nxt += n;
         c->last_tx_ms = now_ms;
         if (was_idle) c->rto_start_ms = now_ms;

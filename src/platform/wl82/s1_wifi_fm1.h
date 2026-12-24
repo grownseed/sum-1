@@ -47,8 +47,9 @@ static uint32_t g_s1_wifi_txb[(FM1_WIFI_TX_HDR + S1_WIFI_TX_MAX + 16u) / 4u]
 static uint32_t g_s1_wifi_rxb[(S1_WIFI_RX_MAX + 16u) / 4u]
     __attribute__((section(".wifi_dma"), aligned(4)));
 
-/* Scratch buffer for UDP RPC replies */
-static uint8_t g_s1_rpc_tx[S1_RPC_MAX_REPLY];
+/* Shared main-loop scratch for UDP RPC replies and Wi-Fi UDP benchmark payloads */
+static uint8_t g_s1w_scratch[1360];
+_Static_assert(sizeof(g_s1w_scratch) >= S1_RPC_MAX_REPLY, "g_s1w_scratch must fit S1_RPC_MAX_REPLY");
 
 typedef enum {
     S1W_STA_NONE = 0,
@@ -137,6 +138,7 @@ static struct {
     uint32_t            tx_us_sum;
     uint32_t            tx_us_max;
     uint8_t             bench_active;
+    uint8_t             bench_buf_dirty;
     uint32_t            bench_dst_ip;
     uint16_t            bench_dst_port;
     uint16_t            bench_pkt_len;
@@ -365,12 +367,13 @@ static void s1w_on_udp_rx(void *ctx, int64_t now_us, uint32_t src_ip, uint16_t s
     if (dst_port == S1_DBG_UDP_PORT && g_s1w.rpc) {
         g_s1w.rpc->last_src_ip   = src_ip;
         g_s1w.rpc->last_src_port = src_port;
-        size_t rlen = s1_rpc_handle(g_s1w.rpc, p, n, g_s1_rpc_tx, sizeof(g_s1_rpc_tx));
+        size_t rlen = s1_rpc_handle(g_s1w.rpc, p, n, g_s1w_scratch, S1_RPC_MAX_REPLY);
         if (rlen > 0u) {
             uint32_t flen = wifi_ip_send_udp(&g_s1w.wip, S1_DBG_UDP_PORT, src_ip, src_port,
-                                             g_s1_rpc_tx, (uint32_t)rlen, s1w_frame());
+                                             g_s1w_scratch, (uint32_t)rlen, s1w_frame());
             if (flen > 0u) s1w_send_frame(flen);
         }
+        if (g_s1w.bench_active) g_s1w.bench_buf_dirty = 1u;
     } else if (dst_port == 53u && g_s1w.ap_up && n >= 17u && g_s1w.wip.ip != 0u) {
         uint8_t ip4[4] = {
             (uint8_t)(g_s1w.wip.ip >> 24), (uint8_t)(g_s1w.wip.ip >> 16),
@@ -1182,7 +1185,11 @@ static void s1_wifi_poll(void) {
     }
 }
 
-static uint8_t s_s1w_bench_buf[1360];
+static void s1w_bench_init_buf(uint16_t plen) {
+    g_s1w_scratch[0] = 'S'; g_s1w_scratch[1] = '1';
+    g_s1w_scratch[2] = 'W'; g_s1w_scratch[3] = 'B';
+    for (uint16_t i = 12u; i < plen; i++) g_s1w_scratch[i] = (uint8_t)(i ^ 0xA5u);
+}
 
 static void s1_wifi_bench_step(uint32_t now) {
     if (!g_s1w.bench_active) return;
@@ -1191,6 +1198,10 @@ static void s1_wifi_bench_step(uint32_t now) {
         return;
     }
     uint16_t plen = g_s1w.bench_pkt_len;
+    if (g_s1w.bench_buf_dirty) {
+        s1w_bench_init_buf(plen);
+        g_s1w.bench_buf_dirty = 0u;
+    }
     uint32_t iv_us = (g_s1w.bench_rate_kbps > 0u)
                          ? (((uint32_t)plen * 1000u) / g_s1w.bench_rate_kbps)
                          : 0u;
@@ -1199,17 +1210,17 @@ static void s1_wifi_bench_step(uint32_t now) {
         if (iv_us > 0u && (int32_t)(now_us - g_s1w.bench_next_us) < 0) break;
         if (iv_us > 0u) g_s1w.bench_next_us = now_us + iv_us;
         uint32_t seq = g_s1w.bench_seq;
-        s_s1w_bench_buf[4]  = (uint8_t)(seq);
-        s_s1w_bench_buf[5]  = (uint8_t)(seq >> 8);
-        s_s1w_bench_buf[6]  = (uint8_t)(seq >> 16);
-        s_s1w_bench_buf[7]  = (uint8_t)(seq >> 24);
-        s_s1w_bench_buf[8]  = (uint8_t)(now_us);
-        s_s1w_bench_buf[9]  = (uint8_t)(now_us >> 8);
-        s_s1w_bench_buf[10] = (uint8_t)(now_us >> 16);
-        s_s1w_bench_buf[11] = (uint8_t)(now_us >> 24);
+        g_s1w_scratch[4]  = (uint8_t)(seq);
+        g_s1w_scratch[5]  = (uint8_t)(seq >> 8);
+        g_s1w_scratch[6]  = (uint8_t)(seq >> 16);
+        g_s1w_scratch[7]  = (uint8_t)(seq >> 24);
+        g_s1w_scratch[8]  = (uint8_t)(now_us);
+        g_s1w_scratch[9]  = (uint8_t)(now_us >> 8);
+        g_s1w_scratch[10] = (uint8_t)(now_us >> 16);
+        g_s1w_scratch[11] = (uint8_t)(now_us >> 24);
         uint32_t flen = wifi_ip_send_udp(&g_s1w.wip, S1_DBG_UDP_PORT,
                                          g_s1w.bench_dst_ip, g_s1w.bench_dst_port,
-                                         s_s1w_bench_buf, plen, s1w_frame());
+                                         g_s1w_scratch, plen, s1w_frame());
         if (flen == 0u || !s1w_send_frame(flen)) break;
         g_s1w.bench_seq++;
         g_s1w.bench_bytes += plen;
@@ -1300,10 +1311,9 @@ static void s1_wifi_start_bench(uint32_t dst_ip, uint16_t dst_port,
         return;
     }
     if (pkt_len < 24u) pkt_len = 24u;
-    if (pkt_len > sizeof(s_s1w_bench_buf)) pkt_len = (uint16_t)sizeof(s_s1w_bench_buf);
-    s_s1w_bench_buf[0] = 'S'; s_s1w_bench_buf[1] = '1';
-    s_s1w_bench_buf[2] = 'W'; s_s1w_bench_buf[3] = 'B';
-    for (uint16_t i = 12u; i < pkt_len; i++) s_s1w_bench_buf[i] = (uint8_t)(i ^ 0xA5u);
+    if (pkt_len > sizeof(g_s1w_scratch)) pkt_len = (uint16_t)sizeof(g_s1w_scratch);
+    s1w_bench_init_buf(pkt_len);
+    g_s1w.bench_buf_dirty = 0u;
     g_s1w.tx_cnt          = 0u;
     g_s1w.tx_us_sum       = 0u;
     g_s1w.tx_us_max       = 0u;

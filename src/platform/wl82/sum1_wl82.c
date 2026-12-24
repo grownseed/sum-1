@@ -43,7 +43,7 @@
 #define RING_PUBLISH()           __asm__ volatile("" ::: "memory")
 
 /* Raw USB-MIDI RX ring fed from TIMER5 usb_poll() ISR -> drained in main loop */
-#define S1_MIDI_RX_RING_N 512u
+#define S1_MIDI_RX_RING_N 256u
 static volatile uint32_t g_midi_rx_ring[S1_MIDI_RX_RING_N];
 static volatile uint32_t g_midi_rx_w, g_midi_rx_r;
 
