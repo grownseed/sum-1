@@ -51,6 +51,8 @@
 #define S1_MIDI_STORE_SEC1      0x0E6000u
 #endif
 #define S1_MIDI_STORE_SLOT_SIZE 2048u
+#define S1_BLE_STORE_SIZE       70u
+#define S1_BLE_STORE_OFF        16u /* bytes 16..85 of s1_store_blob_t.reserved1 */
 #define S1_MIDI_STORE_SLOTS_SEC (S1_STORE_SECTOR_SIZE / S1_MIDI_STORE_SLOT_SIZE)
 
 /* 104-byte per-USB-MIDI-device profile record (zero padding, 8-byte aligned) */
@@ -192,6 +194,7 @@ typedef struct {
     uint8_t               profile_dirty;     /* 1 if unplugged profile changed in RAM */
     uint8_t               ble_enabled;       /* 1 = BLE-MIDI enabled (default ON) */
     uint8_t               pad_led_level;     /* 0=HIGH, 1=MED, 2=LOW, 3=OFF (SMK-37 pads) */
+    uint8_t               ble_dev_raw[S1_BLE_STORE_SIZE]; /* 70B BLE Central LAST/bond store */
     uint32_t              clean_sig;         /* CRC-32 signature of last saved live state */
     uint32_t              save_count;        /* commits performed in this boot */
     uint32_t              last_save_ms;      /* timestamp of last save */

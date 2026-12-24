@@ -16,6 +16,7 @@
 #include "ui/s1_splash.h"
 #include "ui/s1_ui.h"
 #include "midi/s1_midi_in.h"
+#include "midi/s1_ble_ctrl.h"
 #include "debug/s1_wifi_cfg.h"
 #include "debug/s1_diag.h"
 #include "debug/s1_rpc.h"
@@ -6165,6 +6166,192 @@ static void test_banded_render_equivalence(void) {
     }
 }
 
+static struct {
+    bool              scan_on;
+    uint8_t           q_pdu[4][40];
+    uint8_t           q_len[4];
+    uint16_t          q_rssi[4];
+    uint8_t           q_r, q_w;
+    uint32_t          connect_calls;
+    s1_ble_connect_req_t last_req;
+    uint32_t          cancel_calls;
+    s1_ble_hw_state_t hw;
+    bool              has_keys;
+    s1_ble_keys_t     keys;
+    uint8_t           rpa_match_byte0;
+} g_ble_mock;
+
+static void bmock_scan_set(void *ctx, bool on) { (void)ctx; g_ble_mock.scan_on = on; }
+static uint8_t bmock_scan_take(void *ctx, uint8_t *pdu, uint16_t *rssi) {
+    (void)ctx;
+    if (g_ble_mock.q_r == g_ble_mock.q_w) return 0u;
+    uint8_t i = (uint8_t)(g_ble_mock.q_r++ & 3u);
+    memcpy(pdu, g_ble_mock.q_pdu[i], g_ble_mock.q_len[i]);
+    if (rssi) *rssi = g_ble_mock.q_rssi[i];
+    return g_ble_mock.q_len[i];
+}
+static bool bmock_connect(void *ctx, const s1_ble_connect_req_t *req) {
+    (void)ctx;
+    g_ble_mock.connect_calls++;
+    g_ble_mock.last_req = *req;
+    g_ble_mock.hw.cen_state = S1_BLE_HW_CONNECTING;
+    g_ble_mock.hw.cen_fail  = S1_BLE_FAIL_NONE;
+    return true;
+}
+static void bmock_cancel(void *ctx) {
+    (void)ctx;
+    g_ble_mock.cancel_calls++;
+    g_ble_mock.hw.cen_state = S1_BLE_HW_IDLE;
+}
+static void bmock_get_state(void *ctx, s1_ble_hw_state_t *out) {
+    (void)ctx;
+    *out = g_ble_mock.hw;
+}
+static bool bmock_take_keys(void *ctx, s1_ble_keys_t *out) {
+    (void)ctx;
+    if (!g_ble_mock.has_keys) return false;
+    *out = g_ble_mock.keys;
+    g_ble_mock.has_keys = false;
+    return true;
+}
+static bool bmock_rpa_resolve(void *ctx, const uint8_t irk[16], const uint8_t addr[6]) {
+    (void)ctx; (void)irk;
+    return (addr[5] >> 6) == 1u && addr[0] == g_ble_mock.rpa_match_byte0;
+}
+static void bmock_push_adv(uint8_t ptype, uint8_t rand_addr, const uint8_t addr[6],
+                           const uint8_t *ad, uint8_t ad_len, uint16_t rssi) {
+    uint8_t i = (uint8_t)(g_ble_mock.q_w++ & 3u);
+    uint8_t *p = g_ble_mock.q_pdu[i];
+    p[0] = (uint8_t)(ptype | (rand_addr ? 0x40u : 0x00u));
+    p[1] = (uint8_t)(6u + ad_len);
+    memcpy(p + 2u, addr, 6u);
+    if (ad && ad_len) memcpy(p + 8u, ad, ad_len);
+    g_ble_mock.q_len[i]  = (uint8_t)(8u + ad_len);
+    g_ble_mock.q_rssi[i] = rssi;
+}
+
+static void test_ble_ctrl_and_persistence(void) {
+    static const uint8_t k_midi_uuid[16] = {
+        0x00, 0xC7, 0xC4, 0x4E, 0xE3, 0x6C, 0x51, 0xA7,
+        0x33, 0x4B, 0xE8, 0xED, 0x5A, 0x0E, 0xB8, 0x03
+    };
+    const s1_ble_ops_t ops = {
+        .scan_set    = bmock_scan_set,
+        .scan_take   = bmock_scan_take,
+        .connect     = bmock_connect,
+        .cancel      = bmock_cancel,
+        .get_state   = bmock_get_state,
+        .take_keys   = bmock_take_keys,
+        .rpa_resolve = bmock_rpa_resolve
+    };
+    memset(&g_ble_mock, 0, sizeof(g_ble_mock));
+    g_ble_mock.hw.passkey = S1_BLE_NO_PASSKEY;
+
+    mock_flash_t mf;
+    memset(&mf, 0, sizeof(mf));
+    memset(mf.mem, 0xFF, sizeof(mf.mem));
+    s1_store_io_t io = {
+        .read = mock_fl_read, .erase4k = mock_fl_erase4k, .write = mock_fl_write,
+        .before_write = mock_fl_before_write, .after_write = mock_fl_after_write,
+        .before_erase = mock_fl_before_erase, .ctx = &mf
+    };
+    s1_store_t st;
+    s1_mixer_t mix;
+    s1_store_init(&st, &io);
+    s1_mixer_init(&mix);
+
+    s1_ble_ctrl_t ctrl;
+    s1_ble_ctrl_init(&ctrl, &ops, NULL, st.ble_dev_raw);
+    bool changed = false, paired = false;
+
+    /* 1. Scan & AD parse: ADV_IND with BLE-MIDI UUID + SCAN_RSP with name */
+    s1_ble_ctrl_poll(&ctrl, 100u, true, true, false, st.ble_dev_raw, &changed, &paired);
+    assert(g_ble_mock.scan_on && ctrl.phase == S1_BLEC_SCANNING);
+
+    const uint8_t addr_pad[6] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0xC1 };
+    const uint8_t addr_key[6] = { 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xC2 };
+    uint8_t ad_uuid[18];
+    ad_uuid[0] = 17u; ad_uuid[1] = 0x07u; memcpy(ad_uuid + 2u, k_midi_uuid, 16u);
+    uint8_t ad_name1[9] = { 8u, 0x09u, 'S', 'M', 'C', '-', 'P', 'A', 'D' };
+    uint8_t ad_name2[7] = { 6u, 0x09u, 'P', 'K', 'B', '-', '1' };
+    bmock_push_adv(0u, 1u, addr_pad, ad_uuid, sizeof(ad_uuid), 40u);
+    bmock_push_adv(4u, 1u, addr_pad, ad_name1, sizeof(ad_name1), 40u);
+    bmock_push_adv(0u, 1u, addr_key, ad_uuid, sizeof(ad_uuid), 100u);
+    bmock_push_adv(4u, 1u, addr_key, ad_name2, sizeof(ad_name2), 100u);
+    s1_ble_ctrl_poll(&ctrl, 200u, true, true, false, st.ble_dev_raw, &changed, &paired);
+    assert(ctrl.visible_cnt == 2u);
+    assert(strcmp(ctrl.visible[0].name, "PKB-1") == 0 && ctrl.visible[0].bars == 3u);
+    assert(strcmp(ctrl.visible[1].name, "SMC-PAD") == 0 && ctrl.visible[1].bars == 2u);
+
+    /* 2. Wi-Fi REC pauses scanning cleanly without dropping state */
+    s1_ble_ctrl_poll(&ctrl, 300u, true, true, true, st.ble_dev_raw, &changed, &paired);
+    assert(!g_ble_mock.scan_on && ctrl.scan_paused == 1u);
+    s1_ble_ctrl_poll(&ctrl, 400u, true, true, false, st.ble_dev_raw, &changed, &paired);
+    assert(g_ble_mock.scan_on && ctrl.scan_paused == 0u);
+
+    /* 3. Pick SMC-PAD -> connect -> NEED_MITM auto-retries with MITM & bonded=0 */
+    assert(s1_ble_ctrl_pick_scan(&ctrl, 1u, 500u));
+    assert(g_ble_mock.connect_calls == 1u && g_ble_mock.last_req.sec == 0u);
+    g_ble_mock.hw.cen_state = S1_BLE_HW_IDLE;
+    g_ble_mock.hw.cen_fail  = S1_BLE_FAIL_NEED_MITM;
+    s1_ble_ctrl_poll(&ctrl, 600u, true, true, false, st.ble_dev_raw, &changed, &paired);
+    assert(g_ble_mock.connect_calls == 2u);
+    assert((g_ble_mock.last_req.sec & S1_BLE_PEER_MITM) != 0u && g_ble_mock.last_req.bonded == 0u);
+
+    /* 4. Ready + Just Works/Auth keys + IRK -> persisted across s1_store_save/load */
+    g_ble_mock.hw.cen_state = S1_BLE_HW_READY;
+    g_ble_mock.has_keys = true;
+    memset(&g_ble_mock.keys, 0, sizeof(g_ble_mock.keys));
+    g_ble_mock.keys.has = S1_BLE_KEYS_LTK | S1_BLE_KEYS_ID | S1_BLE_KEYS_AUTH;
+    memset(g_ble_mock.keys.ltk, 0x5Au, 16u);
+    memset(g_ble_mock.keys.irk, 0x33u, 16u);
+    g_ble_mock.keys.ediv = 0x1234u;
+    const uint8_t id_addr[6] = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06 };
+    memcpy(g_ble_mock.keys.id, id_addr, 6u);
+    s1_ble_ctrl_poll(&ctrl, 700u, true, false, false, st.ble_dev_raw, &changed, &paired);
+    assert(changed && paired && ctrl.phase == S1_BLEC_CONNECTED);
+    assert(s1_ble_ctrl_has_last(&ctrl));
+    s1_store_capture_all(&st, &mix, NULL);
+    assert(s1_store_save(&st) == 0);
+
+    s1_store_t st2;
+    s1_store_init(&st2, &io);
+    assert(s1_store_load(&st2));
+    s1_ble_ctrl_t ctrl2;
+    memset(&g_ble_mock, 0, sizeof(g_ble_mock));
+    g_ble_mock.hw.passkey = S1_BLE_NO_PASSKEY;
+    g_ble_mock.rpa_match_byte0 = 0x77u;
+    s1_ble_ctrl_init(&ctrl2, &ops, NULL, st2.ble_dev_raw);
+    assert(s1_ble_ctrl_has_last(&ctrl2));
+    assert(ctrl2.store.sel == S1_BLE_SEL_LAST);
+    assert((ctrl2.store.dev.info & (S1_BLE_DEV_BONDED | S1_BLE_DEV_IRK)) == (S1_BLE_DEV_BONDED | S1_BLE_DEV_IRK));
+
+    /* 5. Background RPA search matches rotating address & initiates with stored bond */
+    s1_ble_ctrl_poll(&ctrl2, 1000u, true, false, false, st2.ble_dev_raw, &changed, &paired);
+    assert(ctrl2.rpa_searching == 1u && g_ble_mock.scan_on);
+    const uint8_t rpa_addr[6] = { 0x77, 0x11, 0x22, 0x33, 0x44, 0x55 }; /* top 2 bits = 01 (RPA) */
+    bmock_push_adv(0u, 1u, rpa_addr, ad_uuid, sizeof(ad_uuid), 90u);
+    s1_ble_ctrl_poll(&ctrl2, 1100u, true, false, false, st2.ble_dev_raw, &changed, &paired);
+    assert(g_ble_mock.connect_calls == 1u && g_ble_mock.last_req.bonded == 1u && g_ble_mock.last_req.ediv == 0x1234u);
+
+    /* 6. Stale bond KEY failure (2x) drops bond cleanly and holds FAILED: KEY LOST */
+    g_ble_mock.hw.cen_state = S1_BLE_HW_IDLE;
+    g_ble_mock.hw.cen_fail  = S1_BLE_FAIL_KEY;
+    s1_ble_ctrl_poll(&ctrl2, 1200u, true, false, false, st2.ble_dev_raw, &changed, &paired);
+    assert(g_ble_mock.connect_calls == 2u); /* 1 retry */
+    g_ble_mock.hw.cen_state = S1_BLE_HW_IDLE;
+    g_ble_mock.hw.cen_fail  = S1_BLE_FAIL_KEY;
+    s1_ble_ctrl_poll(&ctrl2, 1300u, true, false, false, st2.ble_dev_raw, &changed, &paired);
+    assert(changed && ctrl2.phase == S1_BLEC_FAILED && !(ctrl2.store.dev.info & S1_BLE_DEV_BONDED));
+    assert(strstr(ctrl2.status_msg, "KEY") != NULL);
+
+    /* 7. Forget LAST clears store & marks dirty */
+    changed = false;
+    s1_ble_ctrl_forget_last(&ctrl2, st2.ble_dev_raw, &changed);
+    assert(changed && !s1_ble_ctrl_has_last(&ctrl2));
+    assert(s1_store_poll_dirty(&st2, &mix, NULL));
+}
+
 int main(void) {
     test_fm1_descriptor();
     test_scheduler_round_robin();
@@ -6199,6 +6386,7 @@ int main(void) {
     test_smk37_flash_ota_and_tier2();
     test_midi_in();
     test_mixer_rec_and_http();
+    test_ble_ctrl_and_persistence();
     printf("PASS: SUM-1 host tests (UAC1, scheduler, peaks, budget, stats, text, Wi-Fi cfg/mDNS, diag/capture, RPC/OTA, SMK-37 split-OTA/Tier2, 4-ch mixer/FX, UI/GLO/LEDs, flash persistence, vocoder, autotune, choir, boot splash, s1_proto, mini_tcp, usb_ncm, rec)\n");
     return 0;
 }

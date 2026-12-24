@@ -161,6 +161,7 @@ static void store_unpack_blob(s1_store_t *st, const s1_store_blob_t *b) {
     st->master.master_lim      = b->master_lim;
     memcpy(st->master.master_fx, b->master_fx, sizeof(st->master.master_fx));
     memcpy(st->master.meq_duck, b->reserved1, sizeof(st->master.meq_duck));
+    memcpy(st->ble_dev_raw, b->reserved1 + S1_BLE_STORE_OFF, S1_BLE_STORE_SIZE);
     memcpy(st->profiles, b->profiles, sizeof(st->profiles));
     memcpy(st->voc_profiles, b->voc_profiles, sizeof(st->voc_profiles));
 }
@@ -181,6 +182,7 @@ static void store_pack_blob(const s1_store_t *st, s1_store_blob_t *b) {
     b->master_lim      = st->master.master_lim;
     memcpy(b->master_fx, st->master.master_fx, sizeof(b->master_fx));
     memcpy(b->reserved1, st->master.meq_duck, sizeof(st->master.meq_duck));
+    memcpy(b->reserved1 + S1_BLE_STORE_OFF, st->ble_dev_raw, S1_BLE_STORE_SIZE);
     memcpy(b->profiles, st->profiles, sizeof(b->profiles));
     memcpy(b->voc_profiles, st->voc_profiles, sizeof(b->voc_profiles));
 }
@@ -834,6 +836,7 @@ static uint32_t s1_store_live_sig(const s1_store_t *st, const s1_mixer_t *m, con
     crc = s1_store_crc32_cont(crc, &pdirty, 1u);
     crc = s1_store_crc32_cont(crc, &ble_en, 1u);
     crc = s1_store_crc32_cont(crc, &pad_led, 1u);
+    if (st) crc = s1_store_crc32_cont(crc, st->ble_dev_raw, S1_BLE_STORE_SIZE);
     for (uint8_t f = 0; f < S1_FX_COUNT; f++) {
         uint8_t fp[S1_FX_PARAMS];
         for (uint8_t k = 0; k < S1_FX_PARAMS; k++) fp[k] = m->master_fx[f].p[k];
