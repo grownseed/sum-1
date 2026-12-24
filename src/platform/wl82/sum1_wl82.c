@@ -1265,7 +1265,7 @@ static int s1_commit_store(uint32_t now_ms) {
         g_s1_store.last_save_ms = now_ms;
         s1_store_mark_clean(&g_s1_store, &g_s1_mixer, &s1h_sched);
         s1_diag_log(&g_s1_diag, now_ms, "FLASH SAVED #%lu S%u.%u",
-                    (unsigned long)g_s1_store.blob.seq,
+                    (unsigned long)g_s1_store.seq,
                     (unsigned)g_s1_store.active_sec,
                     (unsigned)g_s1_store.active_slot);
     } else {
@@ -1621,7 +1621,7 @@ static void s1_main(void) {
                 (unsigned)g_flash_jedec, fm1_cpu1_on ? "ON" : "OFF", (unsigned)fm1_cpu1_gave_up);
     if (g_s1_store.has_valid) {
         s1_diag_log(&g_s1_diag, fm1_ms, "STORE #%lu S%u.%u BPM=%u",
-                    (unsigned long)g_s1_store.blob.seq,
+                    (unsigned long)g_s1_store.seq,
                     (unsigned)g_s1_store.active_sec,
                     (unsigned)g_s1_store.active_slot,
                     (unsigned)g_s1_mixer.bpm);

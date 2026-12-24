@@ -1882,7 +1882,7 @@ static void test_store_persistence_and_usb_profiles(void) {
     assert(s1_store_save(&st) == 0);
     assert(mf.lock_depth == 0u);
     assert(mf.erase_calls == 0u);
-    assert(st.active_sec == 0u && st.active_slot == 0u && st.blob.seq == 1u);
+    assert(st.active_sec == 0u && st.active_slot == 0u && st.seq == 1u);
 
     /* 4. Reboot cleanly, verify Master restored, non-GLO invariant, and port-independent USB match */
     s1_store_t st2;
@@ -1913,28 +1913,28 @@ static void test_store_persistence_and_usb_profiles(void) {
     s1_store_capture_all(&st2, &mix2, NULL);
     assert(s1_store_save(&st2) == 0);
     assert(mf.erase_calls == 0u);
-    assert(st2.active_sec == 0u && st2.active_slot == 1u && st2.blob.seq == 2u);
+    assert(st2.active_sec == 0u && st2.active_slot == 1u && st2.seq == 2u);
 
     for (uint32_t k = 3u; k <= 4u; k++) {
         mix2.bpm = (uint16_t)(100u + k);
         s1_store_capture_all(&st2, &mix2, NULL);
         assert(s1_store_save(&st2) == 0);
         assert(mf.erase_calls == 0u);
-        assert(st2.active_sec == 1u && st2.active_slot == k - 3u && st2.blob.seq == k);
+        assert(st2.active_sec == 1u && st2.active_slot == k - 3u && st2.seq == k);
     }
     mix2.bpm = 105u;
     s1_store_capture_all(&st2, &mix2, NULL);
     assert(s1_store_save(&st2) == 0);
     assert(mf.erase_calls == 1u && mf.before_erase_calls == 1u);
-    assert(st2.active_sec == 0u && st2.active_slot == 0u && st2.blob.seq == 5u);
+    assert(st2.active_sec == 0u && st2.active_slot == 0u && st2.seq == 5u);
 
     /* 6. Power-loss corruption of newest slot (SEC0 slot 0) falls back to seq=4 in SEC1 slot 1 */
     mf.mem[16u] ^= 0x5Au;
     s1_store_t st3;
     s1_store_init(&st3, &io);
     assert(s1_store_load(&st3));
-    assert(st3.blob.seq == 4u && st3.active_sec == 1u && st3.active_slot == 1u);
-    assert(st3.blob.bpm == 104u);
+    assert(st3.seq == 4u && st3.active_sec == 1u && st3.active_slot == 1u);
+    assert(st3.master.bpm == 104u);
 
     /* 7. 16-profile LRU eviction */
     for (uint32_t i = 0u; i < 17u; i++) {
@@ -2058,7 +2058,7 @@ static void test_store_persistence_and_usb_profiles(void) {
     assert(!s1_store_poll_dirty(&st4, &mix2, &sched));
 
     /* Simulate pre-vocoder flash record with chord_flags == 0 -> defaults restored cleanly */
-    memset(st4.blob.voc_profiles, 0, sizeof(st4.blob.voc_profiles));
+    memset(st4.voc_profiles, 0, sizeof(st4.voc_profiles));
     assert(s1_store_apply_channel(&st4, &mix2, 1u, id_c));
     assert(mix2.ch[1].voc.mix == 255u && mix2.ch[1].voc.carrier == S1_VOC_CAR_SAW &&
            mix2.ch[1].voc.scale == S1_VOC_SCL_MAJ && mix2.ch[1].voc.chord == S1_VOC_CHD_OFF &&
@@ -2154,8 +2154,7 @@ static void test_store_persistence_and_usb_profiles(void) {
         s1_store_init(&st_mig, &io_v1);
         s1_mixer_init(&mix_mig);
         assert(s1_store_load(&st_mig));
-        assert(st_mig.blob.version == S1_STORE_VERSION && st_mig.blob.size == S1_STORE_SLOT_SIZE);
-        assert(st_mig.blob.seq == 7u);
+        assert(st_mig.seq == 7u);
         s1_store_apply_master(&st_mig, &mix_mig);
         assert(mix_mig.bpm == 136u && mix_mig.master_vol == 210u && mix_mig.master_fx[S1_FX_ECHO].p[0] == 88u);
         assert(s1_store_apply_channel(&st_mig, &mix_mig, 0u, id_a));
@@ -2169,12 +2168,12 @@ static void test_store_persistence_and_usb_profiles(void) {
         mix_mig.ch[0].fx[S1_FX_TUNE].p[0] = 200u;
         s1_store_capture_channel(&st_mig, &mix_mig, 0u, id_a);
         assert(s1_store_save(&st_mig) == 0);
-        assert(st_mig.active_sec == 1u && st_mig.active_slot == 0u && st_mig.blob.seq == 8u);
+        assert(st_mig.active_sec == 1u && st_mig.active_slot == 0u && st_mig.seq == 8u);
 
         s1_store_t st_mig2;
         s1_store_init(&st_mig2, &io_v1);
         assert(s1_store_load(&st_mig2));
-        assert(st_mig2.blob.seq == 8u && st_mig2.blob.profiles[0].fx[S1_FX_TUNE][0] == 200u);
+        assert(st_mig2.seq == 8u && st_mig2.profiles[0].fx[S1_FX_TUNE][0] == 200u);
     }
 
     /* 12. Automatic v2 (2048 B, 11-FX + afb) -> v3 (2048 B, 16-FX) migration on load */
@@ -2248,7 +2247,7 @@ static void test_store_persistence_and_usb_profiles(void) {
         s1_store_init(&st_v2, &io_v2);
         s1_mixer_init(&mix_v2);
         assert(s1_store_load(&st_v2));
-        assert(st_v2.blob.version == S1_STORE_VERSION && st_v2.blob.seq == 11u);
+        assert(st_v2.seq == 11u);
         s1_store_apply_master(&st_v2, &mix_v2);
         assert(mix_v2.bpm == 125u && mix_v2.master_fx[S1_FX_ECHO].p[0] == 72u);
         assert(s1_store_apply_channel(&st_v2, &mix_v2, 0u, id_b));

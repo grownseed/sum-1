@@ -149,31 +149,64 @@ typedef struct {
     void *ctx;
 } s1_store_io_t;
 
+/* 80-byte RAM representation of s1_midi_store_profile_t (drops 24-byte wire pad1[]) */
 typedef struct {
-    s1_store_io_t   io;
-    s1_store_blob_t blob;
-    uint8_t         has_valid;         /* 1 if blob holds loaded or saved state */
-    uint8_t         active_sec;        /* 0 or 1 */
-    uint8_t         active_slot;       /* 0..3 within active_sec */
-    uint32_t        profile_lru_clock; /* monotonic LRU counter for profiles[] */
-    uint8_t         dirty;             /* 1 if live state differs from saved flash */
-    uint8_t         profile_dirty;     /* 1 if unplugged profile changed in RAM */
-    uint8_t         ble_enabled;       /* 1 = BLE-MIDI enabled (default ON) */
-    uint8_t         pad_led_level;     /* 0=HIGH, 1=MED, 2=LOW, 3=OFF (SMK-37 pads) */
-    uint32_t        clean_sig;         /* CRC-32 signature of last saved live state */
-    uint32_t        save_count;        /* commits performed in this boot */
-    uint32_t        last_save_ms;      /* timestamp of last save */
-    uint32_t        scene_seq;         /* monotonic scene flash sequence number */
-    uint8_t              scene_valid;       /* 1 if S1_SCENE_SEC holds valid saved scenes */
-    uint8_t              scene_slot;        /* 0..3 slot index in S1_SCENE_SEC */
-    uint8_t              scene_dirty;       /* 1 if live UI scenes differ from flash */
-    s1_midi_store_blob_t midi_blob;
-    uint8_t              midi_valid;        /* 1 if FL_AUTO holds valid MIDI profiles */
-    uint8_t              midi_active_sec;   /* 0 or 1 */
-    uint8_t              midi_active_slot;  /* 0 or 1 */
-    uint32_t             midi_lru_clock;
-    uint8_t              midi_dirty;        /* 1 if live MIDI ctrl config changed */
-    uint8_t              midi_profile_dirty;/* 1 if unplugged MIDI profile changed in RAM */
+    uint64_t dev_id;
+    uint32_t seq;
+    uint8_t  ch;
+    uint8_t  cable;
+    uint8_t  vel;
+    uint8_t  flags;        /* bit 0: key_mode (1=SCL), bit 1: clk_en, bit 7: valid */
+    int8_t   oct;
+    uint8_t  pgm;
+    uint8_t  multi_cc_idx;
+    uint8_t  pad0;
+    uint8_t  cc_num[S1_MIDI_TOTAL_CCS];
+    uint8_t  cc_lbl[S1_MIDI_TOTAL_CCS][4];
+} s1_midi_ram_profile_t;
+
+typedef struct {
+    uint16_t bpm;
+    uint8_t  master_vol;
+    uint8_t  master_trim;
+    uint8_t  master_mute;
+    int8_t   master_pan;
+    uint8_t  song_root_scale;
+    uint8_t  master_flags;
+    uint8_t  master_lim;
+    uint8_t  master_fx[S1_FX_COUNT][S1_FX_PARAMS];
+    uint8_t  meq_duck[9]; /* exact mirror of s1_store_blob_t.reserved1[0..8] */
+} s1_store_master_t;
+
+typedef struct {
+    s1_store_io_t         io;
+    uint32_t              seq;
+    s1_store_master_t     master;
+    s1_store_profile_t    profiles[S1_STORE_MAX_PROFILES];
+    s1_store_voc_t        voc_profiles[S1_STORE_MAX_PROFILES];
+    uint8_t               has_valid;         /* 1 if flash holds loaded or saved state */
+    uint8_t               active_sec;        /* 0 or 1 */
+    uint8_t               active_slot;       /* 0..3 within active_sec */
+    uint32_t              profile_lru_clock; /* monotonic LRU counter for profiles[] */
+    uint8_t               dirty;             /* 1 if live state differs from saved flash */
+    uint8_t               profile_dirty;     /* 1 if unplugged profile changed in RAM */
+    uint8_t               ble_enabled;       /* 1 = BLE-MIDI enabled (default ON) */
+    uint8_t               pad_led_level;     /* 0=HIGH, 1=MED, 2=LOW, 3=OFF (SMK-37 pads) */
+    uint32_t              clean_sig;         /* CRC-32 signature of last saved live state */
+    uint32_t              save_count;        /* commits performed in this boot */
+    uint32_t              last_save_ms;      /* timestamp of last save */
+    uint32_t              scene_seq;         /* monotonic scene flash sequence number */
+    uint8_t               scene_valid;       /* 1 if S1_SCENE_SEC holds valid saved scenes */
+    uint8_t               scene_slot;        /* 0..3 slot index in S1_SCENE_SEC */
+    uint8_t               scene_dirty;       /* 1 if live UI scenes differ from flash */
+    uint32_t              midi_seq;
+    s1_midi_ram_profile_t midi_profiles[S1_STORE_MAX_PROFILES];
+    uint8_t               midi_valid;        /* 1 if FL_AUTO holds valid MIDI profiles */
+    uint8_t               midi_active_sec;   /* 0 or 1 */
+    uint8_t               midi_active_slot;  /* 0 or 1 */
+    uint32_t              midi_lru_clock;
+    uint8_t               midi_dirty;        /* 1 if live MIDI ctrl config changed */
+    uint8_t               midi_profile_dirty;/* 1 if unplugged MIDI profile changed in RAM */
 } s1_store_t;
 
 /* Compute a stable 64-bit FNV-1a fingerprint (never returns 0) from USB descriptors

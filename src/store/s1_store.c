@@ -149,34 +149,68 @@ static bool slot_is_all_zero(const uint8_t p[S1_FX_PARAMS]) {
     return (p[0] | p[1] | p[2] | p[3]) == 0u;
 }
 
-static void s1_store_migrate_v1(const s1_store_blob_v1_t *v1, s1_store_blob_t *out) {
-    memset(out, 0, sizeof(*out));
-    out->magic           = S1_STORE_MAGIC;
-    out->version         = S1_STORE_VERSION;
-    out->size            = S1_STORE_SLOT_SIZE;
-    out->seq             = v1->seq;
-    out->bpm             = v1->bpm;
-    out->master_vol      = v1->master_vol;
-    out->master_trim     = v1->master_trim;
-    out->master_mute     = v1->master_mute;
-    out->master_pan      = v1->master_pan;
-    out->song_root_scale = (uint8_t)(0u | ((uint8_t)S1_VOC_SCL_MAJ << 4));
-    out->master_flags    = 0x80u;
+static void store_unpack_blob(s1_store_t *st, const s1_store_blob_t *b) {
+    st->seq                    = b->seq;
+    st->master.bpm             = b->bpm;
+    st->master.master_vol      = b->master_vol;
+    st->master.master_trim     = b->master_trim;
+    st->master.master_mute     = b->master_mute;
+    st->master.master_pan      = b->master_pan;
+    st->master.song_root_scale = b->song_root_scale;
+    st->master.master_flags    = b->master_flags;
+    st->master.master_lim      = b->master_lim;
+    memcpy(st->master.master_fx, b->master_fx, sizeof(st->master.master_fx));
+    memcpy(st->master.meq_duck, b->reserved1, sizeof(st->master.meq_duck));
+    memcpy(st->profiles, b->profiles, sizeof(st->profiles));
+    memcpy(st->voc_profiles, b->voc_profiles, sizeof(st->voc_profiles));
+}
+
+static void store_pack_blob(const s1_store_t *st, s1_store_blob_t *b) {
+    memset(b, 0, sizeof(*b));
+    b->magic           = S1_STORE_MAGIC;
+    b->version         = S1_STORE_VERSION;
+    b->size            = S1_STORE_SLOT_SIZE;
+    b->seq             = st->seq;
+    b->bpm             = st->master.bpm;
+    b->master_vol      = st->master.master_vol;
+    b->master_trim     = st->master.master_trim;
+    b->master_mute     = st->master.master_mute;
+    b->master_pan      = st->master.master_pan;
+    b->song_root_scale = st->master.song_root_scale;
+    b->master_flags    = st->master.master_flags;
+    b->master_lim      = st->master.master_lim;
+    memcpy(b->master_fx, st->master.master_fx, sizeof(b->master_fx));
+    memcpy(b->reserved1, st->master.meq_duck, sizeof(st->master.meq_duck));
+    memcpy(b->profiles, st->profiles, sizeof(b->profiles));
+    memcpy(b->voc_profiles, st->voc_profiles, sizeof(b->voc_profiles));
+}
+
+static void s1_store_migrate_v1(const s1_store_blob_v1_t *v1, s1_store_t *st) {
+    st->seq = v1->seq;
+    memset(&st->master, 0, sizeof(st->master));
+    st->master.bpm             = v1->bpm;
+    st->master.master_vol      = v1->master_vol;
+    st->master.master_trim     = v1->master_trim;
+    st->master.master_mute     = v1->master_mute;
+    st->master.master_pan      = v1->master_pan;
+    st->master.song_root_scale = (uint8_t)(0u | ((uint8_t)S1_VOC_SCL_MAJ << 4));
+    st->master.master_flags    = 0x80u;
 
     for (uint8_t f = 0u; f < S1_STORE_FX_V1; f++) {
         for (uint8_t k = 0u; k < S1_FX_PARAMS; k++) {
-            out->master_fx[f][k] = v1->master_fx[f][k];
+            st->master.master_fx[f][k] = v1->master_fx[f][k];
         }
     }
     for (uint8_t f = S1_STORE_FX_V1; f < S1_FX_COUNT; f++) {
         s1_fx_slot_t tmp;
         s1_mixer_reset_fx_slot(&tmp, f);
-        for (uint8_t k = 0u; k < S1_FX_PARAMS; k++) out->master_fx[f][k] = tmp.p[k];
+        for (uint8_t k = 0u; k < S1_FX_PARAMS; k++) st->master.master_fx[f][k] = tmp.p[k];
     }
 
+    memset(st->profiles, 0, sizeof(st->profiles));
     for (uint8_t i = 0u; i < S1_STORE_MAX_PROFILES; i++) {
         const s1_store_profile_v1_t *sp = &v1->profiles[i];
-        s1_store_profile_t *dp = &out->profiles[i];
+        s1_store_profile_t *dp = &st->profiles[i];
         dp->dev_id = sp->dev_id;
         dp->seq    = sp->seq;
         dp->level  = sp->level;
@@ -203,38 +237,36 @@ static void s1_store_migrate_v1(const s1_store_blob_v1_t *v1, s1_store_blob_t *o
             dp->voc_ext[0] = (uint8_t)(0x40u | ovr | 3u);
             dp->voc_ext[1] = 64u;
         }
-        out->voc_profiles[i] = v1->voc_profiles[i];
+        st->voc_profiles[i] = v1->voc_profiles[i];
     }
 }
 
-static void s1_store_migrate_v2(const s1_store_blob_v2_t *v2, s1_store_blob_t *out) {
-    memset(out, 0, sizeof(*out));
-    out->magic           = S1_STORE_MAGIC;
-    out->version         = S1_STORE_VERSION;
-    out->size            = S1_STORE_SLOT_SIZE;
-    out->seq             = v2->seq;
-    out->bpm             = v2->bpm;
-    out->master_vol      = v2->master_vol;
-    out->master_trim     = v2->master_trim;
-    out->master_mute     = v2->master_mute;
-    out->master_pan      = v2->master_pan;
-    out->song_root_scale = (uint8_t)(0u | ((uint8_t)S1_VOC_SCL_MAJ << 4));
-    out->master_flags    = 0x80u;
+static void s1_store_migrate_v2(const s1_store_blob_v2_t *v2, s1_store_t *st) {
+    st->seq = v2->seq;
+    memset(&st->master, 0, sizeof(st->master));
+    st->master.bpm             = v2->bpm;
+    st->master.master_vol      = v2->master_vol;
+    st->master.master_trim     = v2->master_trim;
+    st->master.master_mute     = v2->master_mute;
+    st->master.master_pan      = v2->master_pan;
+    st->master.song_root_scale = (uint8_t)(0u | ((uint8_t)S1_VOC_SCL_MAJ << 4));
+    st->master.master_flags    = 0x80u;
 
     for (uint8_t f = 0u; f < S1_STORE_FX_V1; f++) {
         for (uint8_t k = 0u; k < S1_FX_PARAMS; k++) {
-            out->master_fx[f][k] = v2->master_fx[f][k];
+            st->master.master_fx[f][k] = v2->master_fx[f][k];
         }
     }
     for (uint8_t f = S1_STORE_FX_V1; f < S1_FX_COUNT; f++) {
         s1_fx_slot_t tmp;
         s1_mixer_reset_fx_slot(&tmp, f);
-        for (uint8_t k = 0u; k < S1_FX_PARAMS; k++) out->master_fx[f][k] = tmp.p[k];
+        for (uint8_t k = 0u; k < S1_FX_PARAMS; k++) st->master.master_fx[f][k] = tmp.p[k];
     }
 
+    memset(st->profiles, 0, sizeof(st->profiles));
     for (uint8_t i = 0u; i < S1_STORE_MAX_PROFILES; i++) {
         const s1_store_profile_v2_t *sp = &v2->profiles[i];
-        s1_store_profile_t *dp = &out->profiles[i];
+        s1_store_profile_t *dp = &st->profiles[i];
         dp->dev_id = sp->dev_id;
         dp->seq    = sp->seq;
         dp->level  = sp->level;
@@ -262,7 +294,7 @@ static void s1_store_migrate_v2(const s1_store_blob_v2_t *v2, s1_store_blob_t *o
             dp->voc_ext[0] = (uint8_t)(0x40u | ovr | 3u);
             dp->voc_ext[1] = 64u;
         }
-        out->voc_profiles[i] = v2->voc_profiles[i];
+        st->voc_profiles[i] = v2->voc_profiles[i];
     }
 }
 
@@ -322,25 +354,23 @@ void s1_store_init(s1_store_t *st, const s1_store_io_t *io) {
     if (!st) return;
     memset(st, 0, sizeof(*st));
     if (io) st->io = *io;
-    st->blob.magic   = S1_STORE_MAGIC;
-    st->blob.version = S1_STORE_VERSION;
-    st->blob.size    = S1_STORE_SLOT_SIZE;
-    st->blob.bpm     = S1_BPM_DEFAULT;
-    st->blob.master_vol      = 220u;
-    st->blob.master_trim     = 200u;
-    st->blob.song_root_scale = (uint8_t)(0u | ((uint8_t)S1_VOC_SCL_MAJ << 4));
-    st->blob.master_flags    = 0x80u;
-    st->ble_enabled          = 1u;
-    st->pad_led_level        = 0u;
-    st->midi_blob.magic      = S1_MIDI_STORE_MAGIC;
-    st->midi_blob.version    = S1_MIDI_STORE_VERSION;
-    st->midi_blob.size       = S1_MIDI_STORE_SLOT_SIZE;
+    st->master.bpm             = S1_BPM_DEFAULT;
+    st->master.master_vol      = 220u;
+    st->master.master_trim     = 200u;
+    st->master.song_root_scale = (uint8_t)(0u | ((uint8_t)S1_VOC_SCL_MAJ << 4));
+    st->master.master_flags    = 0x80u;
+    st->ble_enabled            = 1u;
+    st->pad_led_level          = 0u;
 }
 
 bool s1_store_load(s1_store_t *st) {
     if (!st || !st->io.read) return false;
 
-    s1_store_blob_t cand;
+    union {
+        s1_store_blob_t    v3;
+        s1_store_blob_v2_t v2;
+        s1_store_blob_v1_t v1;
+    } cand;
     bool found = false;
     uint32_t best_seq = 0u;
     uint8_t best_sec = 0u, best_slot = 0u;
@@ -349,11 +379,11 @@ bool s1_store_load(s1_store_t *st) {
         uint32_t base = s1_store_sec_addr(sec);
         for (uint8_t slot = 0; slot < S1_STORE_SLOTS_PER_SEC; slot++) {
             uint32_t off = base + (uint32_t)slot * S1_STORE_SLOT_SIZE;
-            if (st->io.read(off, (uint8_t *)&cand, sizeof(cand), st->io.ctx) != 0) continue;
-            if (!s1_store_blob_valid(&cand)) continue;
-            if (!found || cand.seq >= best_seq) {
-                st->blob  = cand;
-                best_seq  = cand.seq;
+            if (st->io.read(off, (uint8_t *)&cand.v3, sizeof(cand.v3), st->io.ctx) != 0) continue;
+            if (!s1_store_blob_valid(&cand.v3)) continue;
+            if (!found || cand.v3.seq >= best_seq) {
+                store_unpack_blob(st, &cand.v3);
+                best_seq  = cand.v3.seq;
                 best_sec  = sec;
                 best_slot = slot;
                 found     = true;
@@ -362,60 +392,39 @@ bool s1_store_load(s1_store_t *st) {
     }
 
     if (!found) {
-        s1_store_blob_v2_t v2_cand, v2_best;
-        uint32_t v2_seq = 0u;
-        uint8_t v2_sec = 0u, v2_slot = 0u;
-        bool v2_found = false;
-
         for (uint8_t sec = 0; sec < 2u; sec++) {
             uint32_t base = s1_store_sec_addr(sec);
             for (uint8_t slot = 0u; slot < S1_STORE_SLOTS_PER_SEC; slot++) {
                 uint32_t off = base + (uint32_t)slot * S1_STORE_SLOT_SIZE;
-                if (st->io.read(off, (uint8_t *)&v2_cand, sizeof(v2_cand), st->io.ctx) != 0) continue;
-                if (!s1_store_blob_v2_valid(&v2_cand)) continue;
-                if (!v2_found || v2_cand.seq >= v2_seq) {
-                    v2_best  = v2_cand;
-                    v2_seq   = v2_cand.seq;
-                    v2_sec   = sec;
-                    v2_slot  = slot;
-                    v2_found = true;
+                if (st->io.read(off, (uint8_t *)&cand.v2, sizeof(cand.v2), st->io.ctx) != 0) continue;
+                if (!s1_store_blob_v2_valid(&cand.v2)) continue;
+                if (!found || cand.v2.seq >= best_seq) {
+                    s1_store_migrate_v2(&cand.v2, st);
+                    best_seq  = cand.v2.seq;
+                    best_sec  = sec;
+                    best_slot = slot;
+                    found     = true;
                 }
             }
-        }
-        if (v2_found) {
-            s1_store_migrate_v2(&v2_best, &st->blob);
-            best_sec  = v2_sec;
-            best_slot = v2_slot;
-            found     = true;
         }
     }
 
     if (!found) {
-        s1_store_blob_v1_t v1_cand, v1_best;
-        uint32_t v1_seq = 0u;
-        uint8_t v1_sec = 0u;
-        bool v1_found = false;
         uint32_t v1_per_sec = S1_STORE_SECTOR_SIZE / S1_STORE_SLOT_SIZE_V1;
-
         for (uint8_t sec = 0; sec < 2u; sec++) {
             uint32_t base = s1_store_sec_addr(sec);
             for (uint32_t slot = 0u; slot < v1_per_sec; slot++) {
                 uint32_t off = base + slot * S1_STORE_SLOT_SIZE_V1;
-                if (st->io.read(off, (uint8_t *)&v1_cand, sizeof(v1_cand), st->io.ctx) != 0) continue;
-                if (!s1_store_blob_v1_valid(&v1_cand)) continue;
-                if (!v1_found || v1_cand.seq >= v1_seq) {
-                    v1_best  = v1_cand;
-                    v1_seq   = v1_cand.seq;
-                    v1_sec   = sec;
-                    v1_found = true;
+                if (st->io.read(off, (uint8_t *)&cand.v1, sizeof(cand.v1), st->io.ctx) != 0) continue;
+                if (!s1_store_blob_v1_valid(&cand.v1)) continue;
+                if (!found || cand.v1.seq >= best_seq) {
+                    s1_store_migrate_v1(&cand.v1, st);
+                    best_seq  = cand.v1.seq;
+                    best_sec  = sec;
+                    best_slot = (uint8_t)(S1_STORE_SLOTS_PER_SEC - 1u); /* next save rolls to alternate sector */
+                    found     = true;
                 }
             }
-        }
-        if (v1_found) {
-            s1_store_migrate_v1(&v1_best, &st->blob);
-            best_sec  = v1_sec;
-            best_slot = (uint8_t)(S1_STORE_SLOTS_PER_SEC - 1u); /* next save rolls to alternate sector */
-            found     = true;
         }
     }
 
@@ -429,16 +438,16 @@ bool s1_store_load(s1_store_t *st) {
         return false;
     }
 
-    st->has_valid   = 1u;
-    st->active_sec  = best_sec;
-    st->active_slot = best_slot;
-    st->ble_enabled   = ((st->blob.master_flags & 0x80u) && (st->blob.master_flags & 0x02u)) ? 0u : 1u;
-    st->pad_led_level = (st->blob.master_flags & 0x80u) ? (uint8_t)((st->blob.master_flags >> 2) & 3u) : 0u;
+    st->has_valid     = 1u;
+    st->active_sec    = best_sec;
+    st->active_slot   = best_slot;
+    st->ble_enabled   = ((st->master.master_flags & 0x80u) && (st->master.master_flags & 0x02u)) ? 0u : 1u;
+    st->pad_led_level = (st->master.master_flags & 0x80u) ? (uint8_t)((st->master.master_flags >> 2) & 3u) : 0u;
 
     uint32_t max_lru = 0u;
     for (uint8_t i = 0; i < S1_STORE_MAX_PROFILES; i++) {
-        if (st->blob.profiles[i].dev_id != 0ULL && st->blob.profiles[i].seq > max_lru) {
-            max_lru = st->blob.profiles[i].seq;
+        if (st->profiles[i].dev_id != 0ULL && st->profiles[i].seq > max_lru) {
+            max_lru = st->profiles[i].seq;
         }
     }
     st->profile_lru_clock = max_lru;
@@ -448,7 +457,7 @@ bool s1_store_load(s1_store_t *st) {
 static int s1_store_find_profile(const s1_store_t *st, uint64_t dev_id) {
     if (!st || dev_id == 0ULL) return -1;
     for (uint8_t i = 0; i < S1_STORE_MAX_PROFILES; i++) {
-        if (st->blob.profiles[i].dev_id == dev_id) return (int)i;
+        if (st->profiles[i].dev_id == dev_id) return (int)i;
     }
     return -1;
 }
@@ -467,18 +476,18 @@ static int8_t clamp_pan(int8_t p) {
 
 void s1_store_apply_master(const s1_store_t *st, s1_mixer_t *m) {
     if (!st || !m || !st->has_valid) return;
-    m->bpm         = clamp_u16(st->blob.bpm, S1_BPM_MIN, S1_BPM_MAX);
-    m->master_vol  = st->blob.master_vol;
-    m->master_trim = st->blob.master_trim;
-    m->master_mute = st->blob.master_mute ? 1u : 0u;
-    m->master_pan  = clamp_pan(st->blob.master_pan);
-    if (st->blob.master_flags & 0x80u) {
-        uint8_t sr = st->blob.song_root_scale & 0x0Fu;
-        uint8_t ss = (st->blob.song_root_scale >> 4) & 0x0Fu;
+    m->bpm         = clamp_u16(st->master.bpm, S1_BPM_MIN, S1_BPM_MAX);
+    m->master_vol  = st->master.master_vol;
+    m->master_trim = st->master.master_trim;
+    m->master_mute = st->master.master_mute ? 1u : 0u;
+    m->master_pan  = clamp_pan(st->master.master_pan);
+    if (st->master.master_flags & 0x80u) {
+        uint8_t sr = st->master.song_root_scale & 0x0Fu;
+        uint8_t ss = (st->master.song_root_scale >> 4) & 0x0Fu;
         m->song_root   = (sr < 12u) ? sr : 0u;
         m->song_scale  = (ss < S1_VOC_SCL_COUNT) ? ss : (uint8_t)S1_VOC_SCL_MAJ;
-        m->master_mono = (st->blob.master_flags & 0x01u) ? 1u : 0u;
-        m->master_lim  = st->blob.master_lim;
+        m->master_mono = (st->master.master_flags & 0x01u) ? 1u : 0u;
+        m->master_lim  = st->master.master_lim;
     } else {
         m->song_root   = 0u;
         m->song_scale  = S1_VOC_SCL_MAJ;
@@ -490,27 +499,27 @@ void s1_store_apply_master(const s1_store_t *st, s1_mixer_t *m) {
             s1_mixer_reset_fx_slot(&m->master_fx[f], f);
         } else {
             for (uint8_t k = 0; k < S1_FX_PARAMS; k++) {
-                m->master_fx[f].p[k] = st->blob.master_fx[f][k];
+                m->master_fx[f].p[k] = st->master.master_fx[f][k];
             }
         }
     }
-    if (st->blob.reserved1[8] & 0x01u) {
-        int lo = (int8_t)st->blob.reserved1[0];
-        int md = (int8_t)st->blob.reserved1[1];
-        int hi = (int8_t)st->blob.reserved1[2];
+    if (st->master.meq_duck[8] & 0x01u) {
+        int lo = (int8_t)st->master.meq_duck[0];
+        int md = (int8_t)st->master.meq_duck[1];
+        int hi = (int8_t)st->master.meq_duck[2];
         m->master_eq.low_db  = (int8_t)(lo < -12 ? -12 : (lo > 12 ? 12 : lo));
         m->master_eq.mid_db  = (int8_t)(md < -12 ? -12 : (md > 12 ? 12 : md));
         m->master_eq.hi_db   = (int8_t)(hi < -12 ? -12 : (hi > 12 ? 12 : hi));
-        m->master_eq.mid_frq = st->blob.reserved1[3];
+        m->master_eq.mid_frq = st->master.meq_duck[3];
     } else {
         s1_mixer_reset_eq(&m->master_eq);
     }
-    if (st->blob.reserved1[8] & 0x02u) {
-        uint8_t src = st->blob.reserved1[4];
+    if (st->master.meq_duck[8] & 0x02u) {
+        uint8_t src = st->master.meq_duck[4];
         m->duck.src    = (src <= S1_DUCK_SRC_MAX) ? src : 0u;
-        m->duck.depth  = st->blob.reserved1[5];
-        m->duck.thresh = st->blob.reserved1[6];
-        m->duck.rel    = st->blob.reserved1[7];
+        m->duck.depth  = st->master.meq_duck[5];
+        m->duck.thresh = st->master.meq_duck[6];
+        m->duck.rel    = st->master.meq_duck[7];
     } else {
         s1_mixer_reset_duck(&m->duck);
     }
@@ -637,7 +646,7 @@ bool s1_store_apply_channel(s1_store_t *st, s1_mixer_t *m, uint8_t ch, uint64_t 
     int idx = s1_store_find_profile(st, dev_id);
     if (idx < 0) return false;
 
-    s1_store_profile_t *pr = &st->blob.profiles[idx];
+    s1_store_profile_t *pr = &st->profiles[idx];
     c->level = pr->level;
     c->pan   = clamp_pan(pr->pan);
     c->mute  = pr->mute ? 1u : 0u;
@@ -649,7 +658,7 @@ bool s1_store_apply_channel(s1_store_t *st, s1_mixer_t *m, uint8_t ch, uint64_t 
             c->fx[f].p[k] = pr->fx[f][k];
         }
     }
-    unpack_voc(&st->blob.voc_profiles[idx], pr->voc_ext, &c->voc);
+    unpack_voc(&st->voc_profiles[idx], pr->voc_ext, &c->voc);
     pr->seq = ++st->profile_lru_clock;
     return true;
 }
@@ -660,24 +669,24 @@ void s1_store_capture_channel(s1_store_t *st, const s1_mixer_t *m, uint8_t ch, u
     int target = s1_store_find_profile(st, dev_id);
     if (target < 0) {
         for (uint8_t i = 0; i < S1_STORE_MAX_PROFILES; i++) {
-            if (st->blob.profiles[i].dev_id == 0ULL) {
+            if (st->profiles[i].dev_id == 0ULL) {
                 target = (int)i;
                 break;
             }
         }
     }
     if (target < 0) {
-        uint32_t min_seq = st->blob.profiles[0].seq;
+        uint32_t min_seq = st->profiles[0].seq;
         target = 0;
         for (uint8_t i = 1; i < S1_STORE_MAX_PROFILES; i++) {
-            if (st->blob.profiles[i].seq < min_seq) {
-                min_seq = st->blob.profiles[i].seq;
+            if (st->profiles[i].seq < min_seq) {
+                min_seq = st->profiles[i].seq;
                 target = (int)i;
             }
         }
     }
 
-    s1_store_profile_t *pr = &st->blob.profiles[target];
+    s1_store_profile_t *pr = &st->profiles[target];
     const s1_mix_ch_t *c = &m->ch[ch];
     memset(pr, 0, sizeof(*pr));
     pr->dev_id = dev_id;
@@ -694,7 +703,7 @@ void s1_store_capture_channel(s1_store_t *st, const s1_mixer_t *m, uint8_t ch, u
             pr->fx[f][k] = c->fx[f].p[k];
         }
     }
-    pack_voc(&c->voc, &st->blob.voc_profiles[target], pr->voc_ext);
+    pack_voc(&c->voc, &st->voc_profiles[target], pr->voc_ext);
 }
 
 bool s1_store_capture_if_changed(s1_store_t *st, const s1_mixer_t *m, uint8_t ch, uint64_t dev_id) {
@@ -704,13 +713,13 @@ bool s1_store_capture_if_changed(s1_store_t *st, const s1_mixer_t *m, uint8_t ch
     s1_store_voc_t exp_voc;
     int idx = s1_store_find_profile(st, dev_id);
     if (idx >= 0) {
-        exp = st->blob.profiles[idx];
+        exp = st->profiles[idx];
         s1_ch_in_t tmp_in;
         unpack_ch_in(exp.pre_db, exp.in_cfg, &tmp_in);
         exp.pre_db = tmp_in.pre_db;
         exp.in_cfg = pack_ch_in(&tmp_in);
         s1_voc_cfg_t tmp_voc;
-        unpack_voc(&st->blob.voc_profiles[idx], exp.voc_ext, &tmp_voc);
+        unpack_voc(&st->voc_profiles[idx], exp.voc_ext, &tmp_voc);
         pack_voc(&tmp_voc, &exp_voc, exp.voc_ext);
         s1_eq_cfg_t tmp_eq;
         unpack_eq(exp.pad, &tmp_eq);
@@ -766,31 +775,30 @@ bool s1_store_capture_if_changed(s1_store_t *st, const s1_mixer_t *m, uint8_t ch
 }
 
 static void s1_store_capture_master(s1_store_t *st, const s1_mixer_t *m) {
-    st->blob.bpm             = m->bpm;
-    st->blob.master_vol      = m->master_vol;
-    st->blob.master_trim     = m->master_trim;
-    st->blob.master_mute     = m->master_mute ? 1u : 0u;
-    st->blob.master_pan      = m->master_pan;
-    st->blob.song_root_scale = (uint8_t)((m->song_root & 0x0Fu) | ((m->song_scale & 0x0Fu) << 4));
-    st->blob.master_flags    = (uint8_t)(0x80u | (m->master_mono ? 0x01u : 0x00u) |
-                                         (st->ble_enabled ? 0x00u : 0x02u) |
-                                         ((st->pad_led_level & 3u) << 2));
-    st->blob.master_lim      = m->master_lim;
+    st->master.bpm             = m->bpm;
+    st->master.master_vol      = m->master_vol;
+    st->master.master_trim     = m->master_trim;
+    st->master.master_mute     = m->master_mute ? 1u : 0u;
+    st->master.master_pan      = m->master_pan;
+    st->master.song_root_scale = (uint8_t)((m->song_root & 0x0Fu) | ((m->song_scale & 0x0Fu) << 4));
+    st->master.master_flags    = (uint8_t)(0x80u | (m->master_mono ? 0x01u : 0x00u) |
+                                           (st->ble_enabled ? 0x00u : 0x02u) |
+                                           ((st->pad_led_level & 3u) << 2));
+    st->master.master_lim      = m->master_lim;
     for (uint8_t f = 0; f < S1_FX_COUNT; f++) {
         for (uint8_t k = 0; k < S1_FX_PARAMS; k++) {
-            st->blob.master_fx[f][k] = m->master_fx[f].p[k];
+            st->master.master_fx[f][k] = m->master_fx[f].p[k];
         }
     }
-    memset(st->blob.reserved1, 0, sizeof(st->blob.reserved1));
-    st->blob.reserved1[0] = (uint8_t)m->master_eq.low_db;
-    st->blob.reserved1[1] = (uint8_t)m->master_eq.mid_db;
-    st->blob.reserved1[2] = (uint8_t)m->master_eq.hi_db;
-    st->blob.reserved1[3] = m->master_eq.mid_frq;
-    st->blob.reserved1[4] = m->duck.src;
-    st->blob.reserved1[5] = m->duck.depth;
-    st->blob.reserved1[6] = m->duck.thresh;
-    st->blob.reserved1[7] = m->duck.rel;
-    st->blob.reserved1[8] = 0x03u;
+    st->master.meq_duck[0] = (uint8_t)m->master_eq.low_db;
+    st->master.meq_duck[1] = (uint8_t)m->master_eq.mid_db;
+    st->master.meq_duck[2] = (uint8_t)m->master_eq.hi_db;
+    st->master.meq_duck[3] = m->master_eq.mid_frq;
+    st->master.meq_duck[4] = m->duck.src;
+    st->master.meq_duck[5] = m->duck.depth;
+    st->master.meq_duck[6] = m->duck.thresh;
+    st->master.meq_duck[7] = m->duck.rel;
+    st->master.meq_duck[8] = 0x03u;
 }
 
 void s1_store_capture_all(s1_store_t *st, const s1_mixer_t *m, const s1_sched_t *sched) {
@@ -934,12 +942,11 @@ int s1_store_save(s1_store_t *st) {
         }
     }
 
-    st->blob.magic   = S1_STORE_MAGIC;
-    st->blob.version = S1_STORE_VERSION;
-    st->blob.size    = S1_STORE_SLOT_SIZE;
-    st->blob.seq     = st->has_valid ? (st->blob.seq + 1u) : 1u;
-    memset(st->blob.reserved0, 0, sizeof(st->blob.reserved0));
-    st->blob.crc32 = s1_store_crc32(&st->blob, offsetof(s1_store_blob_t, crc32));
+    s1_store_blob_t blob;
+    uint32_t next_seq = st->has_valid ? (st->seq + 1u) : 1u;
+    store_pack_blob(st, &blob);
+    blob.seq   = next_seq;
+    blob.crc32 = s1_store_crc32(&blob, offsetof(s1_store_blob_t, crc32));
 
     uint32_t sec_off  = s1_store_sec_addr(target_sec);
     uint32_t slot_off = sec_off + (uint32_t)target_slot * S1_STORE_SLOT_SIZE;
@@ -951,18 +958,19 @@ int s1_store_save(s1_store_t *st) {
         rc = st->io.erase4k(sec_off, st->io.ctx);
     }
     if (rc == 0) {
-        rc = st->io.write(slot_off, (const uint8_t *)&st->blob, sizeof(st->blob), st->io.ctx);
+        rc = st->io.write(slot_off, (const uint8_t *)&blob, sizeof(blob), st->io.ctx);
     }
     if (st->io.after_write) st->io.after_write(st->io.ctx);
     if (rc != 0) return -2;
 
-    const uint8_t *raw = (const uint8_t *)&st->blob;
+    const uint8_t *raw = (const uint8_t *)&blob;
     uint8_t vbuf[64];
     for (uint32_t pos = 0; pos < S1_STORE_SLOT_SIZE; pos += sizeof(vbuf)) {
         if (st->io.read(slot_off + pos, vbuf, sizeof(vbuf), st->io.ctx) != 0) return -3;
         if (memcmp(vbuf, raw + pos, sizeof(vbuf)) != 0) return -4;
     }
 
+    st->seq         = next_seq;
     st->has_valid   = 1u;
     st->active_sec  = target_sec;
     st->active_slot = target_slot;
@@ -1119,12 +1127,12 @@ static bool s1_midi_blob_valid(const s1_midi_store_blob_t *b) {
 static int s1_store_find_midi_profile(const s1_store_t *st, uint64_t dev_id) {
     if (!st || dev_id == 0ULL) return -1;
     for (uint8_t i = 0u; i < S1_STORE_MAX_PROFILES; i++) {
-        if (st->midi_blob.profiles[i].dev_id == dev_id) return (int)i;
+        if (st->midi_profiles[i].dev_id == dev_id) return (int)i;
     }
     return -1;
 }
 
-static void pack_midi_profile(const s1_midi_dev_cfg_t *c, s1_midi_store_profile_t *pr) {
+static void pack_midi_profile(const s1_midi_dev_cfg_t *c, s1_midi_ram_profile_t *pr) {
     pr->ch    = c->ch & 0x0Fu;
     pr->cable = c->cable & 0x0Fu;
     pr->vel   = (c->vel < 1u) ? 1u : ((c->vel > 127u) ? 127u : c->vel);
@@ -1150,7 +1158,7 @@ static void pack_midi_profile(const s1_midi_dev_cfg_t *c, s1_midi_store_profile_
     }
 }
 
-static void unpack_midi_profile(const s1_midi_store_profile_t *pr, s1_midi_dev_cfg_t *c) {
+static void unpack_midi_profile(const s1_midi_ram_profile_t *pr, s1_midi_dev_cfg_t *c) {
     s1_midi_dev_cfg_default(c);
     if (!pr || !(pr->flags & 0x80u)) return;
     c->ch           = pr->ch & 0x0Fu;
@@ -1173,6 +1181,24 @@ static void unpack_midi_profile(const s1_midi_store_profile_t *pr, s1_midi_dev_c
     }
 }
 
+static void store_unpack_midi_blob(s1_store_t *st, const s1_midi_store_blob_t *b) {
+    st->midi_seq = b->seq;
+    for (uint8_t i = 0u; i < S1_STORE_MAX_PROFILES; i++) {
+        memcpy(&st->midi_profiles[i], &b->profiles[i], sizeof(st->midi_profiles[i]));
+    }
+}
+
+static void store_pack_midi_blob(const s1_store_t *st, s1_midi_store_blob_t *b) {
+    memset(b, 0, sizeof(*b));
+    b->magic   = S1_MIDI_STORE_MAGIC;
+    b->version = S1_MIDI_STORE_VERSION;
+    b->size    = S1_MIDI_STORE_SLOT_SIZE;
+    b->seq     = st->midi_seq;
+    for (uint8_t i = 0u; i < S1_STORE_MAX_PROFILES; i++) {
+        memcpy(&b->profiles[i], &st->midi_profiles[i], sizeof(st->midi_profiles[i]));
+    }
+}
+
 bool s1_store_load_midi(s1_store_t *st) {
     if (!st || !st->io.read) return false;
     s1_midi_store_blob_t cand;
@@ -1187,24 +1213,22 @@ bool s1_store_load_midi(s1_store_t *st) {
             if (st->io.read(off, (uint8_t *)&cand, sizeof(cand), st->io.ctx) != 0) continue;
             if (!s1_midi_blob_valid(&cand)) continue;
             if (!found || cand.seq >= best_seq) {
-                st->midi_blob = cand;
-                best_seq      = cand.seq;
-                best_sec      = sec;
-                best_slot     = slot;
-                found         = true;
+                store_unpack_midi_blob(st, &cand);
+                best_seq  = cand.seq;
+                best_sec  = sec;
+                best_slot = slot;
+                found     = true;
             }
         }
     }
 
     if (!found) {
-        memset(&st->midi_blob, 0, sizeof(st->midi_blob));
-        st->midi_blob.magic   = S1_MIDI_STORE_MAGIC;
-        st->midi_blob.version = S1_MIDI_STORE_VERSION;
-        st->midi_blob.size    = S1_MIDI_STORE_SLOT_SIZE;
-        st->midi_valid        = 0u;
-        st->midi_active_sec   = 0u;
-        st->midi_active_slot  = 0u;
-        st->midi_lru_clock    = 0u;
+        memset(st->midi_profiles, 0, sizeof(st->midi_profiles));
+        st->midi_seq         = 0u;
+        st->midi_valid       = 0u;
+        st->midi_active_sec  = 0u;
+        st->midi_active_slot = 0u;
+        st->midi_lru_clock   = 0u;
         return false;
     }
 
@@ -1213,9 +1237,9 @@ bool s1_store_load_midi(s1_store_t *st) {
     st->midi_active_slot = best_slot;
     uint32_t max_lru = 0u;
     for (uint8_t i = 0u; i < S1_STORE_MAX_PROFILES; i++) {
-        if (st->midi_blob.profiles[i].dev_id != 0ULL &&
-            st->midi_blob.profiles[i].seq > max_lru) {
-            max_lru = st->midi_blob.profiles[i].seq;
+        if (st->midi_profiles[i].dev_id != 0ULL &&
+            st->midi_profiles[i].seq > max_lru) {
+            max_lru = st->midi_profiles[i].seq;
         }
     }
     st->midi_lru_clock = max_lru;
@@ -1228,7 +1252,7 @@ bool s1_store_apply_midi(s1_store_t *st, s1_midi_ctrl_t *mc, uint8_t port, uint6
     if (!st || dev_id == 0ULL) return false;
     int idx = s1_store_find_midi_profile(st, dev_id);
     if (idx < 0) return false;
-    s1_midi_store_profile_t *pr = &st->midi_blob.profiles[idx];
+    s1_midi_ram_profile_t *pr = &st->midi_profiles[idx];
     unpack_midi_profile(pr, &mc->port[port].cfg);
     pr->seq = ++st->midi_lru_clock;
     return true;
@@ -1239,23 +1263,23 @@ void s1_store_capture_midi(s1_store_t *st, const s1_midi_ctrl_t *mc, uint8_t por
     int target = s1_store_find_midi_profile(st, dev_id);
     if (target < 0) {
         for (uint8_t i = 0u; i < S1_STORE_MAX_PROFILES; i++) {
-            if (st->midi_blob.profiles[i].dev_id == 0ULL) {
+            if (st->midi_profiles[i].dev_id == 0ULL) {
                 target = (int)i;
                 break;
             }
         }
     }
     if (target < 0) {
-        uint32_t min_seq = st->midi_blob.profiles[0].seq;
+        uint32_t min_seq = st->midi_profiles[0].seq;
         target = 0;
         for (uint8_t i = 1u; i < S1_STORE_MAX_PROFILES; i++) {
-            if (st->midi_blob.profiles[i].seq < min_seq) {
-                min_seq = st->midi_blob.profiles[i].seq;
+            if (st->midi_profiles[i].seq < min_seq) {
+                min_seq = st->midi_profiles[i].seq;
                 target = (int)i;
             }
         }
     }
-    s1_midi_store_profile_t *pr = &st->midi_blob.profiles[target];
+    s1_midi_ram_profile_t *pr = &st->midi_profiles[target];
     memset(pr, 0, sizeof(*pr));
     pr->dev_id = dev_id;
     pr->seq    = ++st->midi_lru_clock;
@@ -1264,13 +1288,13 @@ void s1_store_capture_midi(s1_store_t *st, const s1_midi_ctrl_t *mc, uint8_t por
 
 bool s1_store_capture_midi_if_changed(s1_store_t *st, const s1_midi_ctrl_t *mc, uint8_t port, uint64_t dev_id) {
     if (!st || !mc || port >= S1_MIDI_PORTS || dev_id == 0ULL) return false;
-    s1_midi_store_profile_t exp, cur;
+    s1_midi_ram_profile_t exp, cur;
     memset(&exp, 0, sizeof(exp));
     memset(&cur, 0, sizeof(cur));
     int idx = s1_store_find_midi_profile(st, dev_id);
     if (idx >= 0) {
         s1_midi_dev_cfg_t tmp;
-        unpack_midi_profile(&st->midi_blob.profiles[idx], &tmp);
+        unpack_midi_profile(&st->midi_profiles[idx], &tmp);
         pack_midi_profile(&tmp, &exp);
     } else {
         s1_midi_dev_cfg_t def;
@@ -1278,7 +1302,7 @@ bool s1_store_capture_midi_if_changed(s1_store_t *st, const s1_midi_ctrl_t *mc, 
         pack_midi_profile(&def, &exp);
     }
     pack_midi_profile(&mc->port[port].cfg, &cur);
-    if (memcmp(&exp.ch, &cur.ch, sizeof(s1_midi_store_profile_t) - offsetof(s1_midi_store_profile_t, ch)) == 0) {
+    if (memcmp(&exp.ch, &cur.ch, sizeof(s1_midi_ram_profile_t) - offsetof(s1_midi_ram_profile_t, ch)) == 0) {
         return false;
     }
     s1_store_capture_midi(st, mc, port, dev_id);
@@ -1323,12 +1347,11 @@ int s1_store_save_midi(s1_store_t *st) {
         }
     }
 
-    st->midi_blob.magic   = S1_MIDI_STORE_MAGIC;
-    st->midi_blob.version = S1_MIDI_STORE_VERSION;
-    st->midi_blob.size    = S1_MIDI_STORE_SLOT_SIZE;
-    st->midi_blob.seq     = st->midi_valid ? (st->midi_blob.seq + 1u) : 1u;
-    memset(st->midi_blob.reserved, 0, sizeof(st->midi_blob.reserved));
-    st->midi_blob.crc32   = s1_store_crc32(&st->midi_blob, offsetof(s1_midi_store_blob_t, crc32));
+    s1_midi_store_blob_t mblob;
+    uint32_t next_seq = st->midi_valid ? (st->midi_seq + 1u) : 1u;
+    store_pack_midi_blob(st, &mblob);
+    mblob.seq   = next_seq;
+    mblob.crc32 = s1_store_crc32(&mblob, offsetof(s1_midi_store_blob_t, crc32));
 
     uint32_t sec_off  = s1_midi_sec_addr(target_sec);
     uint32_t slot_off = sec_off + (uint32_t)target_slot * S1_MIDI_STORE_SLOT_SIZE;
@@ -1340,18 +1363,19 @@ int s1_store_save_midi(s1_store_t *st) {
         rc = st->io.erase4k(sec_off, st->io.ctx);
     }
     if (rc == 0) {
-        rc = st->io.write(slot_off, (const uint8_t *)&st->midi_blob, sizeof(st->midi_blob), st->io.ctx);
+        rc = st->io.write(slot_off, (const uint8_t *)&mblob, sizeof(mblob), st->io.ctx);
     }
     if (st->io.after_write) st->io.after_write(st->io.ctx);
     if (rc != 0) return -2;
 
-    const uint8_t *raw = (const uint8_t *)&st->midi_blob;
+    const uint8_t *raw = (const uint8_t *)&mblob;
     uint8_t vbuf[64];
     for (uint32_t pos = 0u; pos < S1_MIDI_STORE_SLOT_SIZE; pos += sizeof(vbuf)) {
         if (st->io.read(slot_off + pos, vbuf, sizeof(vbuf), st->io.ctx) != 0) return -3;
         if (memcmp(vbuf, raw + pos, sizeof(vbuf)) != 0) return -4;
     }
 
+    st->midi_seq           = next_seq;
     st->midi_valid         = 1u;
     st->midi_active_sec    = target_sec;
     st->midi_active_slot   = target_slot;
