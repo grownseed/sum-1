@@ -179,12 +179,12 @@
             <figure class="shot-card">
               <button class="shot-btn" type="button" data-lightbox data-pixel="true"
                       data-src="assets/screenshots/sim-glo.png?v=v0.10.0"
-                      data-caption="GLO Settings — live USB, Wi-Fi (sum1.local), and BLE endpoints plus 7 settings rows.">
+                      data-caption="GLO Settings — live USB, Wi-Fi (sum1.local), and BLE endpoints plus 8 settings rows including BLE DEV controller pairing.">
                 <img src="assets/screenshots/sim-glo.png?v=v0.10.0" width="720" height="720" alt="SUM-1 GLO settings screen">
               </button>
               <figcaption>
                 <strong>GLO Settings &amp; USB Tech</strong>
-                Press <kbd>GLO</kbd> once for Settings (live endpoints, 7 options, 4-bar STA RSSI meter), a second time for <strong>USB Tech</strong> (device names, packet/error stats, and live mini L/R meters), and a third time (or <kbd>HOME</kbd>) to return.
+                Press <kbd>GLO</kbd> once for Settings (live endpoints, 8 options including <code>BLE DEV</code> Bluetooth MIDI controller pairing, 4-bar STA RSSI meter), a second time for <strong>USB Tech</strong> (device names, packet/error stats, and live mini L/R meters), and a third time (or <kbd>HOME</kbd>) to return.
               </figcaption>
             </figure>
           </div>
@@ -216,7 +216,7 @@
                 <tr><td><kbd>EDIT</kbd></td><td>Cycle <code>1/2 KEY</code> &rarr; <code>2/2 DUCK</code> &rarr; exit (hold resets page)</td><td>Cycle <code>1/2 KEY</code> &rarr; <code>2/2 IN</code> &rarr; exit (hold resets page)</td></tr>
                 <tr><td><kbd>PRESETS</kbd> knob</td><td>Tempo (40&ndash;240 BPM)</td><td>Same</td></tr>
                 <tr><td><kbd>SEQ</kbd> / <kbd>ARP</kbd></td><td><kbd>SEQ</kbd>: toggle USB-MIDI Controller screen; <kbd>ARP</kbd>: tap = tap tempo, hold = start/stop clock</td><td>Same</td></tr>
-                <tr><td><kbd>SAVE</kbd></td><td>Save BPM, Master, Quick Mix Scenes &amp; up to 16 USB device profiles to flash</td><td>Same</td></tr>
+                <tr><td><kbd>SAVE</kbd></td><td>Save BPM, Master, Quick Mix Scenes, BLE toggle/<code>LAST</code> bond &amp; up to 16 USB device profiles to flash</td><td>Same</td></tr>
                 <tr><td><kbd>OCT&minus;</kbd> / <kbd>OCT+</kbd></td><td><kbd>OCT&minus;</kbd>: FX Bypass (tap latch / hold A-B peek); <kbd>OCT+</kbd>: smooth Master fade</td><td>Same (or Vocoder octave <code>&minus;1..+1</code> in <code>LFO</code> mode)</td></tr>
                 <tr><td><kbd>GLO</kbd> / <kbd>HOME</kbd></td><td><kbd>GLO</kbd>: Settings &rarr; USB Tech &rarr; Home; <kbd>HOME</kbd>: tap for Master &amp; Mix Levels, hold (<code>&ge;350 ms</code>) to peek USB device names</td><td>Same</td></tr>
               </tbody>
@@ -370,7 +370,7 @@
           <ul>
             <li><strong>Port mapping:</strong> Hub port 1 &rarr; <code>CH1</code> &hellip; port 4 &rarr; <code>CH4</code>. Unplugging mutes only that channel; plugging in resumes automatically after a ~0.1 s one-time hub port reset.</li>
             <li><strong>Manual save (<kbd>SAVE</kbd>):</strong> Settings persist only when you press <kbd>SAVE</kbd> (bright amber LED when unsaved changes exist), so flash writes never interrupt audio.</li>
-            <li><strong>What is saved:</strong> BPM, Master controls/EQ/Ducker/FX, Quick Mix Scenes 1 &amp; 2, BLE-MIDI toggle, SMK-37 <code>PAD LED</code> brightness, and up to <strong>16 remembered USB device profiles</strong> (volume, pan, mute, solo, Input Strip, 3-band EQ, channel key override, 16 FX, and vocoder settings), recognized by USB ID even across different ports.</li>
+            <li><strong>What is saved:</strong> BPM, Master controls/EQ/Ducker/FX, Quick Mix Scenes 1 &amp; 2, BLE-MIDI toggle, the remembered <strong><code>LAST</code> BLE-MIDI Central controller</strong> (with bond keys), SMK-37 <code>PAD LED</code> brightness, and up to <strong>16 remembered USB device profiles</strong> (volume, pan, mute, solo, Input Strip, 3-band EQ, channel key override, 16 FX, and vocoder settings), recognized by USB ID even across different ports.</li>
           </ul>
         </section>
 
@@ -398,6 +398,7 @@
           <p>Connect a DAW, iPad synth, or MIDI controller over <strong>BLE-MIDI</strong> (while mixing USB Host audio), <strong>USB-Device MIDI</strong> (<code>DEVICE (PC)</code>), or <strong>FM-1 3.5 mm TRS MIDI IN</strong> (SMK-37 has TRS OUT only); BBS SysEx stays muted unless BBS is connected:</p>
           <ul>
             <li><strong>MIDI Out:</strong> <code>SEQ</code> notes, CCs, Pitch/Mod wheels, Sustain, Program Change, and 24 PPQN Clock (<code>MASTER (TX)</code>) mirror out wirelessly/over USB-C.</li>
+            <li><strong>Direct Controller Pairing (BLE-MIDI Central, <code>GLO &rarr; BLE DEV</code>):</strong> Scan for and pair directly with external Bluetooth MIDI pad controllers, keyboards, pedals, or another SUM-1 &mdash; no phone or adapter needed. Supports Just Works and a global 6-digit Passkey overlay, remembers the <code>LAST</code> controller (with bond keys) for auto-reconnect when you press <kbd>SAVE</kbd>, and offers <code>PERIPHERAL (ADV)</code> to switch back to phone/BBS mode. SUM-1 keeps one active BLE link at a time; during active Wi-Fi <code>REC</code>, foreground scanning pauses automatically (<code>SCAN PAUSED (REC)</code>) while already-connected controllers stay linked.</li>
             <li><strong>Direct Target CCs (Ch 11&ndash;15):</strong> <code>CH 11</code> = Master, <code>CH 12&ndash;15</code> = CH1&ndash;CH4. Send FX <code>K1</code> amounts (<code>CC 42&ndash;57</code>: LP&ndash;FB; track-only <code>55&ndash;57</code> ignored on Master) and Mixer/EQ (<code>CC 85&ndash;93</code>: Vol/Trim, Pan, Mute, Solo*, FX Bypass, EQ Low/Mid/High <code>64=0dB</code>, Mid Freq) directly without altering Ch 16 selection. Notes and other CCs on Ch 1&ndash;15 still bridge normally to hub synths/TRS Out (or play Vocoder fallback).</li>
             <li><strong>Ch 16 In (Selected Target, Fixed Remote &amp; Vocoder):</strong> <code>CC 80&ndash;84</code> (<code>&ge;64</code>) selects Master/CH1&ndash;4 for <code>CC 42&ndash;57</code> &amp; <code>85&ndash;93</code>; Notes + <code>CC#64</code> play Vocoder; <code>PC 0/1</code> recalls Quick Mix Scenes 1/2; <code>CC 20&ndash;23</code> CH1&ndash;4 level, <code>24&ndash;27</code> pan, <code>28&ndash;31</code> mute, <code>102&ndash;105</code> solo, <code>106&ndash;109</code> FX bypass; <code>CC 7/10/11/12/14/15</code> Master vol/pan/trim/FX-bypass/mute/fade; <code>CC 9</code> Tap Tempo.</li>
           </ul>
@@ -439,7 +440,8 @@
                 <tr><td><strong>USB POLL</strong></td><td><code>BULK-EMU</code> / <code>ISO</code></td><td>Capture scheduling method &mdash; leave on <code>BULK-EMU</code>.</td></tr>
                 <tr><td><strong>USB RESCAN</strong></td><td>action</td><td>Manual fallback to restart USB device detection.</td></tr>
                 <tr><td><strong>WIFI</strong></td><td><code>OFF</code> / <code>SOFTAP</code> / <code>STA</code></td><td>Off, local hotspot, or join saved Wi-Fi network (<code>sum1.local</code>). Configure credentials once via BBS <strong>Setup</strong>.</td></tr>
-                <tr><td><strong>BLE MIDI</strong></td><td><code>OFF</code> / <code>ADV</code> / <code>CONNECTED</code></td><td>Bluetooth LE MIDI radio (<code>SUM-1 XXXX</code>). Persisted with <kbd>SAVE</kbd>.</td></tr>
+                <tr><td><strong>BLE MIDI</strong></td><td><code>OFF</code> / <code>ADV</code> / <code>CONNECTED</code></td><td>Bluetooth LE MIDI radio (Peripheral <code>SUM-1 XXXX</code> &amp; Central roles). Persisted with <kbd>SAVE</kbd>.</td></tr>
+                <tr><td><strong>BLE DEV</strong></td><td><code>SCAN / PAIR &gt;</code> / <code>L:&lt;name&gt;</code> / <code>&gt;&lt;peer&gt;</code></td><td>Open <strong><code>BLE DEVICES</code></strong> to scan &amp; pair directly with external BLE-MIDI controllers (Central mode, Just Works + 6-digit Passkey), switch back to <code>PERIPHERAL (ADV)</code>, or manage/forget <code>LAST</code> (<kbd>OCT&minus;</kbd> back, <kbd>REC</kbd> forget; saved with <kbd>SAVE</kbd>).</td></tr>
                 <tr><td><strong>DAC OUT</strong></td><td><code>ON (3.5MM)</code> / <code>MUTED</code></td><td>Master switch for the 3.5 mm headphone/line output.</td></tr>
                 <tr><td><strong>MIDI CLK</strong></td><td><code>MASTER (TX)</code> / <code>EXT SYNC</code> / <code>OFF</code></td><td>Master 24 PPQN clock out (default), sync to external BLE/USB-Device MIDI clock, or off.</td></tr>
                 <tr><td><strong>PAD LED</strong> <small>(SMK-37)</small></td><td><code>HIGH</code> / <code>MED (50%)</code> / <code>LOW (25%)</code> / <code>OFF</code></td><td>RGB pad brightness to reduce power draw. Persisted with <kbd>SAVE</kbd>.</td></tr>

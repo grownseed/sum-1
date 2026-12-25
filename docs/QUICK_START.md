@@ -18,6 +18,7 @@
 - Up to **4 USB audio sources mixed together**, live.
 - **Volume, left/right position and effects** (echo, overdrive, filters…) for each source.
 - **Keep other gear in time or play synths:** SUM-1 sends BPM clock to USB-MIDI gear (plus TRS MIDI Out on SMK-37) and includes a 4-port **USB-MIDI Controller** mode (**SEQ**) with CC banks, Program Change, Hold, and Layer.
+- **Pair wireless MIDI controllers directly (`GLO → BLE DEV`):** Connect external Bluetooth MIDI pad controllers, keyboards, pedals, or another SUM-1 with no phone or extra cables needed (press **`SAVE`** to remember and auto-reconnect on boot).
 - **Record lossless multitrack WAV stems & monitor live in your browser:** Open BBS over Wi-Fi or USB-C NCM to stream uncompressed 44.1 kHz / 16-bit stems (`REC` deck, single `.wav` or `.zip` bundle) and audition any bus live (`🎧 Mon`).
 
 ## Before you start

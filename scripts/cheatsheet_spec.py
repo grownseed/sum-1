@@ -52,7 +52,7 @@ FM1_SPEC = {
                 "[K:HOME]",
                 "From `SEQ` / `GLO` / `USB TECH`: returns to `MIXER`. On `MIXER`: **tap** resets scope to `MST` + `MIX LEVELS` (exits Vocoder / EDIT); **hold** (`≥ 350 ms`) peeks USB device names across `CH1–CH4` without resetting scope.",
             ),
-            ("[K:SAVE]", "Saves BPM, Master, Quick Mix Scenes, BLE toggle, 16 audio profiles & 16 MIDI profiles to flash from any screen."),
+            ("[K:SAVE]", "Saves BPM, Master, Quick Mix Scenes, BLE toggle/bond, 16 audio profiles & 16 MIDI profiles to flash from any screen."),
             ("[K:MASTER] (pot)", "Physical potentiometer — always sets the 3.5 mm headphone/line output level."),
             (
                 "[K:ARP]",
@@ -235,7 +235,7 @@ FM1_SPEC = {
     ],
     "footnote": (
         "Tapping `E5`/`F5`/`G5` from `MST` jumps to the 1st active ch. `GLO`: [K:PRESETS]/[K:K1] scrolls, [K:SELECT]/[K:K2]/[K:SEL]/[K:OCT−/+] edits (`MIDI CLK`: `MASTER`/`EXT SYNC`/`OFF`). "
-        "BLE & USB-Device MIDI mirror `SEQ` out and accept Ch 1–15 hub bridge / Vocoder fallback + Ch 16 mixer/scene remote & Vocoder."
+        "BLE-MIDI (Peripheral + Central direct controller pairing via `GLO → BLE DEV`) & USB-Device MIDI mirror `SEQ` out and accept Ch 1–15 hub bridge / Vocoder fallback + Ch 16 mixer/scene remote & Vocoder."
     ),
     "md_intro": "Quick reference for every button, key, knob, and screen on the **M-VAVE FM-1**.\nAlso see the [User Guide](USER_GUIDE.md), [SMK-37 Cheatsheet](CHEATSHEET_SMK37.md), and [1-Page Printable PDF](https://sum-1.io/assets/sum1-fm1-cheatsheet.pdf).",
     "md_ascii_flow": (
@@ -308,7 +308,7 @@ SMK37_SPEC = {
                 "[K:PATCH] (`HOME`)",
                 "From `SEQ` / `GLO` / `USB TECH`: returns to `MIXER`. On `MIXER`: tap resets scope to `MST` + `MIX LEVELS`; **hold** (`≥ 350 ms`) peeks USB device names; **hold** [K:PATCH] **+ pad 9 or 10** for Quick Mix Scenes 1–2 without resetting scope.",
             ),
-            ("[K:BT] (`SAVE`)", "Saves BPM, Master, Quick Mix Scenes, BLE toggle, 16 audio profiles & 16 MIDI profiles to flash from any screen."),
+            ("[K:BT] (`SAVE`)", "Saves BPM, Master, Quick Mix Scenes, BLE toggle/bond, 16 audio profiles & 16 MIDI profiles to flash from any screen."),
             ("[K:K1] (encoder)", "Virtual **MASTER** volume — always sets the 3.5 mm main output volume."),
             (
                 "**F1–F4 +** [K:FADER BANK]",

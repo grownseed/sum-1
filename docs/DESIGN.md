@@ -399,7 +399,7 @@ Details and commands are in [DEVELOPMENT.md](DEVELOPMENT.md). In short:
 | `src/platform/wl82/sum1_wl82.c` | Shared WL82 bring-up, TIMER5/ALNK0 ISRs, DAC/CPU1 DSP, Wi-Fi OTA commit, boot guard, TFT glue |
 | `src/platform/wl82/s1_usb_host.h` | Multi-device host: hub enumeration, port polling/hot-plug, SOF-paced round-robin IN scheduler, USB-MIDI TX, DRP role switching |
 | `src/platform/wl82/s1_ble_fm1.h`, `ble/*` | Clean-room MPL-2.0 BLE-MIDI stack (`BLE_CENTRAL=1`: Peripheral `SUM-1 XXXX` + Central scanner/GATT client/SMP initiator), IRQ 45/29 prio 2, `rf_share.h` coexistence |
-| `src/midi/s1_ble_ctrl.[ch]` | Portable MPL-2.0 BLE Central manager (AD parser, RSSI sorting, `LAST` RPA reconnect, MITM/KEY recovery, Wi-Fi `REC` scan pause, 70 B flash store) |
+| `src/midi/s1_ble_ctrl.[ch]` | Portable MPL-2.0 BLE Central manager (AD parser, discovery-order scan list with smoothed RSSI, `LAST` RPA reconnect, MITM/KEY recovery, Wi-Fi `REC` scan pause, 70 B flash store) |
 | `src/midi/s1_midi_ctrl.[ch]`, `s1_midi_in.[ch]` | 4-port `SEQ` controller engine (`FL_AUTO`) and standard MIDI-In router (Ch 16 mixer/scene remote, Vocoder play, Ch 1–15 hub/TRS bridge, `EXT SYNC` clock) |
 | `src/platform/wl82/s1_wifi_fm1.h` | Cooperative Wi-Fi STA/SoftAP, mDNS, UDP debug/OTA, HTTP/WS server |
 | `src/platform/wl82/s1_libc.c`, `s1_softfp.c`, `freestanding/`, `sum1_wl82.ld`, `sum1_smk37.ld` | Minimal freestanding libc/soft-float runtime, headers and per-board linker scripts |
