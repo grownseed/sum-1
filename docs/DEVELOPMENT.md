@@ -56,7 +56,7 @@ Outputs in `build/fm1/` (and `build/smk37-{elite,pro,mke}/`):
 
 Size & safety guards enforced by `scripts/build_fwsc.py`: `-DS1_NO_WIFI_OTA=1` is
 passed on WL82 builds to free `.ram_text` and RAM for the **136 KiB** lossless
-recorder ring buffer; `.bss` must end below `0x01c74000`, `.ram_text` must fit
+recorder ring buffer; `.bss` must end below `_guard0` (`0x01c7a000`), `.ram_text` must fit
 within `24,576 B`, FM-1 `sum1.bin` must fit in its `581,564 B` (143-sector) slot,
 and SMK-37 `sum1.bin` stays within its `65`-sector (`266,240 B`) slot budget
 (aided by `-fdata-sections` and `-Oz` on non-DSP sources).

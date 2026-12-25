@@ -475,9 +475,10 @@ def main() -> int:
     if sym_addr("_start") != APP_XIP:
         raise SystemExit(f"ERROR: _start != {APP_XIP:#x}")
     bss_end = sym_addr("_bss_end")
-    if bss_end > 0x01C74000:
-        raise SystemExit(f"ERROR: .bss ends at {bss_end:#x}, past _guard0 (0x01C74000)")
-    print(f"      .bss end: {bss_end:#x} (OK < 0x01c74000)")
+    guard0 = sym_addr("_guard0")
+    if bss_end > guard0:
+        raise SystemExit(f"ERROR: .bss ends at {bss_end:#x}, past _guard0 ({guard0:#x})")
+    print(f"      .bss end: {bss_end:#x} (OK < {guard0:#x}, {(guard0 - bss_end) / 1024:.1f} KiB free)")
     rt_size = rt_bin.stat().st_size
     if rt_size > 0x6000:
         raise SystemExit(f"ERROR: .ram_text size {rt_size} B exceeds 24,576 B RAMTEXT limit")

@@ -61,7 +61,7 @@ recover at any time, and shared chip-level code cleanly separated from board I/O
 | **No 5 V VBUS output**, passive `Rd` CC pull-downs | Hubs need external 5 V — see [§3](#3-usb-power-and-hub-requirements). |
 | Each input device has **its own clock** | One drift-locked resampler per channel before mixing. |
 | The port is **Host or Device**, never both | The mixer cannot also appear as a USB audio interface on a computer; live zero-latency hardware output is the 3.5 mm DAC, while lossless 44.1 kHz PCM stems & ~80 ms browser monitoring stream over Wi-Fi / USB-C NCM via `/api/rec`. |
-| ~27 KiB+ RAM headroom (`.bss end < 0x01c74000`) | Ring sizes, echo buffer (16384 × 16-bit), FX state, and the **136 KiB** (`139,264 B`) wireless recorder PCM ring are budgeted tightly (reclaimed in part by `-DS1_NO_WIFI_OTA=1`); `build_fwsc.py` fails the build if `.bss` reaches `0x01c74000` or `.ram_text` exceeds `24,576 B`. |
+| ~148 KiB+ RAM headroom (`.bss end < 0x01c7a000`) | Ring sizes, echo buffer (16384 × 16-bit), FX state, and the **136 KiB** (`139,264 B`) wireless recorder PCM ring sit inside the 456 KiB RAM map (reclaimed via the 20-row banded TFT renderer, right-sized stacks/buffers, and `-DS1_NO_WIFI_OTA=1`); `build_fwsc.py` fails the build if `.bss` reaches `_guard0` (`0x01c7a000`) or `.ram_text` exceeds `24,576 B`. |
 
 ## 3. USB power and hub requirements
 

@@ -965,7 +965,7 @@
             <div class="info-content">
               <p>Devices are matched by a 64-bit USB fingerprint (with hub port as a tie-breaker for identical devices
                 without unique serial numbers). Pressing <kbd>SAVE</kbd> stores BPM, Master, Quick Mix Scenes, BLE
-                toggle, and 16 channel profiles without interrupting audio.</p>
+                toggle + paired BLE controller bond, and 16 channel profiles without interrupting audio.</p>
             </div>
           </div>
 
@@ -1279,8 +1279,8 @@
               </div>
               <div>
                 <dt>Flash memory (<code>SAVE</code>)</dt>
-                <dd>Saves BPM, Master, 2 Quick Mix Scenes, BLE toggle, and up to 16 remembered USB device profiles
-                  (64-bit USB ID + hub-port tie-breaker) without audio dropouts</dd>
+                <dd>Saves BPM, Master, 2 Quick Mix Scenes, BLE toggle &amp; paired BLE controller bond, and up to 16
+                  remembered USB device profiles (64-bit USB ID + hub-port tie-breaker) without audio dropouts</dd>
               </div>
             </dl>
           </article>
@@ -1292,8 +1292,10 @@
                 <dt>Tempo &amp; MIDI control</dt>
                 <dd><code>40&ndash;240 BPM</code> (<code>PRESETS</code>/<code>K4</code>, <code>ARP</code> tap tempo, hold
                   <code>ARP</code> or SMK-37 <code>SEQ</code> pad 7 for 24 PPQN clock, plus optional <code>EXT SYNC</code>);
-                  <code>SEQ</code> 4-port USB-MIDI Controller + bidirectional BLE-MIDI &amp; USB-Device MIDI Out/In (Ch 16
-                  mixer/scene remote, Vocoder play, Ch 1&ndash;15 hub/TRS bridge) + 3.5 mm TRS MIDI Out on SMK-37</dd>
+                  <code>SEQ</code> 4-port USB-MIDI Controller + bidirectional BLE-MIDI (Peripheral <code>SUM-1 XXXX</code>
+                  &amp; Central direct controller pairing via <code>GLO &rarr; BLE DEV</code>, including wireless
+                  clock/transport sync) &amp; USB-Device MIDI Out/In (Ch 16 mixer/scene remote, Vocoder play,
+                  Ch 1&ndash;15 hub/TRS bridge) + 3.5 mm TRS MIDI Out on SMK-37</dd>
               </div>
               <div>
                 <dt>Browser-Based &ldquo;Sister&rdquo; &amp; Wireless Audio</dt>
