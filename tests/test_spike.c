@@ -645,6 +645,61 @@ static void test_mixer_multirate_and_fx(void) {
     s1_mixer_reset_fx(&mix, -1, S1_FX_KILL);
     s1_mixer_reset_fx(&mix, -1, S1_FX_DRIVE);
 
+    /* Drive FX zero-DC regression: silence produces exact 0 on channel & master,
+     * dynamic asymmetric clipping converges near 0 DC, and bypass resets state. */
+    s1_mixer_init(&mix);
+    mix.master_vol = 255u;
+    mix.ch[0].level = 255u;
+    s1_mixer_set_channel_source(&mix, 0u, true, 44100u);
+    mix.ch[0].fx[S1_FX_DRIVE].p[0] = 128u; /* AMT */
+    mix.ch[0].fx[S1_FX_DRIVE].p[2] = 255u; /* ASY max */
+    mix.ch[0].fx[S1_FX_DRIVE].p[3] = 255u; /* MIX 100% */
+    mix.master_fx[S1_FX_DRIVE].p[0] = 128u;
+    mix.master_fx[S1_FX_DRIVE].p[2] = 255u;
+    mix.master_fx[S1_FX_DRIVE].p[3] = 255u;
+    push_const_pcm16(&mix, 0u, 0, 0, 256u, 2u);
+    s1_mixer_render(&mix, out, 256u);
+    for (uint32_t i = 0u; i < 256u * 2u; i++) assert(out[i] == 0);
+    mix.ch[0].fx[S1_FX_DRIVE].p[0] = 200u;
+    mix.master_fx[S1_FX_DRIVE].p[0] = 0u; /* isolate channel Drive */
+    int64_t drv_sum = 0;
+    int32_t drv_peak = 0;
+    for (int b = 0; b < 20; b++) {
+        int16_t ac[256 * 2];
+        for (uint32_t i = 0u; i < 256u; i++) {
+            int16_t s = (((uint32_t)(b * 256 + (int)i) & 31u) < 16u) ? 18000 : -18000;
+            ac[i * 2u] = s;
+            ac[i * 2u + 1u] = s;
+        }
+        s1_mixer_push_pcm(&mix, 0u, (const uint8_t *)ac, sizeof(ac), 2u, 2u);
+        s1_mixer_render(&mix, out, 256u);
+        if (b == 19) {
+            for (uint32_t i = 0u; i < 256u; i++) {
+                int32_t q15 = out[i * 2u] >> 8;
+                drv_sum += q15;
+                int32_t aq = (q15 < 0) ? -q15 : q15;
+                if (aq > drv_peak) drv_peak = aq;
+            }
+        }
+    }
+    int64_t drv_mean = drv_sum / 256;
+    assert(drv_peak > 4000);
+    assert(drv_mean > -32 && drv_mean < 32);
+    /* Bypass clears Drive LP/DC state so re-enabling on silence is exact 0 */
+    mix.ch[0].fx[S1_FX_DRIVE].p[0] = 0u;
+    for (int f = 0; f < 4; f++) {
+        push_const_pcm16(&mix, 0u, 0, 0, 256u, 2u);
+        s1_mixer_render(&mix, out, 256u);
+    }
+    assert(mix.ch[0].dsp.drv_lp_l == 0 && mix.ch[0].dsp.drv_lp_r == 0);
+    assert(mix.ch[0].dsp.drv_dc_l == 0 && mix.ch[0].dsp.drv_dc_r == 0);
+    mix.ch[0].fx[S1_FX_DRIVE].p[0] = 200u;
+    push_const_pcm16(&mix, 0u, 0, 0, 256u, 2u);
+    s1_mixer_render(&mix, out, 256u);
+    for (uint32_t i = 0u; i < 256u * 2u; i++) assert(out[i] == 0);
+    s1_mixer_reset_fx(&mix, 0, S1_FX_DRIVE);
+    s1_mixer_reset_fx(&mix, -1, S1_FX_DRIVE);
+
     /* Per-channel Anti-Feedback: quiet mic bleed below gate threshold is ducked cleanly */
     s1_mixer_init(&mix);
     s1_mixer_set_channel_source(&mix, 0u, true, 44100u);

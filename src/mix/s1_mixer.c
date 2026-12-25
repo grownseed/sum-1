@@ -384,13 +384,17 @@ static S1_RAMFN void apply_stack_fx_block(const s1_fx_snap_t fx[S1_FX_COUNT], ui
         uint8_t mix   = fx[S1_FX_DRIVE].p[3];
         int32_t g     = 256 + (int32_t)amt * 4;
         int32_t bias  = (int32_t)asy * 24;
-        int32_t bias4 = bias >> 2;
+        int32_t dc0   = soft_clip_q15(bias);
         int32_t ta    = 24 + (((int32_t)ton * 233) >> 8);
         int32_t dw    = 255 - (int32_t)mix;
         for (uint32_t i = 0u; i < n; i++) {
             int32_t l = bl[i], r = br[i];
-            int32_t wl = soft_clip_q15(((l * g) >> 8) + bias) - bias4;
-            int32_t wr = soft_clip_q15(((r * g) >> 8) + bias) - bias4;
+            int32_t wl = soft_clip_q15(((l * g) >> 8) + bias) - dc0;
+            int32_t wr = soft_clip_q15(((r * g) >> 8) + bias) - dc0;
+            st->drv_dc_l += (wl * 1024 - st->drv_dc_l) >> 9;
+            wl -= (st->drv_dc_l + 512) >> 10;
+            st->drv_dc_r += (wr * 1024 - st->drv_dc_r) >> 9;
+            wr -= (st->drv_dc_r + 512) >> 10;
             st->drv_lp_l += ((wl - st->drv_lp_l) * ta) >> 8;
             st->drv_lp_r += ((wr - st->drv_lp_r) * ta) >> 8;
             bl[i] = (l * dw + st->drv_lp_l * (int32_t)mix) >> 8;
@@ -1386,6 +1390,12 @@ static S1_RAMFN void process_channel_dsp(s1_mixer_t *m, uint8_t ch,
         if (stack_mask != 0u) {
             apply_stack_fx_block(fx, stack_mask, &c->dsp, bl, br, n, bp_start, beat_step, NULL);
         }
+        if (!(fx_mask & S1_FX_BIT(S1_FX_DRIVE))) {
+            c->dsp.drv_lp_l = 0;
+            c->dsp.drv_lp_r = 0;
+            c->dsp.drv_dc_l = 0;
+            c->dsp.drv_dc_r = 0;
+        }
     }
     if (stut_owner == (int8_t)ch) {
         stut_process_block(&m->stut, &fx[S1_FX_STUT], bpm, bl, br, n);
@@ -1988,6 +1998,12 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
                     rev_blk[i] += (((blk_l[i] + blk_r[i]) >> 1) * rev_snd) >> 8;
                 }
             }
+        }
+        if (!(m_fx_mask & S1_FX_BIT(S1_FX_DRIVE))) {
+            m->master_dsp.drv_lp_l = 0;
+            m->master_dsp.drv_lp_r = 0;
+            m->master_dsp.drv_dc_l = 0;
+            m->master_dsp.drv_dc_r = 0;
         }
 
         /* Shared BPM-synced tape-damped dub echo return (decays smoothly after send -> 0) */

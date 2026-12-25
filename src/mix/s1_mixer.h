@@ -164,6 +164,7 @@ typedef struct {
     int32_t  lp1_l, lp1_r, lp2_l, lp2_r;
     int32_t  hp1_l, hp1_r, hp2_l, hp2_r;
     int32_t  drv_lp_l, drv_lp_r;
+    int32_t  drv_dc_l, drv_dc_r;
     int32_t  crs_lp_l, crs_lp_r;
     int32_t  mono_lp_l, mono_lp_r;
     int32_t  kill_lp_l, kill_lp_r, kill_hp_l, kill_hp_r;
