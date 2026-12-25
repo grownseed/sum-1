@@ -6358,8 +6358,19 @@ static void test_ble_ctrl_and_persistence(void) {
     bmock_push_adv(4u, 1u, addr_key, ad_name2, sizeof(ad_name2), 100u);
     s1_ble_ctrl_poll(&ctrl, 200u, true, true, false, st.ble_dev_raw, &changed, &paired);
     assert(ctrl.visible_cnt == 2u);
-    assert(strcmp(ctrl.visible[0].name, "PKB-1") == 0 && ctrl.visible[0].bars == 3u);
-    assert(strcmp(ctrl.visible[1].name, "SMC-PAD") == 0 && ctrl.visible[1].bars == 2u);
+    /* Stable discovery order: SMC-PAD discovered first, PKB-1 second */
+    assert(strcmp(ctrl.visible[0].name, "SMC-PAD") == 0 && ctrl.visible[0].bars == 2u);
+    assert(strcmp(ctrl.visible[1].name, "PKB-1") == 0 && ctrl.visible[1].bars == 3u);
+
+    /* Inverted RSSI updates smooth signal bars without swapping row order */
+    for (int k = 0; k < 8; k++) {
+        bmock_push_adv(0u, 1u, addr_pad, ad_uuid, sizeof(ad_uuid), 120u);
+        bmock_push_adv(0u, 1u, addr_key, ad_uuid, sizeof(ad_uuid), 30u);
+        s1_ble_ctrl_poll(&ctrl, (uint32_t)(210 + k * 10), true, true, false, st.ble_dev_raw, &changed, &paired);
+    }
+    assert(ctrl.visible_cnt == 2u);
+    assert(strcmp(ctrl.visible[0].name, "SMC-PAD") == 0 && ctrl.visible[0].bars == 3u);
+    assert(strcmp(ctrl.visible[1].name, "PKB-1") == 0 && ctrl.visible[1].bars < 3u);
 
     /* 2. Wi-Fi REC pauses scanning cleanly without dropping state */
     s1_ble_ctrl_poll(&ctrl, 300u, true, true, true, st.ble_dev_raw, &changed, &paired);
@@ -6367,8 +6378,8 @@ static void test_ble_ctrl_and_persistence(void) {
     s1_ble_ctrl_poll(&ctrl, 400u, true, true, false, st.ble_dev_raw, &changed, &paired);
     assert(g_ble_mock.scan_on && ctrl.scan_paused == 0u);
 
-    /* 3. Pick SMC-PAD -> connect -> NEED_MITM auto-retries with MITM & bonded=0 */
-    assert(s1_ble_ctrl_pick_scan(&ctrl, 1u, 500u));
+    /* 3. Pick SMC-PAD (index 0) -> connect -> NEED_MITM auto-retries with MITM & bonded=0 */
+    assert(s1_ble_ctrl_pick_scan(&ctrl, 0u, 500u));
     assert(g_ble_mock.connect_calls == 1u && g_ble_mock.last_req.sec == 0u);
     g_ble_mock.hw.cen_state = S1_BLE_HW_IDLE;
     g_ble_mock.hw.cen_fail  = S1_BLE_FAIL_NEED_MITM;

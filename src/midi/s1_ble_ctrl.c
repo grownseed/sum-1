@@ -175,15 +175,12 @@ static void scan_rebuild_visible(s1_ble_ctrl_t *c) {
         if (e->rssi > max_strength) max_strength = e->rssi;
         if (e->hits > max_hits) max_hits = e->hits;
     }
-    /* Sort confirmed peers by RSSI (falling back to hit count, then order) */
+    /* Sort confirmed peers stably by discovery order so rows never swap on RSSI jitter */
     for (uint8_t i = 0u; i < n; i++) {
         for (uint8_t j = (uint8_t)(i + 1u); j < n; j++) {
             const s1_ble_scan_slot_t *a = &c->scan[idx[i]];
             const s1_ble_scan_slot_t *b = &c->scan[idx[j]];
-            bool swap = (b->rssi > a->rssi) ||
-                        (b->rssi == a->rssi && b->hits > a->hits) ||
-                        (b->rssi == a->rssi && b->hits == a->hits && b->order < a->order);
-            if (swap) {
+            if (b->order < a->order) {
                 uint8_t t = idx[i];
                 idx[i] = idx[j];
                 idx[j] = t;
@@ -299,7 +296,10 @@ static void scan_ingest_pdu(s1_ble_ctrl_t *c, const uint8_t *pdu, uint8_t len, u
         e->name_type = name_type;
         parse_ad_name(e->name, name_ptr, name_len);
     }
-    if (rssi > 0u) e->rssi = rssi;
+    if (rssi > 0u) {
+        e->rssi = (e->rssi == 0u) ? rssi
+                                  : (uint16_t)(((uint32_t)e->rssi * 3u + (uint32_t)rssi + 2u) >> 2);
+    }
     if (e->hits < 250u) e->hits++;
     e->seen_ms = now_ms;
     if (e->midi) scan_rebuild_visible(c);
