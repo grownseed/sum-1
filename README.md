@@ -40,7 +40,7 @@ together and plays the result out of the unit's **3.5 mm headphone/line jack**.
   - **SMK-37 (Pro / Elite / MKE-P37):** 37 velocity-sensitive keys (live MIDI
     play in `MIXER` & `SEQ`, 22-white-key Vocoder), **16 RGB pads** (Green/Teal
     FX 1–8/9–16 via `<`/`>` + Blue `CH1–CH4` select + Orange direct mute on
-    `MIXER`; `P1–P4` / Hold / Layer / Clock / Panic / CC banks / Mute on `SEQ`),
+    `MIXER` — hold **`SEQ`** + top pads 1–8 to switch/layer MIDI targets without leaving `MIXER`; `P1–P4` / Hold / Layer / Clock / Panic / CC banks / Mute on `SEQ`),
     **4 bankable physical faders** (`LVL`/`PAN`/`ECHO`/`REVERB` with soft
     takeover), **8 encoders** (`K1–K8`), FX-aware **Pitch & Mod wheels**, 1/4"
     sustain pedal jack, and 3.5 mm TRS MIDI Out.

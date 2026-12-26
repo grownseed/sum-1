@@ -303,7 +303,7 @@ SMK37_SPEC = {
         "col_label": "SMK-37 Control",
         "rows": [
             ("[K:GLOBE] (`GLO`)", "Cycles `MIXER / SEQ` → `GLO` → `USB TECH` → `MIXER`."),
-            ("[K:SEQ]", "Toggles `MIXER` ↔ `SEQ` (also jumps straight to `SEQ` from `GLO` or `USB TECH`)."),
+            ("[K:SEQ]", "Toggles `MIXER` ↔ `SEQ` (jumps to `SEQ` from `GLO`/`USB TECH`). On `MIXER`, **hold** [K:SEQ] **+ top pads 1–8** to switch/layer `P1–P4`, `HOLD`, `LAYER`, `CLK`, or `PANIC` without leaving `MIXER`."),
             (
                 "[K:PATCH] (`HOME`)",
                 "From `SEQ` / `GLO` / `USB TECH`: returns to `MIXER`. On `MIXER`: tap resets scope to `MST` + `MIX LEVELS`; **hold** (`≥ 350 ms`) peeks USB device names; **hold** [K:PATCH] **+ pad 9 or 10** for Quick Mix Scenes 1–2 without resetting scope.",
@@ -511,6 +511,7 @@ SMK37_SPEC = {
     ],
     "mixer_pads_note": (
         "**Top row:** Tap to focus FX, **re-tap focused pad** to unselect back to Mix Levels, hold ≥550 ms to reset to 0%. "
+        "**Hold** [K:SEQ] **+ top pads 1–8:** quick MIDI overlay (`P1–P4`, `HOLD`, `LAYER`, `CLK`, `PANIC`) without leaving `MIXER`. "
         "**Bottom Blue:** hold = peek, tap = lock; ***hold** [K:PATCH] **+ pad 9/10** = magenta/violet Scenes 1–2 (hold save, tap recall, [K:REC]+tap clear). "
         "**In Vocoder:** Pad **5** = `HOLD`, Blue **9–12** = `CH`, Orange **13–16** = Mute."
     ),

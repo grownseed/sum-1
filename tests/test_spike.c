@@ -5851,6 +5851,44 @@ static void test_smk37_flash_ota_and_tier2(void) {
     in.mod_wheel = 0u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 580u, &act);
 
+    /* Hold SEQ + top pads on MIXER switches/layers MIDI target without leaving MIXER */
+    uint8_t prev_foc = ui.focused_fx;
+    in.buttons = (1u << S1_BTN_SEQ);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 582u, &act);
+    assert(ui.screen == S1_SCR_MIXER && ui.seq_held == 1u);
+    s1_leds_t ov_leds;
+    s1_ui_compute_leds(&ui, &mix, 582u, &ov_leds);
+    assert(ov_leds.btn[S1_BTN_SEQ] == 2u && ov_leds.pad_rgb[0][2] == 112u); /* cyan active P1 */
+    in.pads = (1u << 1);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 585u, &act);
+    assert(ui.midi.active_port == 1u && ui.focused_fx == prev_foc); /* switched P2, did not focus FX 2 */
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 588u, &act);
+    in.pads = (1u << 4);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 590u, &act);
+    assert(ui.midi.port[1].hold_on == 1u);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 592u, &act);
+    in.pads = (1u << 4);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 593u, &act);
+    assert(ui.midi.port[1].hold_on == 0u);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 594u, &act);
+    in.pads = (1u << 5);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 595u, &act);
+    assert(ui.midi.layer_all == 1u);
+    in.pads = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 596u, &act);
+    in.pads = (1u << 5);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 597u, &act);
+    assert(ui.midi.layer_all == 0u);
+    in.pads = 0u;
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 598u, &act);
+    assert(ui.screen == S1_SCR_MIXER && ui.seq_held == 0u);
+    ui.midi.active_port = 0u;
+    ui.midi.target_mask = 0x01u;
+
     /* Switch to SEQ (S1_SCR_MIDI) and exercise pads, 37-key velocity, pitch bend, mod wheel */
     in.buttons = (1u << S1_BTN_SEQ);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 600u, &act);

@@ -21,7 +21,7 @@ MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (
 | SMK-37 Control | Always / Global Behavior |
 | --- | --- |
 | **GLOBE** (`GLO`) | Cycles `MIXER / SEQ` → `GLO` → `USB TECH` → `MIXER`. |
-| **SEQ** | Toggles `MIXER` ↔ `SEQ` (also jumps straight to `SEQ` from `GLO` or `USB TECH`). |
+| **SEQ** | Toggles `MIXER` ↔ `SEQ` (jumps to `SEQ` from `GLO`/`USB TECH`). On `MIXER`, **hold** **SEQ** **+ top pads 1–8** to switch/layer `P1–P4`, `HOLD`, `LAYER`, `CLK`, or `PANIC` without leaving `MIXER`. |
 | **PATCH** (`HOME`) | From `SEQ` / `GLO` / `USB TECH`: returns to `MIXER`. On `MIXER`: tap resets scope to `MST` + `MIX LEVELS`; **hold** (`≥ 350 ms`) peeks USB device names; **hold** **PATCH** **+ pad 9 or 10** for Quick Mix Scenes 1–2 without resetting scope. |
 | **BT** (`SAVE`) | Saves BPM, Master, Quick Mix Scenes, BLE toggle/bond, 16 audio profiles & 16 MIDI profiles to flash from any screen. |
 | **K1** (encoder) | Virtual **MASTER** volume — always sets the 3.5 mm main output volume. |
@@ -63,7 +63,7 @@ MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (
 | **Top (`>` Teal)** | **1 · G4 EC** (Echo (All)) | **2 · A4 RV** (Reverb (All)) | **3 · B4 CP** (Comp (All)) | **4 · C5 PH** (Phaser (All)) | **5 · D5 ST** (Stutter (All)) | **6 · E5 TN** (Tune (CH)) | **7 · F5 CH** (Choir (CH)) | **8 · G5 FB** (Anti-FB (CH)) |
 | **Bottom (Blue/Orange)** | **9 · CH1** (Select / S1*) | **10 · CH2** (Select / S2*) | **11 · CH3** (Select CH3) | **12 · CH4** (Select CH4) | **13 · MUTE 1** (Mute CH1) | **14 · MUTE 2** (Mute CH2) | **15 · MUTE 3** (Mute CH3) | **16 · MUTE 4** (Mute CH4) |
 
-**Top row:** Tap to focus FX, **re-tap focused pad** to unselect back to Mix Levels, hold ≥550 ms to reset to 0%. **Bottom Blue:** hold = peek, tap = lock; ***hold** **PATCH** **+ pad 9/10** = magenta/violet Scenes 1–2 (hold save, tap recall, **REC**+tap clear). **In Vocoder:** Pad **5** = `HOLD`, Blue **9–12** = `CH`, Orange **13–16** = Mute.
+**Top row:** Tap to focus FX, **re-tap focused pad** to unselect back to Mix Levels, hold ≥550 ms to reset to 0%. **Hold** **SEQ** **+ top pads 1–8:** quick MIDI overlay (`P1–P4`, `HOLD`, `LAYER`, `CLK`, `PANIC`) without leaving `MIXER`. **Bottom Blue:** hold = peek, tap = lock; ***hold** **PATCH** **+ pad 9/10** = magenta/violet Scenes 1–2 (hold save, tap recall, **REC**+tap clear). **In Vocoder:** Pad **5** = `HOLD`, Blue **9–12** = `CH`, Orange **13–16** = Mute.
 
 ### On `SEQ` (USB-MIDI Controller)
 | Row | Pad 1 | Pad 2 | Pad 3 | Pad 4 | Pad 5 | Pad 6 | Pad 7 | Pad 8 |

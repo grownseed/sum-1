@@ -583,6 +583,55 @@ s1_kmode_t s1_ui_active_kmode(const s1_ui_t *ui) {
     return ui->env_held ? S1_KMODE_LEVELS : ui->k_mode;
 }
 
+static bool handle_seq_top_pads(s1_ui_t *ui, uint16_t pads_down, uint16_t pad_press,
+                                s1_mixer_t *mix, const s1_sys_status_t *sys,
+                                uint32_t now_ms, s1_ui_actions_t *act) {
+    uint16_t top = (uint16_t)(pad_press & 0x00FFu);
+    if (top == 0u) return false;
+    uint8_t ap = ui->midi.active_port & 3u;
+    uint8_t held_pad_cnt = 0u;
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        if (pads_down & (1u << p)) held_pad_cnt++;
+    }
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        if (top & (1u << p)) {
+            if (ui->midi_conn_mask != 0u && !(ui->midi_conn_mask & (1u << p))) {
+                s1_ui_hudf(ui, now_ms, "P%u: NO MIDI", (unsigned)(p + 1u));
+            } else if (held_pad_cnt > 1u) {
+                s1_midi_ctrl_toggle_port_layer(&ui->midi, p, &act->midi_out);
+                s1_ui_hudf(ui, now_ms, "P%u LAYER %s", (unsigned)(p + 1u),
+                         (ui->midi.target_mask & (1u << p)) ? "ON" : "OFF");
+            } else {
+                s1_midi_ctrl_select_port(&ui->midi, p, &act->midi_out);
+                const char *nm = sys->midi_ports[p].name[0] ? sys->midi_ports[p].name : "EMPTY";
+                s1_ui_hudf(ui, now_ms, "TARGET P%u: %s", (unsigned)(p + 1u), nm);
+            }
+            break;
+        }
+    }
+    if (top & (1u << 4)) {
+        s1_midi_ctrl_toggle_hold(&ui->midi, &act->midi_out);
+        s1_ui_hud(ui, ui->midi.port[ap].hold_on ? "MIDI HOLD ON" : "MIDI HOLD OFF", now_ms);
+    }
+    if (top & (1u << 5)) {
+        s1_midi_ctrl_toggle_layer_all(&ui->midi, ui->midi_conn_mask);
+        s1_ui_hud(ui, ui->midi.layer_all ? "MIDI LAYER ALL" : "MIDI LAYER ONE", now_ms);
+    }
+    if (top & (1u << 6)) {
+        ui->tap_cnt         = 0u;
+        ui->tap_idx         = 0u;
+        mix->bpm_running    = mix->bpm_running ? 0u : 1u;
+        act->midi_transport = mix->bpm_running ? 1u : 2u;
+        s1_ui_hudf(ui, now_ms, "CLK %s %uBPM",
+                 mix->bpm_running ? "PLAY" : "STOP", (unsigned)mix->bpm);
+    }
+    if (top & (1u << 7)) {
+        s1_midi_ctrl_panic(&ui->midi, &act->midi_out);
+        s1_ui_hud(ui, "MIDI PANIC SENT", now_ms);
+    }
+    return true;
+}
+
 void s1_ui_hud(s1_ui_t *ui, const char *msg, uint32_t now_ms) {
     if (!ui || !msg) return;
     snprintf(ui->hud_msg, sizeof(ui->hud_msg), "%s", msg);
@@ -805,15 +854,21 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->eq_reset_fired = 0u;
             ui->home_held      = 0u;
             ui->home_used_for_scene = 0u;
+            ui->seq_held       = 0u;
+            ui->seq_used_for_midi = 0u;
             ui->screen         = S1_SCR_MIXER;
             s1_ui_hud(ui, "MIXER", now_ms);
         } else if (ui->screen == S1_SCR_GLO && ui->ble_devs_open) {
             ui->home_held           = 0u;
             ui->home_used_for_scene = 0u;
+            ui->seq_held            = 0u;
+            ui->seq_used_for_midi   = 0u;
             ui->ble_devs_open       = 0u;
         } else if (ui->screen != S1_SCR_MIXER) {
             ui->home_held           = 0u;
             ui->home_used_for_scene = 0u;
+            ui->seq_held            = 0u;
+            ui->seq_used_for_midi   = 0u;
             ui->ble_devs_open       = 0u;
             ui->screen              = S1_SCR_MIXER;
         } else {
@@ -846,6 +901,8 @@ void s1_ui_process_input(s1_ui_t *ui,
     } else if (pressed & (1u << S1_BTN_GLO)) {
         ui->home_held           = 0u;
         ui->home_used_for_scene = 0u;
+        ui->seq_held            = 0u;
+        ui->seq_used_for_midi   = 0u;
         if (ui->screen == S1_SCR_MIDI) {
             s1_midi_ctrl_release_live(&ui->midi, &act->midi_out);
             ui->midi.edit_open = 0u;
@@ -896,11 +953,20 @@ void s1_ui_process_input(s1_ui_t *ui,
         ui->midi_arp_held     = 0u;
         ui->midi_lfo_held     = 0u;
         if (ui->screen == S1_SCR_MIDI) {
+            ui->seq_held          = 0u;
+            ui->seq_used_for_midi = 0u;
             s1_midi_ctrl_release_live(&ui->midi, &act->midi_out);
             ui->midi.edit_open = 0u;
             ui->screen         = S1_SCR_MIXER;
             s1_ui_hud(ui, "MIXER", now_ms);
+        } else if (ui->screen == S1_SCR_MIXER && in->ext_keys_valid) {
+            /* SMK-37 MIXER: hold SEQ + pads 1..8 switches/layers MIDI target without leaving MIXER */
+            ui->seq_held          = 1u;
+            ui->seq_down_ms       = now_ms;
+            ui->seq_used_for_midi = (in->pads & 0x00FFu) ? 1u : 0u;
         } else {
+            ui->seq_held          = 0u;
+            ui->seq_used_for_midi = 0u;
             if (ui->k_mode == S1_KMODE_VOC) voc_exit(ui, mix, S1_KMODE_LEVELS);
             ui->screen         = S1_SCR_MIDI;
             ui->ble_devs_open  = 0u;
@@ -913,6 +979,29 @@ void s1_ui_process_input(s1_ui_t *ui,
                 s1_ui_hudf(ui, now_ms, "MIDI P%u: %s", (unsigned)(ap + 1u), nm);
             }
             return;
+        }
+    } else if (ui->seq_held && ui->screen == S1_SCR_MIXER) {
+        if (in->ext_keys_valid && (in->pads & 0x00FFu)) {
+            ui->seq_used_for_midi = 1u;
+        }
+        if (!(in->buttons & (1u << S1_BTN_SEQ))) {
+            ui->seq_held = 0u;
+            if (!ui->seq_used_for_midi && (now_ms - ui->seq_down_ms) < S1_BK_HOLD_MS) {
+                if (ui->k_mode == S1_KMODE_VOC) voc_exit(ui, mix, S1_KMODE_LEVELS);
+                ui->screen         = S1_SCR_MIDI;
+                ui->ble_devs_open  = 0u;
+                ui->midi.edit_open = 0u;
+                ui->seq_used_for_midi = 0u;
+                if (ui->midi_conn_mask == 0u) {
+                    s1_ui_hud(ui, "MIDI: NO DEVS", now_ms);
+                } else {
+                    uint8_t ap = ui->midi.active_port & 3u;
+                    const char *nm = sys->midi_ports[ap].name[0] ? sys->midi_ports[ap].name : "READY";
+                    s1_ui_hudf(ui, now_ms, "MIDI P%u: %s", (unsigned)(ap + 1u), nm);
+                }
+                return;
+            }
+            ui->seq_used_for_midi = 0u;
         }
     }
 
@@ -1264,48 +1353,9 @@ void s1_ui_process_input(s1_ui_t *ui,
             }
         }
 
-        /* Tier-2 SEQ RGB Pads: 0..3 = P1..P4 select/layer, 4 = Hold, 5 = Layer All, 8..11 = CC Bank 1..4 */
+        /* Tier-2 SEQ RGB Pads: 0..3 = P1..P4 select/layer, 4 = Hold, 5 = Layer All, 6 = Clk, 7 = Panic, 8..11 = CC Bank 1..4 */
         if (pad_press != 0u) {
-            uint8_t held_pad_cnt = 0u;
-            for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
-                if (in->pads & (1u << p)) held_pad_cnt++;
-            }
-            for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
-                if (pad_press & (1u << p)) {
-                    if (ui->midi_conn_mask != 0u && !(ui->midi_conn_mask & (1u << p))) {
-                        s1_ui_hudf(ui, now_ms, "P%u: NO MIDI", (unsigned)(p + 1u));
-                    } else if (held_pad_cnt > 1u) {
-                        s1_midi_ctrl_toggle_port_layer(&ui->midi, p, &act->midi_out);
-                        s1_ui_hudf(ui, now_ms, "P%u LAYER %s", (unsigned)(p + 1u),
-                                 (ui->midi.target_mask & (1u << p)) ? "ON" : "OFF");
-                    } else {
-                        s1_midi_ctrl_select_port(&ui->midi, p, &act->midi_out);
-                        const char *nm = sys->midi_ports[p].name[0] ? sys->midi_ports[p].name : "EMPTY";
-                        s1_ui_hudf(ui, now_ms, "TARGET P%u: %s", (unsigned)(p + 1u), nm);
-                    }
-                    break;
-                }
-            }
-            if (pad_press & (1u << 4)) {
-                s1_midi_ctrl_toggle_hold(&ui->midi, &act->midi_out);
-                s1_ui_hud(ui, ui->midi.port[ap].hold_on ? "MIDI HOLD ON" : "MIDI HOLD OFF", now_ms);
-            }
-            if (pad_press & (1u << 5)) {
-                s1_midi_ctrl_toggle_layer_all(&ui->midi, ui->midi_conn_mask);
-                s1_ui_hud(ui, ui->midi.layer_all ? "MIDI LAYER ALL" : "MIDI LAYER ONE", now_ms);
-            }
-            if (pad_press & (1u << 6)) {
-                ui->tap_cnt         = 0u;
-                ui->tap_idx         = 0u;
-                mix->bpm_running    = mix->bpm_running ? 0u : 1u;
-                act->midi_transport = mix->bpm_running ? 1u : 2u;
-                s1_ui_hudf(ui, now_ms, "CLK %s %uBPM",
-                         mix->bpm_running ? "PLAY" : "STOP", (unsigned)mix->bpm);
-            }
-            if (pad_press & (1u << 7)) {
-                s1_midi_ctrl_panic(&ui->midi, &act->midi_out);
-                s1_ui_hud(ui, "MIDI PANIC SENT", now_ms);
-            }
+            (void)handle_seq_top_pads(ui, in->pads, pad_press, mix, sys, now_ms, act);
             for (uint8_t b = 0u; b < S1_MIDI_BANK_COUNT; b++) {
                 if (pad_press & (1u << (8u + b))) {
                     ui->midi.bank = b;
@@ -1445,10 +1495,18 @@ void s1_ui_process_input(s1_ui_t *ui,
         ui->eq_reset_fired = 0u;
     } else {
         if (in->ext_keys_valid) {
-            /* On SMK-37 MIXER: 37 velocity keys play active MIDI synth(s) while pads drive Mixer FX/CH/Mute */
+            /* On SMK-37 MIXER: 37 velocity keys play active MIDI synth(s) while pads drive Mixer FX/CH/Mute;
+             * holding SEQ overlays MIDI P1..P4 / Hold / Layer / Clock / Panic onto top pads 1..8. */
             s1_midi_ctrl_handle_ext_keys(&ui->midi, ext_k_down, ext_prev_k, in->key_vel,
                                          mix->song_root, mix->song_scale, &act->midi_out);
-            k_down  = smk_pads_to_mix_keys(in->pads, ui->pad_fx_page, ui->home_held != 0u);
+            uint16_t mix_pads = in->pads;
+            if (ui->seq_held) {
+                if (handle_seq_top_pads(ui, in->pads, (uint16_t)(pad_press & 0x00FFu), mix, sys, now_ms, act)) {
+                    ui->seq_used_for_midi = 1u;
+                }
+                mix_pads &= 0xFF00u;
+            }
+            k_down  = smk_pads_to_mix_keys(mix_pads, ui->pad_fx_page, ui->home_held != 0u);
             k_press = k_down & ~ui->pad_prev_mix_keys;
             ui->pad_prev_mix_keys = k_down;
         }
@@ -2192,6 +2250,46 @@ static void set_ch_mute_pad_leds(const s1_mixer_t *mix, s1_leds_t *leds) {
     }
 }
 
+static void set_seq_top_pad_leds(const s1_ui_t *ui, const s1_mixer_t *mix, s1_leds_t *leds) {
+    uint8_t ap = ui->midi.active_port & 3u;
+    const s1_midi_port_t *mp = &ui->midi.port[ap];
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        if (p == ap) {
+            leds->pad_rgb[p][0] = 16u; leds->pad_rgb[p][1] = 104u; leds->pad_rgb[p][2] = 112u;
+        } else if (ui->midi.target_mask & (1u << p)) {
+            leds->pad_rgb[p][0] = 84u; leds->pad_rgb[p][1] = 28u; leds->pad_rgb[p][2] = 112u;
+        } else if (ui->midi_conn_mask & (1u << p)) {
+            leds->pad_rgb[p][0] = 4u; leds->pad_rgb[p][1] = 20u; leds->pad_rgb[p][2] = 22u;
+        } else {
+            leds->pad_rgb[p][0] = 0u; leds->pad_rgb[p][1] = 0u; leds->pad_rgb[p][2] = 0u;
+        }
+    }
+    if (mp->hold_on) {
+        leds->pad_rgb[4][0] = 16u; leds->pad_rgb[4][1] = 112u; leds->pad_rgb[4][2] = 40u;
+    } else {
+        leds->pad_rgb[4][0] = 3u; leds->pad_rgb[4][1] = 14u; leds->pad_rgb[4][2] = 6u;
+    }
+    if (ui->midi.layer_all) {
+        leds->pad_rgb[5][0] = 96u; leds->pad_rgb[5][1] = 24u; leds->pad_rgb[5][2] = 112u;
+    } else {
+        leds->pad_rgb[5][0] = 10u; leds->pad_rgb[5][1] = 4u; leds->pad_rgb[5][2] = 12u;
+    }
+    if (mix->bpm_running) {
+        if ((mix->beat_phase >> 22) == 0u) {
+            leds->pad_rgb[6][0] = 48u; leds->pad_rgb[6][1] = 120u; leds->pad_rgb[6][2] = 24u;
+        } else {
+            leds->pad_rgb[6][0] = 12u; leds->pad_rgb[6][1] = 64u; leds->pad_rgb[6][2] = 16u;
+        }
+    } else {
+        leds->pad_rgb[6][0] = 4u; leds->pad_rgb[6][1] = 16u; leds->pad_rgb[6][2] = 4u;
+    }
+    if (ui->prev_pads & (1u << 7)) {
+        leds->pad_rgb[7][0] = 120u; leds->pad_rgb[7][1] = 12u; leds->pad_rgb[7][2] = 12u;
+    } else {
+        leds->pad_rgb[7][0] = 24u; leds->pad_rgb[7][1] = 4u; leds->pad_rgb[7][2] = 4u;
+    }
+}
+
 void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_ms, s1_leds_t *leds) {
     if (!ui || !mix || !leds) return;
     memset(leds, 0, sizeof(*leds));
@@ -2226,7 +2324,7 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
 
     /* SEQ = MIDI Control screen toggle (0=no MIDI devs on FM-1, 1=ready/TRS-out, 2=active);
      * ARP = Tap Tempo / Hold Clock Start-Stop (pulses on beat while running) */
-    if (ui->screen == S1_SCR_MIDI) {
+    if (ui->screen == S1_SCR_MIDI || ui->seq_held) {
         leds->btn[S1_BTN_SEQ] = 2u;
     } else {
         leds->btn[S1_BTN_SEQ] = (ui->midi_conn_mask != 0u || S1_CAP_TRS_MIDI_OUT != 0u) ? 1u : 0u;
@@ -2294,39 +2392,7 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
         }
         /* RGB Pads on SEQ screen: P1..P4 (0..3), Hold (4), Layer All (5), Clock (6), Panic (7),
          * CC Banks 1..4 (8..11), CH1..4 Mute (12..15) */
-        for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
-            if (p == ap) {
-                leds->pad_rgb[p][0] = 16u; leds->pad_rgb[p][1] = 104u; leds->pad_rgb[p][2] = 112u;
-            } else if (ui->midi.target_mask & (1u << p)) {
-                leds->pad_rgb[p][0] = 84u; leds->pad_rgb[p][1] = 28u; leds->pad_rgb[p][2] = 112u;
-            } else if (ui->midi_conn_mask & (1u << p)) {
-                leds->pad_rgb[p][0] = 4u; leds->pad_rgb[p][1] = 20u; leds->pad_rgb[p][2] = 22u;
-            }
-        }
-        if (mp->hold_on) {
-            leds->pad_rgb[4][0] = 16u; leds->pad_rgb[4][1] = 112u; leds->pad_rgb[4][2] = 40u;
-        } else {
-            leds->pad_rgb[4][0] = 3u; leds->pad_rgb[4][1] = 14u; leds->pad_rgb[4][2] = 6u;
-        }
-        if (ui->midi.layer_all) {
-            leds->pad_rgb[5][0] = 96u; leds->pad_rgb[5][1] = 24u; leds->pad_rgb[5][2] = 112u;
-        } else {
-            leds->pad_rgb[5][0] = 10u; leds->pad_rgb[5][1] = 4u; leds->pad_rgb[5][2] = 12u;
-        }
-        if (mix->bpm_running) {
-            if ((mix->beat_phase >> 22) == 0u) {
-                leds->pad_rgb[6][0] = 48u; leds->pad_rgb[6][1] = 120u; leds->pad_rgb[6][2] = 24u;
-            } else {
-                leds->pad_rgb[6][0] = 12u; leds->pad_rgb[6][1] = 64u; leds->pad_rgb[6][2] = 16u;
-            }
-        } else {
-            leds->pad_rgb[6][0] = 4u; leds->pad_rgb[6][1] = 16u; leds->pad_rgb[6][2] = 4u;
-        }
-        if (ui->prev_pads & (1u << 7)) {
-            leds->pad_rgb[7][0] = 120u; leds->pad_rgb[7][1] = 12u; leds->pad_rgb[7][2] = 12u;
-        } else {
-            leds->pad_rgb[7][0] = 24u; leds->pad_rgb[7][1] = 4u; leds->pad_rgb[7][2] = 4u;
-        }
+        set_seq_top_pad_leds(ui, mix, leds);
         for (uint8_t b = 0u; b < S1_MIDI_BANK_COUNT; b++) {
             if (ui->midi.bank == b) {
                 leds->pad_rgb[8u + b][0] = 16u; leds->pad_rgb[8u + b][1] = 56u; leds->pad_rgb[8u + b][2] = 112u;
@@ -2483,25 +2549,29 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
         };
         uint8_t page_idx = (ui->pad_fx_page != 0u) ? 1u : 0u;
         uint8_t fx_base  = (page_idx != 0u) ? 8u : 0u;
-        for (uint8_t p = 0u; p < 8u; p++) {
-            uint8_t fx = (uint8_t)(fx_base + p);
-            if (scope < 0 && fx_is_ch_only(fx)) {
-                /* Channel-only FX are inactive on Master scope -> dark */
-                continue;
-            }
-            uint8_t st = 4u;
-            if (km == S1_KMODE_FX && fx == eff_focus) {
-                if (active_fx & S1_FX_BIT(fx)) {
-                    st = (phase < 400u) ? 0u : 1u;
-                } else {
-                    st = (phase < 300u) ? 2u : 3u;
+        if (ui->seq_held) {
+            set_seq_top_pad_leds(ui, mix, leds);
+        } else {
+            for (uint8_t p = 0u; p < 8u; p++) {
+                uint8_t fx = (uint8_t)(fx_base + p);
+                if (scope < 0 && fx_is_ch_only(fx)) {
+                    /* Channel-only FX are inactive on Master scope -> dark */
+                    continue;
                 }
-            } else if (active_fx & S1_FX_BIT(fx)) {
-                st = 0u;
+                uint8_t st = 4u;
+                if (km == S1_KMODE_FX && fx == eff_focus) {
+                    if (active_fx & S1_FX_BIT(fx)) {
+                        st = (phase < 400u) ? 0u : 1u;
+                    } else {
+                        st = (phase < 300u) ? 2u : 3u;
+                    }
+                } else if (active_fx & S1_FX_BIT(fx)) {
+                    st = 0u;
+                }
+                leds->pad_rgb[p][0] = k_fx_pad_pal[page_idx][st][0];
+                leds->pad_rgb[p][1] = k_fx_pad_pal[page_idx][st][1];
+                leds->pad_rgb[p][2] = k_fx_pad_pal[page_idx][st][2];
             }
-            leds->pad_rgb[p][0] = k_fx_pad_pal[page_idx][st][0];
-            leds->pad_rgb[p][1] = k_fx_pad_pal[page_idx][st][1];
-            leds->pad_rgb[p][2] = k_fx_pad_pal[page_idx][st][2];
         }
 
         /* Bottom row left (8..11): PATCH held -> Magenta/Violet Scenes 1..2 on pads 8..9; else Blue CH1..4 */

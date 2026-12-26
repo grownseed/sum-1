@@ -373,6 +373,9 @@ typedef struct {
     uint8_t        home_held;
     uint8_t        home_used_for_scene;
     uint32_t       home_down_ms;
+    uint8_t        seq_held;
+    uint8_t        seq_used_for_midi;
+    uint32_t       seq_down_ms;
 } s1_ui_t;
 
 void       s1_ui_init(s1_ui_t *ui);
