@@ -794,6 +794,7 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->midi.edit_open = 0u;
             ui->midi_sel_held  = 0u;
             ui->arp_held       = 0u;
+            ui->midi_chd_held  = 0u;
             ui->midi_arp_held  = 0u;
             ui->midi_lfo_held  = 0u;
             ui->env_held       = 0u;
@@ -850,6 +851,7 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->midi.edit_open = 0u;
             ui->midi_sel_held  = 0u;
             ui->arp_held       = 0u;
+            ui->midi_chd_held  = 0u;
             ui->midi_arp_held  = 0u;
             ui->midi_lfo_held  = 0u;
         } else if (ui->screen == S1_SCR_MIXER && in->ext_keys_valid) {
@@ -890,6 +892,7 @@ void s1_ui_process_input(s1_ui_t *ui,
         ui->sc_store_fired    = 0u;
         ui->midi_sel_held     = 0u;
         ui->arp_held          = 0u;
+        ui->midi_chd_held     = 0u;
         ui->midi_arp_held     = 0u;
         ui->midi_lfo_held     = 0u;
         if (ui->screen == S1_SCR_MIDI) {
@@ -1024,15 +1027,21 @@ void s1_ui_process_input(s1_ui_t *ui,
             "ROUT", "PLAY", "ARP", "MAP"
         };
 
-        /* ENV / CHORD: hold + K1..4 peeks CH1..4 levels; short tap without knob turn toggles 1-finger Chord */
+        /* ENV / CHORD: short tap toggles 1-finger Chord ON/OFF; hold >= 350ms opens MIDI EDIT 2/4 PLAY */
         if (pressed & (1u << S1_BTN_ENV)) {
-            ui->env_held            = 1u;
-            ui->env_down_ms         = now_ms;
-            ui->env_used_while_held = 0u;
-        } else if (ui->env_held && !(in->buttons & (1u << S1_BTN_ENV))) {
-            uint32_t dur = now_ms - ui->env_down_ms;
-            ui->env_held = 0u;
-            if (!ui->env_used_while_held && dur < S1_BK_HOLD_MS) {
+            ui->midi_chd_held       = 1u;
+            ui->midi_chd_down_ms    = now_ms;
+            ui->midi_chd_edit_fired = 0u;
+        } else if (ui->midi_chd_held && (in->buttons & (1u << S1_BTN_ENV))) {
+            if (!ui->midi_chd_edit_fired && (uint32_t)(now_ms - ui->midi_chd_down_ms) >= S1_BK_HOLD_MS) {
+                ui->midi_chd_edit_fired = 1u;
+                ui->midi.edit_open      = 1u;
+                ui->midi.edit_page      = 1u;
+                s1_ui_hud(ui, "MIDI EDIT 2/4 PLAY", now_ms);
+            }
+        } else if (ui->midi_chd_held && !(in->buttons & (1u << S1_BTN_ENV))) {
+            ui->midi_chd_held = 0u;
+            if (!ui->midi_chd_edit_fired) {
                 char msg[40];
                 s1_midi_ctrl_toggle_chord(&ui->midi, &act->midi_out, msg, sizeof(msg));
                 s1_ui_hud(ui, msg, now_ms);
@@ -1344,12 +1353,7 @@ void s1_ui_process_input(s1_ui_t *ui,
             if (d == 0) continue;
             char msg[40];
             msg[0] = '\0';
-            if (ui->env_held) {
-                ui->env_used_while_held = 1u;
-                int v = clamp_i((int)mix->ch[p].level + s1_fader_delta(d), 0, 255);
-                mix->ch[p].level = (uint8_t)v;
-                snprintf(msg, sizeof(msg), "CH%u LVL %u%%", (unsigned)(p + 1u), (unsigned)((v * 100 + 100) / 200));
-            } else if (ui->midi.edit_open) {
+            if (ui->midi.edit_open) {
                 uint8_t clk_chg = 0u;
                 uint8_t sroot  = mix->song_root;
                 uint8_t sscale = mix->song_scale;
@@ -2244,9 +2248,9 @@ void s1_ui_compute_leds(const s1_ui_t *ui, const s1_mixer_t *mix, uint32_t now_m
         }
         leds->btn[S1_BTN_OCT_M] = (mp->cfg.oct < 0) ? 2u : 1u;
         leds->btn[S1_BTN_OCT_P] = (mp->cfg.oct > 0) ? 2u : 1u;
-        leds->btn[S1_BTN_ENV]   = (ui->env_held || mp->cfg.chord_mode != S1_MIDI_CHD_OFF) ? 2u : 1u;
+        leds->btn[S1_BTN_ENV]   = (mp->cfg.chord_mode != S1_MIDI_CHD_OFF) ? 2u : 1u;
         leds->btn[S1_BTN_EDIT]  = ui->midi.edit_open ? 2u : 1u;
-        leds->btn[S1_BTN_FX]    = (!ui->midi.edit_open && !ui->env_held) ? 2u : 1u;
+        leds->btn[S1_BTN_FX]    = !ui->midi.edit_open ? 2u : 1u;
         leds->btn[S1_BTN_LFO]   = mix->bpm_running ? (((mix->beat_phase >> 22) == 0u) ? 2u : 1u) : 1u;
         leds->btn[S1_BTN_PLAY]  = 0u;
         leds->play_green        = mp->hold_on ? 2u : 1u;
@@ -3653,27 +3657,19 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
     for (uint8_t k = 0u; k < S1_MIDI_CC_PER_BANK; k++) {
         int cx = 2 + (int)(k & 1u) * 119;
         int cy = 55 + (int)(k >> 1) * 53;
-        bool m_disc = (!ui->env_held && !mc->edit_open && mc->bank == S1_MIDI_BANK_MULTI && !sys->midi_ports[k].connected);
-        bool cc_on  = (!ui->env_held && !mc->edit_open && mc->bank != S1_MIDI_BANK_MULTI && mp->cc_val[mc->bank][k] > 0u);
+        bool m_disc = (!mc->edit_open && mc->bank == S1_MIDI_BANK_MULTI && !sys->midi_ports[k].connected);
+        bool cc_on  = (!mc->edit_open && mc->bank != S1_MIDI_BANK_MULTI && mp->cc_val[mc->bank][k] > 0u);
         uint16_t cbg  = m_disc ? s1_rgb(4, 6, 8) : card;
-        uint16_t cbrd = ui->env_held ? acc :
-                        (mc->edit_open ? amber :
+        uint16_t cbrd = mc->edit_open ? amber :
                         (m_disc ? s1_rgb(48, 58, 66) :
-                        (cc_on ? ((k == 0u) ? cyan : acc) : s1_rgb(48, 58, 66))));
+                        (cc_on ? ((k == 0u) ? cyan : acc) : s1_rgb(48, 58, 66)));
         draw_card(fb, cx, cy, 117, 51, cbg, cbrd);
 
         char top_l[14], top_r[10], big[12];
         uint16_t bar_val = 0u;
         uint16_t bar_col = cyan;
 
-        if (ui->env_held) {
-            snprintf(top_l, sizeof(top_l), "K%u CH%u", (unsigned)(k + S1_KNOB_LABEL_BASE), (unsigned)(k + 1u));
-            snprintf(top_r, sizeof(top_r), mix->ch[k].active ? "LIVE" : "OFF");
-            unsigned pct = pct200((int)mix->ch[k].level );
-            snprintf(big, sizeof(big), "%3u%%", pct);
-            bar_val = (uint16_t)(((uint32_t)mix->ch[k].level * 32767u) / 255u);
-            bar_col = mix->ch[k].mute ? s1_rgb(255, 84, 84) : acc;
-        } else if (mc->edit_open) {
+        if (mc->edit_open) {
             bar_col = amber;
             if (mc->edit_page == 0u) {
                 if (k == 0u) {
@@ -3779,7 +3775,7 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
             bar_col = (k == 0u) ? cyan : acc;
         }
 
-        s1_text(fb, cx + 5, cy + 4, top_l, m_disc ? grey : (ui->env_held ? acc : (mc->edit_open ? amber : cyan)), 1);
+        s1_text(fb, cx + 5, cy + 4, top_l, m_disc ? grey : (mc->edit_open ? amber : cyan), 1);
         int rx = cx + 113 - (int)strlen(top_r) * 6;
         s1_text(fb, rx, cy + 4, top_r, m_disc ? grey : dim, 1);
         s1_text(fb, cx + 6, cy + 16, big, m_disc ? grey : fg, 2);
@@ -3866,7 +3862,7 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
     {
         int py = 207;
         bool hud_on = (ui->hud_msg[0] != '\0' && (int32_t)(ui->hud_until_ms - now_ms) > 0);
-        uint16_t sbrd = ui->env_held ? acc : (mc->edit_open ? amber : cyan);
+        uint16_t sbrd = mc->edit_open ? amber : cyan;
         draw_card(fb, 2, py, 236, 32, card, sbrd);
 
         if (hud_on) {
@@ -3874,9 +3870,7 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
         } else {
             char title[24];
             static const char *const k_epn[S1_MIDI_EDIT_PAGES] = { "ROUT", "PLAY", "ARP", "MAP" };
-            if (ui->env_held) {
-                snprintf(title, sizeof(title), "LEVELS (HOLD)");
-            } else if (mc->edit_open) {
+            if (mc->edit_open) {
                 uint8_t ep = (mc->edit_page < S1_MIDI_EDIT_PAGES) ? mc->edit_page : 0u;
                 snprintf(title, sizeof(title), "MIDI EDIT %u/4 %s", (unsigned)(ep + 1u), k_epn[ep]);
             } else {

@@ -75,7 +75,7 @@ FM1_SPEC = {
                 "`ENV`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI`",
                 "4 params of active page (`KEY`/`IN`/`DUCK`)",
                 "`CAR`, `FMT` (`−3..+3`), `REL`, `CH`",
-                "4 CCs in bank; hold [K:ENV] = `CH1–4` vol; edits params in `MIDI EDIT`",
+                "4 CCs in bank; edits params in `MIDI EDIT`",
                 "[K:K1]: scroll row; [K:K2]: change value",
             ],
             [
@@ -131,7 +131,7 @@ FM1_SPEC = {
                 "Tap: toggle `MIX ↔ FX`; hold+knobs: peek levels",
                 "Flips mode if short-tapped",
                 "Hold briefly to peek `CH1–4` levels",
-                "Tap: **Chord ON/OFF**; hold+knobs: peek `CH1–4` levels",
+                "Tap: **Chord ON/OFF**; hold: `MIDI EDIT 2/4 PLAY`",
                 "—",
             ],
             [
@@ -359,7 +359,7 @@ SMK37_SPEC = {
                 "`LVL`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI`",
                 "4 params on active `EDIT` page",
                 "`CAR`, `FMT`, `REL`, `CH`",
-                "4 CCs in bank; hold [K:CHORD] = `CH1–4` vol; edit params in `PARA`",
+                "4 CCs in bank; edit params in `PARA`",
                 "[K:K5]: scroll row; [K:K6]: change value",
             ],
             [
@@ -383,7 +383,7 @@ SMK37_SPEC = {
                 "Tap: `MIX ↔ FX`; hold+[K:K5–8]: peek",
                 "Flips mode if short-tapped",
                 "Hold to peek `CH1–4` levels",
-                "Tap: **Chord ON/OFF**; hold+[K:K5–8]: peek `CH1–4`",
+                "Tap: **Chord ON/OFF**; hold: `MIDI EDIT 2/4 PLAY`",
                 "—",
             ],
             [

@@ -37,10 +37,10 @@ MIXER (Home) ◄────── SEQ / PATCH ────────► SEQ (
 | **K2** (`SELECT`) | Scope volume (`MST` trim / `CHn` vol) | Same | **Vocoder mix** (`0–100%`) | Port `CHn` vol (or `MST` trim) | Change highlighted value |
 | **K3** (`ALGO`) | Scope pan (`L ↔ R`; `0` detent) | Same | Scope pan (`L ↔ R`; `0` detent) | Debounced **Program Change** (`0–127`) | — |
 | **K4** (`PRESETS`) | Tempo (`40–240 BPM`) | Tempo | Tempo | Tempo | Scroll row (`USB ROLE..PAD LED`) |
-| **K5**–**K8** | `LVL`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI` | 4 params on active `EDIT` page | `CAR`, `FMT`, `REL`, `CH` | 4 CCs in bank; hold **CHORD** = `CH1–4` vol; edit params in `PARA` | **K5**: scroll row; **K6**: change value |
+| **K5**–**K8** | `LVL`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI` | 4 params on active `EDIT` page | `CAR`, `FMT`, `REL`, `CH` | 4 CCs in bank; edit params in `PARA` | **K5**: scroll row; **K6**: change value |
 | **<** / **>** | Switch Top Pads **Green** (1–8) ↔ **Teal** (9–16) | Cycle `EDIT` pages `1/2 ↔ 2/2` | Switch FX pad page tag | Step `P1–P4` (or `MIDI EDIT 1/4–4/4` while open) | Scroll row up / down |
 | **KNOB BANK** | Direct **3-Band EQ** toggle (re-tap exits; hold resets flat) | Switch to **3-Band EQ** | Exit Vocoder → **3-Band EQ** | Cycle CC Banks `1..4` (or exit `MIDI EDIT`) | — |
-| **CHORD** (`ENV`) | Tap: `MIX ↔ FX`; hold+**K5–8**: peek | Flips mode if short-tapped | Hold to peek `CH1–4` levels | Tap: **Chord ON/OFF**; hold+**K5–8**: peek `CH1–4` | — |
+| **CHORD** (`ENV`) | Tap: `MIX ↔ FX`; hold+**K5–8**: peek | Flips mode if short-tapped | Hold to peek `CH1–4` levels | Tap: **Chord ON/OFF**; hold: `MIDI EDIT 2/4 PLAY` | — |
 | **FX** | `LVL`: jump **K5–8** to last FX; `FX`: keep/focus FX | Switch directly to `FX` | Exit Vocoder → last FX | Cycle CC Banks `1..4` (or exit `MIDI EDIT`) | — |
 | **PARA** (`EDIT`) | Enter `EDIT`; tap cycles; hold resets page | Step `1/2→2/2→exit`; hold resets | Exit Vocoder → `EDIT` | Step `MIDI EDIT 1/4→4/4→exit`; hold resets port | — |
 | **SCALE** (`SEL`) | On `MST`: clear solos; on `CHn`: solo / hold clear | Same | Same | Tap = cycle `P1–P4`; hold = **LAYER ALL** | Change / activate item (`+1`) |

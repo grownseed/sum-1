@@ -344,6 +344,9 @@ typedef struct {
     uint32_t       midi_sel_down_ms;
     uint8_t        midi_sel_lyr_fired;
     uint8_t        midi_bk_used;
+    uint8_t        midi_chd_held;
+    uint32_t       midi_chd_down_ms;
+    uint8_t        midi_chd_edit_fired;
     uint8_t        midi_arp_held;
     uint32_t       midi_arp_down_ms;
     uint8_t        midi_arp_edit_fired;

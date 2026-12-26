@@ -4871,18 +4871,28 @@ static void test_midi_ctrl_and_ui(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 330u, &act);
     assert(act.midi_out.cnt == 1u && act.midi_out.evts[0].ump == s1_midi_ump_pgm(0u, 0u, 1u));
 
-    /* ENV held + knob peeks Mix Levels (no Chord toggle); short ENV tap toggles Chord; render cleanly */
+    /* ENV tap toggles Chord ON/OFF without showing Levels peek; hold ENV opens MIDI EDIT 2/4 PLAY */
     in.buttons = (1u << S1_BTN_ENV);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 360u, &act);
-    assert(ui.env_held == 1u);
-    in.enc[S1_ENC_K1] = 1;
-    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 370u, &act);
-    in.enc[S1_ENC_K1] = 0;
-    s1_ui_render(&ui, fb, &mix, &sched, &sys, 370u);
+    assert(ui.env_held == 0u && ui.midi_chd_held == 1u);
     in.buttons = 0u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 380u, &act);
-    assert(ui.midi.port[0].cfg.chord_mode == S1_MIDI_CHD_OFF);
+    assert(ui.midi.port[0].cfg.chord_mode == S1_MIDI_CHD_TRI);
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 380u);
+    in.buttons = (1u << S1_BTN_ENV);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 390u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 410u, &act);
+    assert(ui.midi.port[0].cfg.chord_mode == S1_MIDI_CHD_OFF);
+    /* Hold ENV >= 350 ms opens 2/4 PLAY */
+    in.buttons = (1u << S1_BTN_ENV);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 420u, &act);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 790u, &act);
+    assert(ui.midi.edit_open == 1u && ui.midi.edit_page == 1u);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 800u, &act);
+    ui.midi.edit_open = 0u;
+    ui.midi.edit_page = 0u;
 
     /* Inside SEQ, LFO tap (< 350 ms) runs tap tempo; LFO hold (>= 350 ms) starts BPM clock & pulses LFO LED */
     in.buttons = (1u << S1_BTN_LFO);
@@ -5337,12 +5347,23 @@ static void test_midi_scale_chord_arp(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 220u, &act);
     assert(ui.screen == S1_SCR_MIDI);
 
-    /* Short tap ENV/CHORD toggles chord ON (default TRI) */
+    /* Short tap ENV/CHORD toggles chord ON (default TRI) without setting env_held */
     in.buttons = (1u << S1_BTN_ENV);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 300u, &act);
+    assert(ui.env_held == 0u);
     in.buttons = 0u;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 380u, &act);
     assert(ui.midi.port[0].cfg.chord_mode == S1_MIDI_CHD_TRI);
+
+    /* Hold ENV/CHORD opens MIDI EDIT 2/4 PLAY */
+    in.buttons = (1u << S1_BTN_ENV);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 385u, &act);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 750u, &act);
+    assert(ui.midi.edit_open == 1u && ui.midi.edit_page == 1u);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 760u, &act);
+    ui.midi.edit_open = 0u;
+    ui.midi.edit_page = 0u;
 
     /* Short tap ARP toggles arp ON (default UP) */
     in.buttons = (1u << S1_BTN_ARP);

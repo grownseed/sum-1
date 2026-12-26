@@ -33,14 +33,14 @@ MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ
 
 | Control | `MIXER` (`LEVELS` / `FX`) | `MIXER` (`EDIT`) | `MIXER` (`LFO` Vocoder) | `SEQ` (USB-MIDI) | `GLO` (Settings) |
 | --- | --- | --- | --- | --- | --- |
-| **K1**–**K4** | `ENV`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI` | 4 params of active page (`KEY`/`IN`/`DUCK`) | `CAR`, `FMT` (`−3..+3`), `REL`, `CH` | 4 CCs in bank; hold **ENV** = `CH1–4` vol; edits params in `MIDI EDIT` | **K1**: scroll row; **K2**: change value |
+| **K1**–**K4** | `ENV`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI` | 4 params of active page (`KEY`/`IN`/`DUCK`) | `CAR`, `FMT` (`−3..+3`), `REL`, `CH` | 4 CCs in bank; edits params in `MIDI EDIT` | **K1**: scroll row; **K2**: change value |
 | **SELECT** | Scope volume (`MST` trim / `CHn` level) | Same (scope volume/trim) | **Vocoder mix** (`0–100%`) | Active port `CHn` level (or `MST` trim) | Change / activate highlighted item |
 | **ALGORITHM** | Scope pan / balance (`L ↔ R`; `0` detent) | Same | Scope pan (`L ↔ R`; `0` detent) | Debounced **Program Change** (`0–127`) | — |
 | **PRESETS** | Master tempo (`40–240 BPM`) | Tempo | Tempo | Tempo | Scroll row (`USB ROLE..MIDI CLK`) |
 | **PLAY** | Mute / unmute active scope | Same | Same | Toggle **MIDI Hold** latch on active port | — |
 | **SEL** | On `MST`: clear solos; on `CHn`: tap solo, hold clear | Same | Same | Tap = cycle `P1–P4`; hold = **LAYER ALL** | Adjust / trigger selected item (`+1`) |
 | **REC** | Hold (~½ s): reset active scope | Same | Same | Hold (~½ s): **MIDI Panic** | — |
-| **ENV** | Tap: toggle `MIX ↔ FX`; hold+knobs: peek levels | Flips mode if short-tapped | Hold briefly to peek `CH1–4` levels | Tap: **Chord ON/OFF**; hold+knobs: peek `CH1–4` levels | — |
+| **ENV** | Tap: toggle `MIX ↔ FX`; hold+knobs: peek levels | Flips mode if short-tapped | Hold briefly to peek `CH1–4` levels | Tap: **Chord ON/OFF**; hold: `MIDI EDIT 2/4 PLAY` | — |
 | **FX** | Jump **K1–K4** straight to last focused FX | Same | Exit Vocoder directly to last focused FX | Cycle CC Banks `1/4..4/4` (exits `MIDI EDIT`) | — |
 | **EDIT** | Enter `EDIT`; tap steps `1/2→2/2→exit`; hold resets page | Step page / hold resets active page | Exit Vocoder into `EDIT` | Step `MIDI EDIT 1/4→4/4→exit`; hold resets port | — |
 | **LFO** | Toggle **12-Band Vocoder** on active/first CH | Same | Exit Vocoder | Tap: **Tap Tempo**; hold: **CLK PLAY/STOP** | — |
