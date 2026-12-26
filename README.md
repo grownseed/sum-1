@@ -46,16 +46,20 @@ together and plays the result out of the unit's **3.5 mm headphone/line jack**.
     sustain pedal jack, and 3.5 mm TRS MIDI Out.
 - **Play and control up to 4 USB-MIDI devices (`SEQ`):** Switch between
   synths/grooveboxes on hub ports `P1`–`P4` (with `iProduct` names on screen),
-  play notes in Chromatic or Scale-locked mode with cross-port **Hold/Latch** and
-  **Layer All**, tweak 3 × 4 CC banks plus a 4-port `MULTI` bank, send debounced
+  play notes in **Chromatic (`CHR`)**, **Scale-locked (`SCL`)**, or **Scale Snap
+  (`SNP`)** mode with per-port **1-finger Chords** (`OCT`, `5TH`, `TRI`, `7TH`,
+  `SS2`, `SS4`), a 24-PPQN/free-run **Arpeggiator** (`UP`/`DN`/`UD`/`ORD`/`RND`,
+  `1/4`–`1/32` + triplets, `1–4` octaves, `10–95%` gate), cross-port **Hold/Latch**,
+  and **Layer All**, tweak 3 × 4 CC banks plus a 4-port `MULTI` bank, send debounced
   Program Changes, adjust per-port channel volume directly, and customize CC
   maps/templates in the browser (plus bidirectional BLE-MIDI Peripheral & **Central** — pair directly with external Bluetooth MIDI pad controllers via **`GLO → BLE DEV`** with Just Works / Passkey pairing & `LAST` auto-reconnect — & USB-Device MIDI
   Out/In with Ch 16 mixer/scene remote, wireless Vocoder, Ch 1–15 bridge,
   optional `EXT SYNC` clock, and the polished 2-row color-themed **BBS** studio web companion via Wi-Fi / USB-C NCM or `https://sum-1.io/bbs/` — color-coded strip sections, mixed-case USB device names, hardware-matched SVG source icons, `Compact Empty`, and **BBS / Both / LCD** workspace views including a standalone live hardware LCD mirror via `?view=lcd`).
 - **Record lossless multitrack WAV stems & monitor live in your browser (`REC` / `🎧 Mon`):**
   Stream uncompressed 44.1 kHz / 16-bit PCM stems (`Master` + `CH1–CH4`, auto `ST`/`MO` detection with manual override, Post- or Pre-fader, single `.wav` or `.zip` bundle) over Wi-Fi (`ofdm54` auto-rate, verified `Drops: 0` up to 4 tracks) or USB-C NCM, plus live per-bus browser audio monitoring (~80 ms buffer; zero extra Wi-Fi traffic when monitoring armed tracks during a take).
-- **Keep other gear in time:** SUM-1 sends a tempo clock (BPM, hold **ARP**, or
-  pad 7 on SMK-37 `SEQ`) to connected USB-MIDI devices (plus TRS MIDI Out on SMK-37).
+- **Keep other gear in time:** SUM-1 sends a tempo clock (BPM, hold **ARP** on
+  `MIXER`, hold **LFO**/**NOTE REP** on `SEQ`, or pad 7 on SMK-37 `SEQ`) to
+  connected USB-MIDI devices (plus TRS MIDI Out on SMK-37).
 - **Update firmware cleanly** — over USB-C from your browser (WebMIDI at `sum-1.io/#flash`)
   or CLI (`scripts/fm1_flash.py` / `fm1_install.py`; never touches boot sectors or factory `BTIF`/`USRTRIM`).
 

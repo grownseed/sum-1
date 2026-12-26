@@ -43,7 +43,7 @@ Sloop, a USB webcam/mic/headset). Speakers or headphones on the 3.5 mm jack.
 | 8 | **EDIT** (`PARA` on SMK-37) on a mic channel | `KEY` / `IN` / `EQ` pages cycle cleanly; `G5` (`>` + pad 8 on SMK-37) `ANTI-FB` `AMT/GAT/SHF/HPF` respond |
 | 9 | Unplug one input | That channel greys out; the others keep playing **without a gap** |
 | 10 | Replug into the same port | Channel returns with its previous level/pan/FX; other channels may pause once for ~0.1–0.2 s |
-| 11 | Turn **PRESETS** (`K4` on SMK-37), press **SEQ** with a Sloop FM-1 set to `SYNC = USB` | BPM follows (with Sloop's small display delay); non-MIDI devices cause no errors |
+| 11 | Turn **PRESETS** (`K4` on SMK-37), press **SEQ** with a Sloop FM-1 set to `SYNC = USB`; test `SNP`, **Chords** (`ENV`/`CHORD` tap), and **Arp** (`ARP` tap / hold `3/4 ARP`) | BPM follows (with Sloop's small display delay); non-MIDI devices cause no errors; out-of-scale keys snap in `SNP`, chords release overlapping notes cleanly, and Arp stays tight across LCD redraws in `MASTER`/`EXT SYNC`/free-run |
 | 12 | Plug into computer / BBS wireless recording & monitor | Falls back to USB device mode; BBS `REC` streams 44.1 kHz WAV/ZIP stems with `Drops: 0` and `🎧 Mon` plays cleanly over HTTP |
 
 Record anything unexpected with the debugger ([§4](#4-wireless-debugger-and-wi-fi-benchmarks))

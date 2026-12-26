@@ -134,7 +134,7 @@ See [Settings (GLO screen)](#settings-glo-screen).
 | **EDIT** | Cycle Master Edit (`1/2 KEY` → `2/2 DUCK` → exit; long-press resets active page) | Cycle Channel Edit (`1/2 KEY` → `2/2 IN` → exit; long-press resets active page) |
 | **PRESETS** knob | Tempo (BPM) | Tempo (BPM) |
 | **SEQ** | Toggle the **USB-MIDI Controller** screen (`MIDI` mode) | Same |
-| **ARP** | Tap: **Tap Tempo**; hold (~0.35 s): **Start / Stop** tempo clock | Same |
+| **ARP** | Tap: **Tap Tempo**; hold (~0.35 s): **Start / Stop** tempo clock *(in `SEQ`: tap = **Arp ON/OFF**, hold = `MIDI EDIT 3/4 ARP`; `LFO` handles Tap Tempo / Clock)* | Same |
 | **SAVE** | Save BPM, Master, Quick Mix Scenes, and connected USB profiles to flash immediately | Same |
 | **OCT− / OCT+** | **OCT−:** FX Bypass (tap latch / hold ≥ 350 ms A-B peek); **OCT+:** Smooth Master Fade-Out/In | Same (or **Vocoder octave** `−1..+1` in `LFO` mode) |
 | **GLO** | Cycle Settings → USB Tech → Home (press twice for USB Tech) | Same |
@@ -162,7 +162,7 @@ Outside Vocoder (`LFO`) mode, the middle and upper black keys provide instant li
 The SMK-37 maps every FM-1 action onto its dedicated buttons, encoders, faders, 16 RGB pads, 37 velocity keys, wheels, and jacks:
 
 - **Encoders (`K1–K8`):** **K1** = virtual **MASTER** volume (main 3.5 mm output), **K2** = `SELECT`, **K3** = `ALGORITHM`, **K4** = `PRESETS` (BPM), **K5–K8** = context `K1–K4` knobs (`MIX LEVELS` / `FX` / `EQ` / `EDIT` / `VOC` / `MIDI CC`). Press **`KNOB BANK`** to toggle **K5–K8** between Mix Levels and **3-Band EQ** (hold ~½ s resets active bus EQ flat; cycles CC banks in `SEQ`), while **`CHORD` (`ENV`)** + **`FX`** toggle `MIX LEVELS ↔ FX EDIT`.
-- **Buttons:** **`GLOBE`** = `GLO`, **`PATCH`** = `HOME` (tap resets to Master; **hold `≥ 350 ms`** peeks USB device names across `CH1–CH4`; **hold `PATCH` + pad 9 or 10** for Quick Mix Scenes 1–2 with magenta/violet LED overlay), **`BT`** = `SAVE`, **`PARA`** = `EDIT`, **`CHORD`** = `ENV`, **`SCALE`** = `SEL`, **`NOTE REP`** = `LFO`, plus **`FX`**, **`SEQ`**, **`ARP`**, **`PLAY`**, **`REC`**, **`OCT−`/`OCT+`**, and **`<` / `>`** (FX page / `GLO` / `EDIT` / target port step).
+- **Buttons:** **`GLOBE`** = `GLO`, **`PATCH`** = `HOME` (tap resets to Master; **hold `≥ 350 ms`** peeks USB device names across `CH1–CH4`; **hold `PATCH` + pad 9 or 10** for Quick Mix Scenes 1–2 with magenta/violet LED overlay), **`BT`** = `SAVE`, **`PARA`** = `EDIT` (`1/4–4/4` in `SEQ`), **`CHORD`** = `ENV` (tap toggles 1-finger Chords in `SEQ`, hold peeks `CH1–4`), **`SCALE`** = `SEL`, **`NOTE REP`** = `LFO` (Tap Tempo / hold Clock in `SEQ`), plus **`FX`**, **`SEQ`**, **`ARP`** (Tap Tempo / hold Clock on `MIXER`; tap Arp ON/OFF / hold `3/4 ARP` in `SEQ`), **`PLAY`**, **`REC`**, **`OCT−`/`OCT+`**, and **`<` / `>`** (FX page / `GLO` / `EDIT` / target port step).
 - **Faders 1–4 & `FADER BANK`:** Cycle **`FADER BANK`** across `LVL` (CH1–CH4 level), `PAN`, `ECHO` send, and `REVERB` send. Faders stay inactive at boot and use smooth soft-takeover pickup so settings never jump on power-up or bank changes.
 - **16 RGB Pads on `MIXER`:**
   - **Top row (pads 1–8):** 16 stackable FX — **`<`** lights **Green** for FX 1–8 (`LP`–`KL`), **`>`** lights **Teal** for FX 9–16 (`EC`–`FB`). Re-tap the focused pad to unselect back to Mix Levels; hold ~½ s to reset the FX to 0%.
@@ -170,7 +170,7 @@ The SMK-37 maps every FM-1 action onto its dedicated buttons, encoders, faders, 
   - **Bottom-right (pads 13–16):** **Orange** `CH1–CH4` direct mute toggle.
 - **16 RGB Pads on `SEQ`:** Top row = **1–4** target `P1–P4` (hold multiple pads to toggle port layering), **5** MIDI Hold, **6** Layer All, **7** MIDI Clock Play/Stop, **8** MIDI Panic. Bottom row = **9–12** CC Banks 1–4, **13–16** `CH1–CH4` audio mute.
 - **37 Velocity Keys, Wheels, Pedal & TRS Out:**
-  - **37 velocity keys:** Play live velocity-sensitive USB-MIDI & TRS MIDI notes directly on **both `MIXER` and `SEQ`** (using the selected target port/channel), and play 22 white keys (`C3–C6`) in Vocoder (`LFO`) mode.
+  - **37 velocity keys:** Play live velocity-sensitive USB-MIDI & TRS MIDI notes directly on **both `MIXER` and `SEQ`** (using the active port's `CHR`/`SCL`/`SNP`, 1-finger Chord, and Arpeggiator settings), and play 22 white keys (`C3–C6`) in Vocoder (`LFO`) mode.
   - **Pitch & Mod wheels:** When an effect is focused on `MIXER`, **Mod Wheel** scrubs that effect's main parameter (`0–100%`) and **Pitch Wheel** applies a momentary Master LPF (down) / HPF (up) sweep (snaps dry at center). Otherwise both wheels send MIDI Pitch Bend and CC#1 (`MOD`).
   - **1/4" Sustain Pedal & 3.5 mm TRS MIDI Out:** Pedal sends global MIDI CC#64 (or latches **Vocoder Hold** while in `LFO` mode). TRS MIDI Out mirrors MIDI notes, CCs, wheels, sustain, and 24 PPQN clock.
 

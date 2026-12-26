@@ -46,7 +46,7 @@ MIXER (Home) ◄─────── SEQ / HOME ────────► SEQ
 | **LFO** | Toggle **12-Band Vocoder** on active/first CH | Same | Exit Vocoder | Tap: **Tap Tempo**; hold: **CLK PLAY/STOP** | — |
 | **OCT−** / **OCT+** | **OCT−**: FX Bypass (tap latch / hold peek); **OCT+**: Master Fade | Same | Vocoder octave (`−1..+1`) | MIDI keyboard octave (`−3..+3`) | Change selected value (`−1` / `+1`) |
 | **Black keys 1–4** | `CH1–4` scope (hold peek / tap lock) | Same (switches `EDIT` bus) | Switch Vocoder input channel | `SCL` mode: tap target `P1–4`, multi-hold layers | — |
-| **Black keys 5–8** | Direct `CH1–4` mute toggle | Same | Playable notes (if Chromatic) | `CHR` notes (ignored in `SCL`) | — |
+| **Black keys 5–8** | Direct `CH1–4` mute toggle | Same | Playable notes (if Chromatic) | `CHR`/`SNP` notes (ignored in `SCL`) | — |
 | **Black keys 9–10** | Quick Mix Scenes 1–2 (hold save, tap recall, **REC**+tap clear) | Same | — | — | — |
 | **Black key 11** (`F♯5`) | Direct **3-Band EQ** toggle (re-tap exits; hold resets flat) | Same (switches to `EQ`) | **Vocoder HOLD** | **MIDI HOLD** (`SCL`) | — |
 | **White keys 1–16** | Focus FX (`F3–G5`); **re-tap** = unselect; hold = reset | Focus FX and enter `FX` mode | Play 16 scale-quantized Vocoder keys | Play 27-key MIDI (`CHR`/`SCL`/`SNP` + Chord/Arp) | — |

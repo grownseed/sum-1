@@ -179,7 +179,7 @@ FM1_SPEC = {
                 "Direct `CH1–4` mute toggle",
                 "Same",
                 "Playable notes (if Chromatic)",
-                "`CHR` notes (ignored in `SCL`)",
+                "`CHR`/`SNP` notes (ignored in `SCL`)",
                 "—",
             ],
             [
