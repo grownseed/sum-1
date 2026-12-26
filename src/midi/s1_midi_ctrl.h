@@ -196,6 +196,7 @@ const char *s1_midi_bank_name(uint8_t bank);
 const char *s1_midi_key_mode_name(uint8_t mode);
 const char *s1_midi_chord_name(uint8_t chord);
 const char *s1_midi_arp_mode_name(uint8_t mode);
+const char *s1_midi_arp_mode_tag(uint8_t mode);
 const char *s1_midi_arp_div_name(uint8_t div);
 void        s1_midi_note_name(uint8_t midi_note, char out[6]);
 uint8_t     s1_midi_connected_mask(const s1_midi_port_info_t infos[S1_MIDI_PORTS]);

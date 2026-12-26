@@ -1,6 +1,6 @@
 import {
   FADER_BANKS, FX_META, IN_MODES, LOW_CUTS,
-  MIDI_ARP_MODES, MIDI_BANK_NAMES, MIDI_CHORDS, MIDI_KEY_MODES,
+  MIDI_ARP_LABELS, MIDI_ARP_MODES, MIDI_BANK_NAMES, MIDI_CHORDS, MIDI_KEY_MODES,
   VOC_CARRIERS, VOC_CHORDS, VOC_ROOTS, VOC_SCALES,
   formatDuckRel, formatDuckSrc, formatEqFrq, formatFxParam, formatPan,
 } from './protocol.js';
@@ -169,7 +169,12 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     if (!mp.clkEn) mB('NC', red, drk, 15);
     mB(MIDI_KEY_MODES[mp.keyMode] || 'CHR', mp.keyMode ? bOff : mBg, mp.keyMode ? amb : dim, 21);
     if (mp.chordMode > 0) mB(MIDI_CHORDS[mp.chordMode] || 'CHD', '#1c3856', cyn, 21);
-    if (mp.arpMode > 0) mB(MIDI_ARP_MODES[mp.arpMode] || 'ARP', '#481c56', vio, 21);
+    if (mp.arpMode > 0) {
+      const anm = (MIDI_ARP_LABELS[mp.arpMode] || 'ARP').toUpperCase();
+      const aw = anm.length * 6 + 4;
+      if (bx - (aw + 2) >= 134) mB(anm, '#481c56', vio, aw);
+      else mB(MIDI_ARP_MODES[mp.arpMode] || 'ARP', '#481c56', vio, 21);
+    }
     if (mc.layerAll || mc.ports.some((pt, i) => i !== ap && pt.armed)) mB('LYR', vio, drk, 21);
     if (mp.holdOn) mB('HLD', grn, drk, 21);
     for (let k = 0; k < 4; k++) {

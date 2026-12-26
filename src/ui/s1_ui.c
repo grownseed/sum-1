@@ -3634,9 +3634,15 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
             draw_rpill(fb, &bx, 42, 21, s1_midi_chord_name(mp->cfg.chord_mode),
                        s1_rgb(28, 56, 86), cyan);
         }
-        if (mp->cfg.arp_mode != S1_MIDI_ARP_OFF && bx - 23 >= 134) {
-            draw_rpill(fb, &bx, 42, 21, s1_midi_arp_mode_name(mp->cfg.arp_mode),
-                       s1_rgb(72, 28, 86), violet);
+        if (mp->cfg.arp_mode != S1_MIDI_ARP_OFF) {
+            const char *anm = s1_midi_arp_mode_name(mp->cfg.arp_mode);
+            int aw = (int)strlen(anm) * 6 + 4;
+            if (bx - (aw + 2) >= 134) {
+                draw_rpill(fb, &bx, 42, aw, anm, s1_rgb(72, 28, 86), violet);
+            } else if (bx - 23 >= 134) {
+                draw_rpill(fb, &bx, 42, 21, s1_midi_arp_mode_tag(mp->cfg.arp_mode),
+                           s1_rgb(72, 28, 86), violet);
+            }
         }
         if (ui->midi_conn_mask == 0u) {
             if ((sys && sys->board_id != 0u) || S1_CAP_TRS_MIDI_OUT != 0u) {

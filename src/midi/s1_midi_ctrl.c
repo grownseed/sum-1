@@ -625,10 +625,18 @@ const char *s1_midi_chord_name(uint8_t chord) {
 
 const char *s1_midi_arp_mode_name(uint8_t mode) {
     static const char *const k_names[S1_MIDI_ARP_COUNT] = {
+        "OFF", "UP", "DOWN", "UP/DOWN", "DOWN/UP", "UP/DOWN+", "DOWN/UP+", "CONVERGE",
+        "DIVERGE", "CNV/DIV", "THUMB UP", "THUMB UD", "PINKY UP", "PINKY UD", "ORDER", "RANDOM"
+    };
+    return (mode < S1_MIDI_ARP_COUNT) ? k_names[mode] : "OFF";
+}
+
+const char *s1_midi_arp_mode_tag(uint8_t mode) {
+    static const char *const k_tags[S1_MIDI_ARP_COUNT] = {
         "OFF", "UP", "DN", "UD", "DU", "UD+", "DU+", "CNV",
         "DIV", "C&D", "THU", "THD", "PKU", "PKD", "ORD", "RND"
     };
-    return (mode < S1_MIDI_ARP_COUNT) ? k_names[mode] : "OFF";
+    return (mode < S1_MIDI_ARP_COUNT) ? k_tags[mode] : "OFF";
 }
 
 const char *s1_midi_arp_div_name(uint8_t div) {
