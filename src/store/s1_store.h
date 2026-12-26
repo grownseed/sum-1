@@ -62,14 +62,15 @@ typedef struct {
     uint8_t  ch;
     uint8_t  cable;
     uint8_t  vel;
-    uint8_t  flags;        /* bit 0: key_mode (1=SCL), bit 1: clk_en, bit 7: valid */
+    uint8_t  flags;        /* bit 0: key_mode b0, bit 1: clk_en, bit 2: key_mode b1, bit 6: play_ext valid, bit 7: valid */
     int8_t   oct;
     uint8_t  pgm;
     uint8_t  multi_cc_idx;
     uint8_t  pad0;
     uint8_t  cc_num[S1_MIDI_TOTAL_CCS];
     uint8_t  cc_lbl[S1_MIDI_TOTAL_CCS][4];
-    uint8_t  pad1[24];
+    uint8_t  play_ext[8];  /* [0]=chord_mode, [1]=arp_mode, [2]=arp_div, [3]=arp_oct, [4]=arp_gate, [5..7]=0 */
+    uint8_t  pad1[16];
 } s1_midi_store_profile_t;
 
 /* 2048-byte flash commit slot (fits 2 per 4 KiB sector in FL_AUTO) */
@@ -151,20 +152,21 @@ typedef struct {
     void *ctx;
 } s1_store_io_t;
 
-/* 80-byte RAM representation of s1_midi_store_profile_t (drops 24-byte wire pad1[]) */
+/* 88-byte RAM representation of s1_midi_store_profile_t (drops 16-byte wire pad1[]) */
 typedef struct {
     uint64_t dev_id;
     uint32_t seq;
     uint8_t  ch;
     uint8_t  cable;
     uint8_t  vel;
-    uint8_t  flags;        /* bit 0: key_mode (1=SCL), bit 1: clk_en, bit 7: valid */
+    uint8_t  flags;        /* bit 0: key_mode b0, bit 1: clk_en, bit 2: key_mode b1, bit 6: play_ext valid, bit 7: valid */
     int8_t   oct;
     uint8_t  pgm;
     uint8_t  multi_cc_idx;
     uint8_t  pad0;
     uint8_t  cc_num[S1_MIDI_TOTAL_CCS];
     uint8_t  cc_lbl[S1_MIDI_TOTAL_CCS][4];
+    uint8_t  play_ext[8];
 } s1_midi_ram_profile_t;
 
 typedef struct {

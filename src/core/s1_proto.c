@@ -382,18 +382,25 @@ size_t s1_proto_pack_midi_snapshot(uint8_t out[S1_PKT_MIDI_SNAP_LEN],
     uint8_t conn = (info && info->connected) ? 1u : 0u;
     uint8_t armed = (mc->target_mask & (1u << port)) ? 1u : 0u;
     out[5] = (uint8_t)(conn |
-                       ((mp->cfg.key_mode ? 1u : 0u) << 1) |
+                       ((mp->cfg.key_mode & 0x01u) << 1) |
                        ((mp->cfg.clk_en ? 1u : 0u) << 2) |
                        ((mp->hold_on ? 1u : 0u) << 3) |
                        ((mc->layer_all ? 1u : 0u) << 4) |
-                       (armed << 5));
-    out[6]  = (uint8_t)((mc->active_port & 0x03u) | ((mc->bank & 0x03u) << 4));
-    out[7]  = mp->cfg.ch & 0x0Fu;
-    out[8]  = mp->cfg.cable & 0x0Fu;
+                       (armed << 5) |
+                       (((mp->cfg.key_mode >> 1) & 0x01u) << 6));
+    out[6]  = (uint8_t)((mc->active_port & 0x03u) |
+                        ((mp->cfg.arp_oct & 0x03u) << 2) |
+                        ((mc->bank & 0x03u) << 4));
+    out[7]  = (uint8_t)((mp->cfg.ch & 0x0Fu) |
+                        ((mp->cfg.chord_mode & 0x07u) << 4) |
+                        0x80u); /* bit 7: playExtValid */
+    out[8]  = (uint8_t)((mp->cfg.cable & 0x0Fu) |
+                        ((mp->cfg.arp_mode & 0x07u) << 4));
     out[9]  = mp->cfg.vel;
     out[10] = (uint8_t)mp->cfg.oct;
     out[11] = mp->cfg.pgm;
-    out[12] = mp->cfg.multi_cc_idx;
+    out[12] = (uint8_t)((mp->cfg.multi_cc_idx & 0x0Fu) |
+                        ((mp->cfg.arp_div & 0x07u) << 4));
     if (info && info->name[0]) {
         for (uint8_t i = 0u; i < 8u && info->name[i] != '\0'; i++) {
             out[13u + i] = (uint8_t)info->name[i];
@@ -410,6 +417,7 @@ size_t s1_proto_pack_midi_snapshot(uint8_t out[S1_PKT_MIDI_SNAP_LEN],
             out[45u + (size_t)i * 4u + j] = (uint8_t)c;
         }
     }
+    out[93] = mp->cfg.arp_gate;
     put_u16_le(out + 94, s1_crc16(out, 94u));
     return S1_PKT_MIDI_SNAP_LEN;
 }
@@ -794,7 +802,25 @@ bool s1_proto_apply_param(s1_mixer_t *mix,
             return true;
         case S1_P_MIDI_KEY_MODE:
             s1_midi_ctrl_release_port(mc, p, mout);
-            mp->cfg.key_mode = v ? S1_MIDI_KEY_SCL : S1_MIDI_KEY_CHR;
+            mp->cfg.key_mode = (uint8_t)clamp_i(v, 0, (int)S1_MIDI_KEY_MODE_COUNT - 1);
+            mc->dirty        = 1u;
+            return true;
+        case S1_P_MIDI_CHORD:
+            s1_midi_ctrl_set_chord_mode(mc, p, (uint8_t)clamp_i(v, 0, (int)S1_MIDI_CHD_COUNT - 1), mout);
+            return true;
+        case S1_P_MIDI_ARP_MODE:
+            s1_midi_ctrl_set_arp_mode(mc, p, (uint8_t)clamp_i(v, 0, (int)S1_MIDI_ARP_COUNT - 1), mout);
+            return true;
+        case S1_P_MIDI_ARP_DIV:
+            mp->cfg.arp_div = (uint8_t)clamp_i(v, 0, (int)S1_MIDI_DIV_COUNT - 1);
+            mc->dirty       = 1u;
+            return true;
+        case S1_P_MIDI_ARP_OCT:
+            mp->cfg.arp_oct = (uint8_t)clamp_i(v, 0, 3);
+            mc->dirty       = 1u;
+            return true;
+        case S1_P_MIDI_ARP_GATE:
+            mp->cfg.arp_gate = (uint8_t)clamp_i(v, 10, 95);
             mc->dirty        = 1u;
             return true;
         case S1_P_MIDI_CLK_EN:

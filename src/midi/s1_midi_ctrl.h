@@ -2,10 +2,11 @@
  * SUM-1 portable USB-MIDI Controller engine (no hardware access).
  *
  * Manages up to 4 independent MIDI targets (mapped 1:1 to hub ports P1..P4),
- * per-port routing (channel, cable, velocity, octave, CHR/SCL key mode, clock
- * filter), 3x4 customizable CC banks + 4th simultaneous MULTI bank, latched
- * Hold notes across target hops, multi-target Layer bitmask, Program Change
- * settle debounce, and MIDI Panic.
+ * per-port routing (channel, cable, velocity, octave, CHR/SCL/SNP key mode,
+ * clock filter), 1-finger scale-aware chords, 24-PPQN/free-run arpeggiator,
+ * 3x4 customizable CC banks + 4th simultaneous MULTI bank, latched Hold notes
+ * across target hops, multi-target Layer bitmask, Program Change settle
+ * debounce, and MIDI Panic.
  */
 #ifndef S1_MIDI_CTRL_H
 #define S1_MIDI_CTRL_H
@@ -18,23 +19,57 @@
 extern "C" {
 #endif
 
-#define S1_MIDI_PORTS          4u
-#define S1_MIDI_CC_BANKS       3u
-#define S1_MIDI_BANK_MULTI     3u
-#define S1_MIDI_BANK_COUNT     4u
-#define S1_MIDI_CC_PER_BANK    4u
-#define S1_MIDI_TOTAL_CCS      (S1_MIDI_CC_BANKS * S1_MIDI_CC_PER_BANK)
-#define S1_MIDI_MAX_HOLD       6u
-#define S1_MIDI_OUT_CAP        32u
+#define S1_MIDI_PORTS           4u
+#define S1_MIDI_CC_BANKS        3u
+#define S1_MIDI_BANK_MULTI      3u
+#define S1_MIDI_BANK_COUNT      4u
+#define S1_MIDI_CC_PER_BANK     4u
+#define S1_MIDI_TOTAL_CCS       (S1_MIDI_CC_BANKS * S1_MIDI_CC_PER_BANK)
+#define S1_MIDI_MAX_HOLD        24u
+#define S1_MIDI_OUT_CAP         64u
+#define S1_MIDI_EDIT_PAGES      4u
 #define S1_MIDI_PGM_DEBOUNCE_MS 120u
-#define S1_MIDI_PGM_UNSET      0xFFu
-#define S1_MIDI_KEY_COUNT      27u
-#define S1_MIDI_EXT_KEY_COUNT  37u
+#define S1_MIDI_PGM_UNSET       0xFFu
+#define S1_MIDI_KEY_COUNT       27u
+#define S1_MIDI_EXT_KEY_COUNT   37u
 
 typedef enum {
-    S1_MIDI_KEY_CHR = 0,
-    S1_MIDI_KEY_SCL = 1
+    S1_MIDI_KEY_CHR        = 0,
+    S1_MIDI_KEY_SCL        = 1,
+    S1_MIDI_KEY_SNP        = 2,
+    S1_MIDI_KEY_MODE_COUNT = 3
 } s1_midi_key_mode_t;
+
+typedef enum {
+    S1_MIDI_CHD_OFF   = 0,
+    S1_MIDI_CHD_OCT   = 1,
+    S1_MIDI_CHD_5TH   = 2,
+    S1_MIDI_CHD_TRI   = 3,
+    S1_MIDI_CHD_7TH   = 4,
+    S1_MIDI_CHD_SUS2  = 5,
+    S1_MIDI_CHD_SUS4  = 6,
+    S1_MIDI_CHD_COUNT = 7
+} s1_midi_chord_mode_t;
+
+typedef enum {
+    S1_MIDI_ARP_OFF   = 0,
+    S1_MIDI_ARP_UP    = 1,
+    S1_MIDI_ARP_DN    = 2,
+    S1_MIDI_ARP_UD    = 3,
+    S1_MIDI_ARP_ORD   = 4,
+    S1_MIDI_ARP_RND   = 5,
+    S1_MIDI_ARP_COUNT = 6
+} s1_midi_arp_mode_t;
+
+typedef enum {
+    S1_MIDI_DIV_4     = 0, /* 24 ticks (1/4) */
+    S1_MIDI_DIV_8     = 1, /* 12 ticks (1/8) */
+    S1_MIDI_DIV_8T    = 2, /* 8 ticks (1/8T) */
+    S1_MIDI_DIV_16    = 3, /* 6 ticks (1/16, default) */
+    S1_MIDI_DIV_16T   = 4, /* 4 ticks (1/16T) */
+    S1_MIDI_DIV_32    = 5, /* 3 ticks (1/32) */
+    S1_MIDI_DIV_COUNT = 6
+} s1_midi_arp_div_t;
 
 /* 4-byte USB-MIDI 1.0 Event Packet (little-endian uint32_t) */
 static inline uint32_t s1_midi_ump3(uint8_t cable, uint8_t cin, uint8_t b0, uint8_t b1, uint8_t b2) {
@@ -93,10 +128,15 @@ typedef struct {
     uint8_t cable;        /* 0..15 -> USB-MIDI cable number */
     uint8_t vel;          /* 1..127 */
     int8_t  oct;          /* -3..+3 */
-    uint8_t key_mode;     /* 0 = CHR, 1 = SCL */
+    uint8_t key_mode;     /* 0 = CHR, 1 = SCL, 2 = SNP */
     uint8_t clk_en;       /* 0/1: receive BPM clock & transport */
     uint8_t pgm;          /* 0..127, or S1_MIDI_PGM_UNSET (0xFF) */
     uint8_t multi_cc_idx; /* 0..11: which CC of this port appears in 4/4 MULTI bank */
+    uint8_t chord_mode;   /* s1_midi_chord_mode_t (0..6) */
+    uint8_t arp_mode;     /* s1_midi_arp_mode_t (0..5) */
+    uint8_t arp_div;      /* s1_midi_arp_div_t (0..5) */
+    uint8_t arp_oct;      /* 0..3 -> 1..4 octaves */
+    uint8_t arp_gate;     /* 10..95 % */
     uint8_t cc_num[S1_MIDI_CC_BANKS][S1_MIDI_CC_PER_BANK];
     char    cc_lbl[S1_MIDI_CC_BANKS][S1_MIDI_CC_PER_BANK][5];
 } s1_midi_dev_cfg_t;
@@ -107,8 +147,22 @@ typedef struct {
     uint8_t  cc_val[S1_MIDI_CC_BANKS][S1_MIDI_CC_PER_BANK];
     uint8_t  hold_on;
     uint8_t  held_notes[S1_MIDI_MAX_HOLD]; /* 0xFF = empty */
+    uint8_t  held_vel[S1_MIDI_MAX_HOLD];
     uint8_t  live_notes[S1_MIDI_MAX_HOLD]; /* 0xFF = empty */
-    uint8_t  live_keys[S1_MIDI_MAX_HOLD];  /* physical key index 0..26, 0xFF = empty */
+    uint8_t  live_vel[S1_MIDI_MAX_HOLD];
+    uint8_t  live_keys[S1_MIDI_MAX_HOLD];  /* physical key index 0..36, 0xFF = empty */
+    uint8_t  last_chord_mode;              /* remembered non-OFF chord mode */
+    uint8_t  last_arp_mode;                /* remembered non-OFF arp mode */
+    uint8_t  arp_playing_note;             /* 0xFF = none */
+    uint8_t  arp_step_idx;
+    int8_t   arp_dir;                      /* +1 or -1 for UD */
+    uint8_t  arp_tick_rem;
+    uint8_t  arp_trig_now;
+    uint8_t  arp_last_idx;
+    uint32_t arp_gate_off_ms;
+    uint32_t arp_free_acc;
+    uint32_t arp_last_ms;
+    uint32_t arp_rng;
     uint8_t  pgm_pending;
     uint32_t pgm_due_ms;
 } s1_midi_port_t;
@@ -120,7 +174,7 @@ typedef struct {
     uint8_t        layer_all;   /* 0/1 */
     uint8_t        bank;        /* 0..2 = CC banks, 3 = MULTI */
     uint8_t        edit_open;   /* 0/1 */
-    uint8_t        edit_page;   /* 0 = 1/2 ROUT, 1 = 2/2 MAP */
+    uint8_t        edit_page;   /* 0 = ROUT, 1 = PLAY, 2 = ARP, 3 = MAP */
     uint8_t        dirty;       /* 1 if any persistable cfg edited since last save */
 } s1_midi_ctrl_t;
 
@@ -129,6 +183,10 @@ void s1_midi_port_reset(s1_midi_port_t *p);
 void s1_midi_ctrl_init(s1_midi_ctrl_t *mc);
 
 const char *s1_midi_bank_name(uint8_t bank);
+const char *s1_midi_key_mode_name(uint8_t mode);
+const char *s1_midi_chord_name(uint8_t chord);
+const char *s1_midi_arp_mode_name(uint8_t mode);
+const char *s1_midi_arp_div_name(uint8_t div);
 void        s1_midi_note_name(uint8_t midi_note, char out[6]);
 uint8_t     s1_midi_connected_mask(const s1_midi_port_info_t infos[S1_MIDI_PORTS]);
 uint8_t     s1_midi_ctrl_clk_mask(const s1_midi_ctrl_t *mc);
@@ -140,7 +198,7 @@ void s1_midi_ctrl_sync_ports(s1_midi_ctrl_t *mc, const s1_midi_port_info_t infos
 int  s1_midi_ctrl_key_to_note(const s1_midi_ctrl_t *mc, uint8_t port, uint8_t key_idx,
                               uint8_t song_root, uint8_t song_scale);
 
-/* Process 27-key transitions (CHR or SCL mode) across all armed target ports */
+/* Process 27-key transitions (CHR, SCL, or SNP mode + chords + arp) across armed target ports */
 void s1_midi_ctrl_handle_keys(s1_midi_ctrl_t *mc, uint32_t keys_down, uint32_t prev_keys,
                               uint8_t song_root, uint8_t song_scale, s1_midi_out_buf_t *out);
 
@@ -153,6 +211,25 @@ void s1_midi_ctrl_handle_ext_keys(s1_midi_ctrl_t *mc, uint64_t ext_down, uint64_
 void s1_midi_ctrl_send_pitch_bend(s1_midi_ctrl_t *mc, int16_t bend14, s1_midi_out_buf_t *out);
 void s1_midi_ctrl_send_mod(s1_midi_ctrl_t *mc, uint8_t mod7, s1_midi_out_buf_t *out);
 void s1_midi_ctrl_send_sustain(s1_midi_ctrl_t *mc, bool down, s1_midi_out_buf_t *out);
+
+/* Chord & Arpeggiator controls */
+void s1_midi_ctrl_set_chord_mode(s1_midi_ctrl_t *mc, uint8_t port, uint8_t chord_mode,
+                                 s1_midi_out_buf_t *out);
+void s1_midi_ctrl_toggle_chord(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out,
+                               char *hud, size_t hud_cap);
+void s1_midi_ctrl_set_arp_mode(s1_midi_ctrl_t *mc, uint8_t port, uint8_t arp_mode,
+                               s1_midi_out_buf_t *out);
+void s1_midi_ctrl_toggle_arp(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out,
+                             char *hud, size_t hud_cap);
+
+/* Flush immediate arp Step-0 triggers & overdue gate-offs without consuming clock ticks */
+void s1_midi_ctrl_arp_flush_triggers(s1_midi_ctrl_t *mc, uint32_t now_ms, uint16_t bpm,
+                                     s1_midi_out_buf_t *out);
+
+/* Advance arpeggiator either by 24-PPQN clock ticks (ext_clk_active) or free-run BPM */
+void s1_midi_ctrl_arp_tick(s1_midi_ctrl_t *mc, uint32_t now_ms, uint16_t bpm,
+                           uint8_t clk_ticks_24ppqn, bool ext_clk_active,
+                           s1_midi_out_buf_t *out);
 
 /* Release only unlatched live fingers (preserves held_notes on latched ports) */
 void s1_midi_ctrl_release_live(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out);
@@ -181,6 +258,7 @@ void s1_midi_ctrl_turn_pgm(s1_midi_ctrl_t *mc, int8_t delta, uint32_t now_ms,
 void s1_midi_ctrl_turn_oct(s1_midi_ctrl_t *mc, int8_t delta, s1_midi_out_buf_t *out,
                            char *hud, size_t hud_cap);
 void s1_midi_ctrl_turn_edit(s1_midi_ctrl_t *mc, uint8_t knob, int8_t delta,
+                            uint8_t *song_root, uint8_t *song_scale,
                             s1_midi_out_buf_t *out, uint8_t *clk_mask_changed,
                             char *hud, size_t hud_cap);
 

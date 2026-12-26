@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define S1_MIDI_ARP_POOL_MAX 64u
+
 static const uint8_t k_def_cc_num[S1_MIDI_CC_BANKS][S1_MIDI_CC_PER_BANK] = {
     { 74u, 71u, 73u, 72u }, /* 1/4 SYNTH */
     {  1u, 11u, 91u, 93u }, /* 2/4 MOD/FX */
@@ -24,6 +26,10 @@ static const uint8_t k_def_cc_val[S1_MIDI_CC_BANKS][S1_MIDI_CC_PER_BANK] = {
 
 static const uint8_t k_white_keys[S1_VOC_WHITE_KEYS] = {
     0u, 2u, 4u, 6u, 7u, 9u, 11u, 12u, 14u, 16u, 18u, 19u, 21u, 23u, 24u, 26u
+};
+
+static const uint8_t k_arp_div_ticks[S1_MIDI_DIV_COUNT] = {
+    24u, 12u, 8u, 6u, 4u, 3u
 };
 
 typedef struct {
@@ -73,20 +79,31 @@ static bool note_in_arr(const uint8_t arr[S1_MIDI_MAX_HOLD], uint8_t note) {
     return false;
 }
 
-static bool add_note_slot(uint8_t arr[S1_MIDI_MAX_HOLD], uint8_t note) {
-    if (note_in_arr(arr, note)) return true;
+static bool add_note_vel_slot(uint8_t arr[S1_MIDI_MAX_HOLD], uint8_t vels[S1_MIDI_MAX_HOLD],
+                              uint8_t note, uint8_t vel) {
+    for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
+        if (arr[i] == note) {
+            if (vels) vels[i] = vel;
+            return true;
+        }
+    }
     for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
         if (arr[i] == 0xFFu) {
             arr[i] = note;
+            if (vels) vels[i] = vel;
             return true;
         }
     }
     return false;
 }
 
-static void remove_note_slot(uint8_t arr[S1_MIDI_MAX_HOLD], uint8_t note) {
+static void remove_note_vel_slot(uint8_t arr[S1_MIDI_MAX_HOLD], uint8_t vels[S1_MIDI_MAX_HOLD],
+                                 uint8_t note) {
     for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
-        if (arr[i] == note) arr[i] = 0xFFu;
+        if (arr[i] == note) {
+            arr[i] = 0xFFu;
+            if (vels) vels[i] = 0u;
+        }
     }
 }
 
@@ -97,17 +114,354 @@ static bool any_note_in_arr(const uint8_t arr[S1_MIDI_MAX_HOLD]) {
     return false;
 }
 
-static void release_note_array(s1_midi_port_t *p, uint8_t port, uint8_t arr[S1_MIDI_MAX_HOLD],
-                               const uint8_t skip_if_in[S1_MIDI_MAX_HOLD], s1_midi_out_buf_t *out) {
+static bool arp_has_notes(const s1_midi_port_t *mp) {
+    if (any_note_in_arr(mp->live_notes)) return true;
+    if (mp->hold_on && any_note_in_arr(mp->held_notes)) return true;
+    return false;
+}
+
+static void release_note_array(s1_midi_port_t *p, uint8_t port,
+                               uint8_t arr[S1_MIDI_MAX_HOLD], uint8_t vels[S1_MIDI_MAX_HOLD],
+                               const uint8_t skip_if_in[S1_MIDI_MAX_HOLD],
+                               bool emit_off, s1_midi_out_buf_t *out) {
     uint8_t pmask = (uint8_t)(1u << port);
     for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
         uint8_t n = arr[i];
         if (n == 0xFFu) continue;
         arr[i] = 0xFFu;
-        if (!skip_if_in || !note_in_arr(skip_if_in, n)) {
+        if (vels) vels[i] = 0u;
+        if (emit_off && (!skip_if_in || !note_in_arr(skip_if_in, n))) {
             emit_evt(out, pmask, s1_midi_ump_note_off(p->cfg.cable, p->cfg.ch, n), false);
         }
     }
+}
+
+static void emit_unique_note_offs_all(const s1_midi_port_t *mp, uint8_t port, s1_midi_out_buf_t *out) {
+    uint8_t seen[S1_MIDI_MAX_HOLD * 2u];
+    uint8_t scnt = 0u;
+    uint8_t pmask = (uint8_t)(1u << port);
+    for (uint8_t pass = 0u; pass < 2u; pass++) {
+        const uint8_t *src = (pass == 0u) ? mp->live_notes : mp->held_notes;
+        for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
+            uint8_t n = src[i];
+            if (n == 0xFFu) continue;
+            bool dup = false;
+            for (uint8_t j = 0u; j < scnt; j++) {
+                if (seen[j] == n) { dup = true; break; }
+            }
+            if (dup) continue;
+            if (scnt < sizeof(seen)) seen[scnt++] = n;
+            emit_evt(out, pmask, s1_midi_ump_note_off(mp->cfg.cable, mp->cfg.ch, n), false);
+        }
+    }
+}
+
+static int deg_to_midi_abs(int deg, uint8_t song_root, uint8_t song_scale) {
+    uint8_t sidx = (song_scale < S1_VOC_SCL_COUNT) ? song_scale : (uint8_t)S1_VOC_SCL_MAJ;
+    const midi_scl_def_t *sd = &k_midi_scales[sidx];
+    int len = (int)sd->len;
+    int octs = (deg >= 0) ? (deg / len) : ((deg - (len - 1)) / len);
+    int step = deg - octs * len;
+    int note = 48 + (int)(song_root % 12u) + octs * 12 + (int)sd->iv[step];
+    return clamp_i(note, 0, 127);
+}
+
+static int snap_note_to_scale(int raw_note, uint8_t song_root, uint8_t song_scale, int *deg_out) {
+    if (deg_out) *deg_out = -1;
+    uint8_t sidx = (song_scale < S1_VOC_SCL_COUNT) ? song_scale : (uint8_t)S1_VOC_SCL_MAJ;
+    if (sidx == S1_VOC_SCL_CHR) {
+        return clamp_i(raw_note, 0, 127);
+    }
+    const midi_scl_def_t *sd = &k_midi_scales[sidx];
+    int root = (int)(song_root % 12u);
+    int rel = wrap_i(raw_note - root, 12);
+
+    /* Search delta = 0, -1, +1, -2, +2, ... so ties snap downward */
+    int best_delta = 0;
+    int best_step  = 0;
+    bool found = false;
+    for (int dist = 0; dist <= 6 && !found; dist++) {
+        int cands[2] = { -dist, dist };
+        int ncand = (dist == 0) ? 1 : 2;
+        for (int ci = 0; ci < ncand && !found; ci++) {
+            int d = cands[ci];
+            int pc = wrap_i(rel + d, 12);
+            for (uint8_t s = 0u; s < sd->len; s++) {
+                if ((int)sd->iv[s] == pc) {
+                    best_delta = d;
+                    best_step  = (int)s;
+                    found = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    int snapped = raw_note + best_delta;
+    if (deg_out) {
+        int base_c3 = 48 + root;
+        int diff = snapped - base_c3;
+        int octs = (diff >= 0) ? (diff / 12) : ((diff - 11) / 12);
+        *deg_out = octs * (int)sd->len + best_step;
+    }
+    return clamp_i(snapped, 0, 127);
+}
+
+static int map_key_note_and_deg(const s1_midi_ctrl_t *mc, uint8_t port, uint8_t key_idx,
+                                bool is_ext, uint8_t song_root, uint8_t song_scale,
+                                int *deg_out) {
+    if (deg_out) *deg_out = -1;
+    if (!mc || port >= S1_MIDI_PORTS) return -1;
+    uint8_t limit = is_ext ? S1_MIDI_EXT_KEY_COUNT : S1_MIDI_KEY_COUNT;
+    if (key_idx >= limit) return -1;
+    const s1_midi_dev_cfg_t *c = &mc->port[port].cfg;
+    int oct = clamp_i((int)c->oct, -3, 3);
+
+    if (c->key_mode == S1_MIDI_KEY_SCL) {
+        int deg = -1;
+        if (is_ext) {
+            static const int8_t k_semi_deg[12] = { 0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6 };
+            int step_in_oct = (int)k_semi_deg[key_idx % 12u];
+            if (step_in_oct < 0) return -1;
+            deg = (int)(key_idx / 12u) * 7 + step_in_oct;
+        } else {
+            deg = find_white_key_deg(key_idx);
+            if (deg < 0) return -1;
+        }
+        uint8_t sidx = (song_scale < S1_VOC_SCL_COUNT) ? song_scale : (uint8_t)S1_VOC_SCL_MAJ;
+        const midi_scl_def_t *sd = &k_midi_scales[sidx];
+        int note = deg_to_midi_abs(deg + oct * (int)sd->len, song_root, song_scale);
+        if (deg_out) *deg_out = deg + oct * (int)sd->len;
+        return note;
+    }
+
+    int raw = (is_ext ? 48 : 53) + (int)key_idx + oct * 12;
+    if (c->key_mode == S1_MIDI_KEY_SNP) {
+        return snap_note_to_scale(raw, song_root, song_scale, deg_out);
+    }
+    return clamp_i(raw, 0, 127);
+}
+
+static uint8_t build_key_chord(const s1_midi_ctrl_t *mc, uint8_t port, uint8_t key_idx,
+                               bool is_ext, uint8_t song_root, uint8_t song_scale,
+                               uint8_t out_notes[4]) {
+    int deg = -1;
+    int base_i = map_key_note_and_deg(mc, port, key_idx, is_ext, song_root, song_scale, &deg);
+    if (base_i < 0) return 0u;
+    uint8_t base = (uint8_t)base_i;
+
+    uint8_t cands[4];
+    uint8_t ccnt = 1u;
+    cands[0] = base;
+
+    uint8_t chord = mc->port[port].cfg.chord_mode;
+    uint8_t sidx = (song_scale < S1_VOC_SCL_COUNT) ? song_scale : (uint8_t)S1_VOC_SCL_MAJ;
+    bool diatonic7 = (mc->port[port].cfg.key_mode != S1_MIDI_KEY_CHR) &&
+                     (deg >= -48) && (k_midi_scales[sidx].len == 7u);
+    bool minor_ish = (sidx == S1_VOC_SCL_PMN || sidx == S1_VOC_SCL_BLU);
+
+    switch (chord) {
+    case S1_MIDI_CHD_OCT:
+        cands[ccnt++] = (uint8_t)clamp_i((int)base + 12, 0, 127);
+        break;
+    case S1_MIDI_CHD_5TH:
+        cands[ccnt++] = (uint8_t)clamp_i((int)base + 7, 0, 127);
+        cands[ccnt++] = (uint8_t)clamp_i((int)base + 12, 0, 127);
+        break;
+    case S1_MIDI_CHD_TRI:
+        if (diatonic7) {
+            cands[ccnt++] = (uint8_t)deg_to_midi_abs(deg + 2, song_root, song_scale);
+            cands[ccnt++] = (uint8_t)deg_to_midi_abs(deg + 4, song_root, song_scale);
+        } else {
+            cands[ccnt++] = (uint8_t)clamp_i((int)base + (minor_ish ? 3 : 4), 0, 127);
+            cands[ccnt++] = (uint8_t)clamp_i((int)base + 7, 0, 127);
+        }
+        break;
+    case S1_MIDI_CHD_7TH:
+        if (diatonic7) {
+            cands[ccnt++] = (uint8_t)deg_to_midi_abs(deg + 2, song_root, song_scale);
+            cands[ccnt++] = (uint8_t)deg_to_midi_abs(deg + 4, song_root, song_scale);
+            cands[ccnt++] = (uint8_t)deg_to_midi_abs(deg + 6, song_root, song_scale);
+        } else {
+            cands[ccnt++] = (uint8_t)clamp_i((int)base + (minor_ish ? 3 : 4), 0, 127);
+            cands[ccnt++] = (uint8_t)clamp_i((int)base + 7, 0, 127);
+            cands[ccnt++] = (uint8_t)clamp_i((int)base + (minor_ish ? 10 : 11), 0, 127);
+        }
+        break;
+    case S1_MIDI_CHD_SUS2:
+        cands[ccnt++] = (uint8_t)clamp_i((int)base + 2, 0, 127);
+        cands[ccnt++] = (uint8_t)clamp_i((int)base + 7, 0, 127);
+        break;
+    case S1_MIDI_CHD_SUS4:
+        cands[ccnt++] = (uint8_t)clamp_i((int)base + 5, 0, 127);
+        cands[ccnt++] = (uint8_t)clamp_i((int)base + 7, 0, 127);
+        break;
+    default:
+        break;
+    }
+
+    uint8_t ucnt = 0u;
+    for (uint8_t i = 0u; i < ccnt; i++) {
+        bool dup = false;
+        for (uint8_t j = 0u; j < ucnt; j++) {
+            if (out_notes[j] == cands[i]) { dup = true; break; }
+        }
+        if (!dup) out_notes[ucnt++] = cands[i];
+    }
+    return ucnt;
+}
+
+static void arp_stop_note(s1_midi_port_t *mp, uint8_t port, s1_midi_out_buf_t *out) {
+    if (mp->arp_playing_note != 0xFFu) {
+        emit_evt(out, (uint8_t)(1u << port),
+                 s1_midi_ump_note_off(mp->cfg.cable, mp->cfg.ch, mp->arp_playing_note), false);
+        mp->arp_playing_note = 0xFFu;
+    }
+}
+
+static uint32_t arp_xorshift32(s1_midi_port_t *mp) {
+    uint32_t x = mp->arp_rng ? mp->arp_rng : 0x13579BDFu;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    mp->arp_rng = x;
+    return x;
+}
+
+static uint8_t arp_build_pool(const s1_midi_port_t *mp,
+                              uint8_t notes[S1_MIDI_ARP_POOL_MAX],
+                              uint8_t vels[S1_MIDI_ARP_POOL_MAX]) {
+    uint8_t base_n[S1_MIDI_MAX_HOLD];
+    uint8_t base_v[S1_MIDI_MAX_HOLD];
+    uint8_t bcnt = 0u;
+
+    for (uint8_t pass = 0u; pass < 2u; pass++) {
+        if (pass == 1u && !mp->hold_on) break;
+        const uint8_t *sn = (pass == 0u) ? mp->live_notes : mp->held_notes;
+        const uint8_t *sv = (pass == 0u) ? mp->live_vel   : mp->held_vel;
+        for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
+            uint8_t n = sn[i];
+            if (n == 0xFFu) continue;
+            bool dup = false;
+            for (uint8_t j = 0u; j < bcnt; j++) {
+                if (base_n[j] == n) { dup = true; break; }
+            }
+            if (dup) continue;
+            uint8_t v = (sv[i] > 0u) ? sv[i] : mp->cfg.vel;
+            if (v == 0u) v = 1u;
+            if (bcnt < S1_MIDI_MAX_HOLD) {
+                base_n[bcnt] = n;
+                base_v[bcnt] = (uint8_t)(v & 0x7Fu);
+                bcnt++;
+            }
+        }
+    }
+    if (bcnt == 0u) return 0u;
+
+    uint8_t mode = mp->cfg.arp_mode;
+    if (mode == S1_MIDI_ARP_UP || mode == S1_MIDI_ARP_DN || mode == S1_MIDI_ARP_UD) {
+        /* Insertion sort ascending by MIDI note */
+        for (uint8_t i = 1u; i < bcnt; i++) {
+            uint8_t kn = base_n[i];
+            uint8_t kv = base_v[i];
+            int j = (int)i - 1;
+            while (j >= 0 && base_n[j] > kn) {
+                base_n[j + 1] = base_n[j];
+                base_v[j + 1] = base_v[j];
+                j--;
+            }
+            base_n[j + 1] = kn;
+            base_v[j + 1] = kv;
+        }
+    }
+
+    uint8_t oct_cnt = (uint8_t)((mp->cfg.arp_oct & 3u) + 1u);
+    uint8_t pcnt = 0u;
+    for (uint8_t o = 0u; o < oct_cnt; o++) {
+        int off = (int)o * 12;
+        for (uint8_t i = 0u; i < bcnt && pcnt < S1_MIDI_ARP_POOL_MAX; i++) {
+            int n = (int)base_n[i] + off;
+            if (n > 127) continue;
+            notes[pcnt] = (uint8_t)n;
+            vels[pcnt]  = base_v[i];
+            pcnt++;
+        }
+    }
+    return pcnt;
+}
+
+static void arp_fire_step(s1_midi_port_t *mp, uint8_t port, uint32_t now_ms,
+                          uint16_t bpm, s1_midi_out_buf_t *out) {
+    arp_stop_note(mp, port, out);
+    if (mp->cfg.arp_mode == S1_MIDI_ARP_OFF) return;
+
+    uint8_t notes[S1_MIDI_ARP_POOL_MAX];
+    uint8_t vels[S1_MIDI_ARP_POOL_MAX];
+    uint8_t len = arp_build_pool(mp, notes, vels);
+    if (len == 0u) return;
+
+    uint8_t idx = 0u;
+    switch (mp->cfg.arp_mode) {
+    case S1_MIDI_ARP_UP:
+    case S1_MIDI_ARP_ORD:
+        idx = (uint8_t)(mp->arp_step_idx % len);
+        mp->arp_step_idx = (uint8_t)((idx + 1u) % len);
+        break;
+    case S1_MIDI_ARP_DN:
+        idx = (uint8_t)((len - 1u) - (mp->arp_step_idx % len));
+        mp->arp_step_idx = (uint8_t)((mp->arp_step_idx + 1u) % len);
+        break;
+    case S1_MIDI_ARP_UD:
+        if (len == 1u) {
+            idx = 0u;
+            mp->arp_step_idx = 0u;
+            mp->arp_dir = 1;
+        } else {
+            idx = (mp->arp_step_idx >= len) ? (uint8_t)(len - 1u) : mp->arp_step_idx;
+            if (mp->arp_dir >= 0) {
+                if ((uint8_t)(idx + 1u) >= len) {
+                    mp->arp_dir = -1;
+                    mp->arp_step_idx = (uint8_t)(idx - 1u);
+                } else {
+                    mp->arp_step_idx = (uint8_t)(idx + 1u);
+                }
+            } else {
+                if (idx == 0u) {
+                    mp->arp_dir = 1;
+                    mp->arp_step_idx = 1u;
+                } else {
+                    mp->arp_step_idx = (uint8_t)(idx - 1u);
+                }
+            }
+        }
+        break;
+    case S1_MIDI_ARP_RND:
+        idx = (uint8_t)(arp_xorshift32(mp) % len);
+        if (len > 1u && idx == mp->arp_last_idx) {
+            idx = (uint8_t)((idx + 1u) % len);
+        }
+        break;
+    default:
+        return;
+    }
+    mp->arp_last_idx = idx;
+
+    uint8_t div = (mp->cfg.arp_div < S1_MIDI_DIV_COUNT) ? mp->cfg.arp_div : (uint8_t)S1_MIDI_DIV_16;
+    uint32_t div_ticks = (uint32_t)k_arp_div_ticks[div];
+    uint32_t eff_bpm = (bpm < 40u) ? 40u : ((bpm > 240u) ? 240u : (uint32_t)bpm);
+    uint32_t step_ms = (2500u * div_ticks) / eff_bpm;
+    uint32_t gate_pct = (uint32_t)clamp_i((int)mp->cfg.arp_gate, 10, 95);
+    uint32_t gate_ms = (step_ms * gate_pct) / 100u;
+    uint32_t max_gate = (step_ms > 14u) ? (step_ms - 4u) : step_ms;
+    if (gate_ms < 10u) gate_ms = (max_gate < 10u) ? max_gate : 10u;
+    if (gate_ms > max_gate) gate_ms = max_gate;
+
+    uint8_t n = notes[idx];
+    uint8_t v = vels[idx] ? vels[idx] : 1u;
+    emit_evt(out, (uint8_t)(1u << port),
+             s1_midi_ump_note_on(mp->cfg.cable, mp->cfg.ch, n, (uint8_t)(v & 0x7Fu)), false);
+    mp->arp_playing_note = n;
+    mp->arp_gate_off_ms  = now_ms + gate_ms;
 }
 
 void s1_midi_dev_cfg_default(s1_midi_dev_cfg_t *cfg) {
@@ -121,6 +475,11 @@ void s1_midi_dev_cfg_default(s1_midi_dev_cfg_t *cfg) {
     cfg->clk_en       = 1u;
     cfg->pgm          = S1_MIDI_PGM_UNSET;
     cfg->multi_cc_idx = 0u;
+    cfg->chord_mode   = S1_MIDI_CHD_OFF;
+    cfg->arp_mode     = S1_MIDI_ARP_OFF;
+    cfg->arp_div      = S1_MIDI_DIV_16;
+    cfg->arp_oct      = 0u;
+    cfg->arp_gate     = 60u;
     for (uint8_t b = 0u; b < S1_MIDI_CC_BANKS; b++) {
         for (uint8_t k = 0u; k < S1_MIDI_CC_PER_BANK; k++) {
             cfg->cc_num[b][k] = k_def_cc_num[b][k];
@@ -143,6 +502,11 @@ void s1_midi_port_reset(s1_midi_port_t *p) {
         p->live_notes[i] = 0xFFu;
         p->live_keys[i]  = 0xFFu;
     }
+    p->last_chord_mode  = S1_MIDI_CHD_TRI;
+    p->last_arp_mode    = S1_MIDI_ARP_UP;
+    p->arp_playing_note = 0xFFu;
+    p->arp_dir          = 1;
+    p->arp_rng          = 0x13579BDFu;
 }
 
 void s1_midi_ctrl_init(s1_midi_ctrl_t *mc) {
@@ -150,6 +514,7 @@ void s1_midi_ctrl_init(s1_midi_ctrl_t *mc) {
     memset(mc, 0, sizeof(*mc));
     for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
         s1_midi_port_reset(&mc->port[p]);
+        mc->port[p].arp_rng = 0x13579BDFu ^ ((uint32_t)(p + 1u) * 0x9E3779B9u);
     }
     mc->active_port = 0u;
     mc->target_mask = 0x01u;
@@ -165,6 +530,34 @@ const char *s1_midi_bank_name(uint8_t bank) {
         "SYNTH", "MOD/FX", "MIX/USR", "MULTI"
     };
     return (bank < S1_MIDI_BANK_COUNT) ? k_names[bank] : "SYNTH";
+}
+
+const char *s1_midi_key_mode_name(uint8_t mode) {
+    static const char *const k_names[S1_MIDI_KEY_MODE_COUNT] = {
+        "CHR", "SCL", "SNP"
+    };
+    return (mode < S1_MIDI_KEY_MODE_COUNT) ? k_names[mode] : "CHR";
+}
+
+const char *s1_midi_chord_name(uint8_t chord) {
+    static const char *const k_names[S1_MIDI_CHD_COUNT] = {
+        "OFF", "OCT", "5TH", "TRI", "7TH", "SS2", "SS4"
+    };
+    return (chord < S1_MIDI_CHD_COUNT) ? k_names[chord] : "OFF";
+}
+
+const char *s1_midi_arp_mode_name(uint8_t mode) {
+    static const char *const k_names[S1_MIDI_ARP_COUNT] = {
+        "OFF", "UP", "DN", "UD", "ORD", "RND"
+    };
+    return (mode < S1_MIDI_ARP_COUNT) ? k_names[mode] : "OFF";
+}
+
+const char *s1_midi_arp_div_name(uint8_t div) {
+    static const char *const k_names[S1_MIDI_DIV_COUNT] = {
+        "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"
+    };
+    return (div < S1_MIDI_DIV_COUNT) ? k_names[div] : "1/16";
 }
 
 void s1_midi_note_name(uint8_t midi_note, char out[6]) {
@@ -219,107 +612,23 @@ void s1_midi_ctrl_sync_ports(s1_midi_ctrl_t *mc, const s1_midi_port_info_t infos
 
 int s1_midi_ctrl_key_to_note(const s1_midi_ctrl_t *mc, uint8_t port, uint8_t key_idx,
                              uint8_t song_root, uint8_t song_scale) {
-    if (!mc || port >= S1_MIDI_PORTS || key_idx >= S1_MIDI_KEY_COUNT) return -1;
-    const s1_midi_dev_cfg_t *c = &mc->port[port].cfg;
-    int oct = clamp_i((int)c->oct, -3, 3);
-    if (c->key_mode == S1_MIDI_KEY_SCL) {
-        int deg = find_white_key_deg(key_idx);
-        if (deg < 0) return -1;
-        uint8_t sidx = (song_scale < S1_VOC_SCL_COUNT) ? song_scale : (uint8_t)S1_VOC_SCL_MAJ;
-        const midi_scl_def_t *sd = &k_midi_scales[sidx];
-        uint8_t octs = (uint8_t)(deg / (int)sd->len);
-        uint8_t step = (uint8_t)(deg % (int)sd->len);
-        int note = 48 + (int)(song_root % 12u) + oct * 12 + (int)octs * 12 + (int)sd->iv[step];
-        return clamp_i(note, 0, 127);
-    }
-    int note = 53 + (int)key_idx + oct * 12; /* key 0 = F3 (53), key 7 = C4 (60) */
-    return clamp_i(note, 0, 127);
-}
-
-void s1_midi_ctrl_handle_keys(s1_midi_ctrl_t *mc, uint32_t keys_down, uint32_t prev_keys,
-                              uint8_t song_root, uint8_t song_scale, s1_midi_out_buf_t *out) {
-    if (!mc) return;
-    uint32_t down = keys_down & ((1u << S1_MIDI_KEY_COUNT) - 1u);
-    uint32_t prev = prev_keys & ((1u << S1_MIDI_KEY_COUNT) - 1u);
-    uint32_t pressed  = down & ~prev;
-    uint32_t released = prev & ~down;
-    if (!pressed && !released) return;
-
-    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
-        if (!(mc->target_mask & (1u << p))) continue;
-        s1_midi_port_t *mp = &mc->port[p];
-        uint8_t pmask = (uint8_t)(1u << p);
-
-        if (released) {
-            for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
-                uint8_t k = mp->live_keys[i];
-                uint8_t n = mp->live_notes[i];
-                if (k >= S1_MIDI_KEY_COUNT || n == 0xFFu) continue;
-                if (released & (1u << k)) {
-                    mp->live_keys[i]  = 0xFFu;
-                    mp->live_notes[i] = 0xFFu;
-                    if (!mp->hold_on && !note_in_arr(mp->live_notes, n) && !note_in_arr(mp->held_notes, n)) {
-                        emit_evt(out, pmask, s1_midi_ump_note_off(mp->cfg.cable, mp->cfg.ch, n), false);
-                    }
-                }
-            }
-        }
-
-        if (pressed) {
-            bool had_live = any_note_in_arr(mp->live_notes);
-            bool cleared_old_latch = false;
-            for (uint8_t k = 0u; k < S1_MIDI_KEY_COUNT; k++) {
-                if (!(pressed & (1u << k))) continue;
-                int note = s1_midi_ctrl_key_to_note(mc, p, k, song_root, song_scale);
-                if (note < 0) continue;
-                if (mp->hold_on && !had_live && !cleared_old_latch) {
-                    cleared_old_latch = true;
-                    release_note_array(mp, p, mp->held_notes, mp->live_notes, out);
-                }
-                uint8_t n = (uint8_t)note;
-                for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
-                    if (mp->live_keys[i] == 0xFFu) {
-                        mp->live_keys[i]  = k;
-                        mp->live_notes[i] = n;
-                        break;
-                    }
-                }
-                if (mp->hold_on) (void)add_note_slot(mp->held_notes, n);
-                emit_evt(out, pmask, s1_midi_ump_note_on(mp->cfg.cable, mp->cfg.ch, n, mp->cfg.vel), false);
-            }
-        }
-    }
+    return map_key_note_and_deg(mc, port, key_idx, false, song_root, song_scale, NULL);
 }
 
 int s1_midi_ctrl_ext_key_to_note(const s1_midi_ctrl_t *mc, uint8_t port, uint8_t ext_key_idx,
                                   uint8_t song_root, uint8_t song_scale) {
-    if (!mc || port >= S1_MIDI_PORTS || ext_key_idx >= S1_MIDI_EXT_KEY_COUNT) return -1;
-    const s1_midi_dev_cfg_t *c = &mc->port[port].cfg;
-    int oct = clamp_i((int)c->oct, -3, 3);
-    if (c->key_mode == S1_MIDI_KEY_SCL) {
-        static const int8_t k_semi_deg[12] = { 0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6 };
-        int semi = (int)(ext_key_idx % 12u);
-        int step_in_oct = (int)k_semi_deg[semi];
-        if (step_in_oct < 0) return -1;
-        int deg = (int)(ext_key_idx / 12u) * 7 + step_in_oct;
-        uint8_t sidx = (song_scale < S1_VOC_SCL_COUNT) ? song_scale : (uint8_t)S1_VOC_SCL_MAJ;
-        const midi_scl_def_t *sd = &k_midi_scales[sidx];
-        int octs = deg / (int)sd->len;
-        int step = deg % (int)sd->len;
-        int note = 48 + (int)(song_root % 12u) + (oct + octs) * 12 + (int)sd->iv[step];
-        return clamp_i(note, 0, 127);
-    }
-    int note = 48 + (int)ext_key_idx + oct * 12; /* key 0 = C3 (48), key 5 = F3 (53), key 36 = C6 (84) */
-    return clamp_i(note, 0, 127);
+    return map_key_note_and_deg(mc, port, ext_key_idx, true, song_root, song_scale, NULL);
 }
 
-void s1_midi_ctrl_handle_ext_keys(s1_midi_ctrl_t *mc, uint64_t ext_down, uint64_t prev_ext,
-                                  const uint8_t key_vel[S1_MIDI_EXT_KEY_COUNT],
-                                  uint8_t song_root, uint8_t song_scale, s1_midi_out_buf_t *out) {
+static void handle_keys_common(s1_midi_ctrl_t *mc, uint64_t down, uint64_t prev,
+                               uint8_t key_count, bool is_ext,
+                               const uint8_t *key_vel,
+                               uint8_t song_root, uint8_t song_scale,
+                               s1_midi_out_buf_t *out) {
     if (!mc) return;
-    uint64_t mask37   = (1ULL << S1_MIDI_EXT_KEY_COUNT) - 1ULL;
-    uint64_t down     = ext_down & mask37;
-    uint64_t prev     = prev_ext & mask37;
+    uint64_t mask = (key_count >= 64u) ? ~0ULL : ((1ULL << key_count) - 1ULL);
+    down &= mask;
+    prev &= mask;
     uint64_t pressed  = down & ~prev;
     uint64_t released = prev & ~down;
     if (!pressed && !released) return;
@@ -328,16 +637,22 @@ void s1_midi_ctrl_handle_ext_keys(s1_midi_ctrl_t *mc, uint64_t ext_down, uint64_
         if (!(mc->target_mask & (1u << p))) continue;
         s1_midi_port_t *mp = &mc->port[p];
         uint8_t pmask = (uint8_t)(1u << p);
+        bool arp_on = (mp->cfg.arp_mode != S1_MIDI_ARP_OFF);
+        bool had_pool = arp_has_notes(mp);
+        bool cleared_old_latch = false;
 
         if (released) {
             for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
                 uint8_t k = mp->live_keys[i];
                 uint8_t n = mp->live_notes[i];
-                if (k >= S1_MIDI_EXT_KEY_COUNT || n == 0xFFu) continue;
+                if (k >= key_count || n == 0xFFu) continue;
                 if (released & (1ULL << k)) {
                     mp->live_keys[i]  = 0xFFu;
                     mp->live_notes[i] = 0xFFu;
-                    if (!mp->hold_on && !note_in_arr(mp->live_notes, n) && !note_in_arr(mp->held_notes, n)) {
+                    mp->live_vel[i]   = 0u;
+                    if (!arp_on && !mp->hold_on &&
+                        !note_in_arr(mp->live_notes, n) &&
+                        !note_in_arr(mp->held_notes, n)) {
                         emit_evt(out, pmask, s1_midi_ump_note_off(mp->cfg.cable, mp->cfg.ch, n), false);
                     }
                 }
@@ -346,30 +661,72 @@ void s1_midi_ctrl_handle_ext_keys(s1_midi_ctrl_t *mc, uint64_t ext_down, uint64_
 
         if (pressed) {
             bool had_live = any_note_in_arr(mp->live_notes);
-            bool cleared_old_latch = false;
-            for (uint8_t k = 0u; k < S1_MIDI_EXT_KEY_COUNT; k++) {
+            for (uint8_t k = 0u; k < key_count; k++) {
                 if (!(pressed & (1ULL << k))) continue;
-                int note = s1_midi_ctrl_ext_key_to_note(mc, p, k, song_root, song_scale);
-                if (note < 0) continue;
+                uint8_t chord_notes[4];
+                uint8_t ncnt = build_key_chord(mc, p, k, is_ext, song_root, song_scale, chord_notes);
+                if (ncnt == 0u) continue;
                 if (mp->hold_on && !had_live && !cleared_old_latch) {
                     cleared_old_latch = true;
-                    release_note_array(mp, p, mp->held_notes, mp->live_notes, out);
+                    release_note_array(mp, p, mp->held_notes, mp->held_vel,
+                                       mp->live_notes, !arp_on, out);
                 }
-                uint8_t n = (uint8_t)note;
-                for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
-                    if (mp->live_keys[i] == 0xFFu) {
-                        mp->live_keys[i]  = k;
-                        mp->live_notes[i] = n;
-                        break;
+                uint8_t vel = (key_vel && key_vel[k] > 0u)
+                                  ? (uint8_t)(key_vel[k] & 0x7Fu)
+                                  : mp->cfg.vel;
+                if (vel == 0u) vel = 1u;
+
+                for (uint8_t ci = 0u; ci < ncnt; ci++) {
+                    uint8_t n = chord_notes[ci];
+                    bool already_live = note_in_arr(mp->live_notes, n);
+                    bool already_held = mp->hold_on && note_in_arr(mp->held_notes, n);
+                    for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
+                        if (mp->live_keys[i] == 0xFFu) {
+                            mp->live_keys[i]  = k;
+                            mp->live_notes[i] = n;
+                            mp->live_vel[i]   = vel;
+                            break;
+                        }
+                    }
+                    if (mp->hold_on) (void)add_note_vel_slot(mp->held_notes, mp->held_vel, n, vel);
+                    if (!arp_on) {
+                        /* Only re-trigger when not already held by another voice, or always for crisp re-attack */
+                        (void)already_live;
+                        (void)already_held;
+                        emit_evt(out, pmask, s1_midi_ump_note_on(mp->cfg.cable, mp->cfg.ch, n, vel), false);
                     }
                 }
-                if (mp->hold_on) (void)add_note_slot(mp->held_notes, n);
-                uint8_t vel = (key_vel && key_vel[k] > 0u) ? (uint8_t)(key_vel[k] & 0x7Fu) : mp->cfg.vel;
-                if (vel == 0u) vel = 1u;
-                emit_evt(out, pmask, s1_midi_ump_note_on(mp->cfg.cable, mp->cfg.ch, n, vel), false);
+            }
+        }
+
+        if (arp_on) {
+            bool now_pool = arp_has_notes(mp);
+            if (!now_pool) {
+                arp_stop_note(mp, p, out);
+                mp->arp_trig_now = 0u;
+                mp->arp_step_idx = 0u;
+                mp->arp_dir      = 1;
+            } else if (!had_pool || (mp->hold_on && cleared_old_latch)) {
+                mp->arp_step_idx = 0u;
+                mp->arp_dir      = 1;
+                mp->arp_trig_now = 1u;
+                mp->arp_tick_rem = 0u;
             }
         }
     }
+}
+
+void s1_midi_ctrl_handle_keys(s1_midi_ctrl_t *mc, uint32_t keys_down, uint32_t prev_keys,
+                              uint8_t song_root, uint8_t song_scale, s1_midi_out_buf_t *out) {
+    handle_keys_common(mc, (uint64_t)keys_down, (uint64_t)prev_keys,
+                       S1_MIDI_KEY_COUNT, false, NULL, song_root, song_scale, out);
+}
+
+void s1_midi_ctrl_handle_ext_keys(s1_midi_ctrl_t *mc, uint64_t ext_down, uint64_t prev_ext,
+                                  const uint8_t key_vel[S1_MIDI_EXT_KEY_COUNT],
+                                  uint8_t song_root, uint8_t song_scale, s1_midi_out_buf_t *out) {
+    handle_keys_common(mc, ext_down, prev_ext,
+                       S1_MIDI_EXT_KEY_COUNT, true, key_vel, song_root, song_scale, out);
 }
 
 void s1_midi_ctrl_send_pitch_bend(s1_midi_ctrl_t *mc, int16_t bend14, s1_midi_out_buf_t *out) {
@@ -404,18 +761,200 @@ void s1_midi_ctrl_send_sustain(s1_midi_ctrl_t *mc, bool down, s1_midi_out_buf_t 
     }
 }
 
+void s1_midi_ctrl_set_chord_mode(s1_midi_ctrl_t *mc, uint8_t port, uint8_t chord_mode,
+                                 s1_midi_out_buf_t *out) {
+    if (!mc || port >= S1_MIDI_PORTS) return;
+    uint8_t cm = (chord_mode < S1_MIDI_CHD_COUNT) ? chord_mode : (uint8_t)S1_MIDI_CHD_OFF;
+    s1_midi_port_t *mp = &mc->port[port];
+    if (mp->cfg.chord_mode == cm) return;
+    s1_midi_ctrl_release_port(mc, port, out);
+    mp->cfg.chord_mode = cm;
+    if (cm != S1_MIDI_CHD_OFF) mp->last_chord_mode = cm;
+    mc->dirty = 1u;
+}
+
+void s1_midi_ctrl_toggle_chord(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out,
+                               char *hud, size_t hud_cap) {
+    if (!mc) return;
+    uint8_t ap = mc->active_port & 3u;
+    uint8_t target = mc->port[ap].cfg.chord_mode
+                         ? (uint8_t)S1_MIDI_CHD_OFF
+                         : (mc->port[ap].last_chord_mode ? mc->port[ap].last_chord_mode : (uint8_t)S1_MIDI_CHD_TRI);
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        if (!(mc->target_mask & (1u << p))) continue;
+        s1_midi_ctrl_set_chord_mode(mc, p, target, out);
+    }
+    if (hud && hud_cap > 0u) {
+        snprintf(hud, hud_cap, "P%u CHORD: %s", (unsigned)(ap + 1u), s1_midi_chord_name(target));
+    }
+}
+
+void s1_midi_ctrl_set_arp_mode(s1_midi_ctrl_t *mc, uint8_t port, uint8_t arp_mode,
+                               s1_midi_out_buf_t *out) {
+    if (!mc || port >= S1_MIDI_PORTS) return;
+    uint8_t am = (arp_mode < S1_MIDI_ARP_COUNT) ? arp_mode : (uint8_t)S1_MIDI_ARP_OFF;
+    s1_midi_port_t *mp = &mc->port[port];
+    uint8_t old = mp->cfg.arp_mode;
+    if (old == am) return;
+
+    if (am != S1_MIDI_ARP_OFF) mp->last_arp_mode = am;
+    if (old == S1_MIDI_ARP_OFF && am != S1_MIDI_ARP_OFF) {
+        /* Cut sustained voices and immediately begin arpeggiating any held/live pool */
+        emit_unique_note_offs_all(mp, port, out);
+        mp->cfg.arp_mode = am;
+        mp->arp_step_idx = 0u;
+        mp->arp_dir      = 1;
+        mp->arp_tick_rem = 0u;
+        mp->arp_free_acc = 0u;
+        mp->arp_trig_now = arp_has_notes(mp) ? 1u : 0u;
+    } else if (old != S1_MIDI_ARP_OFF && am == S1_MIDI_ARP_OFF) {
+        arp_stop_note(mp, port, out);
+        mp->cfg.arp_mode = S1_MIDI_ARP_OFF;
+        mp->arp_trig_now = 0u;
+        mp->arp_tick_rem = 0u;
+        mp->arp_free_acc = 0u;
+        for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
+            mp->live_keys[i]  = 0xFFu;
+            mp->live_notes[i] = 0xFFu;
+            mp->live_vel[i]   = 0u;
+            mp->held_notes[i] = 0xFFu;
+            mp->held_vel[i]   = 0u;
+        }
+    } else {
+        mp->cfg.arp_mode = am;
+        if (am == S1_MIDI_ARP_UD) mp->arp_dir = 1;
+    }
+    mc->dirty = 1u;
+}
+
+void s1_midi_ctrl_toggle_arp(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out,
+                             char *hud, size_t hud_cap) {
+    if (!mc) return;
+    uint8_t ap = mc->active_port & 3u;
+    uint8_t target = mc->port[ap].cfg.arp_mode
+                         ? (uint8_t)S1_MIDI_ARP_OFF
+                         : (mc->port[ap].last_arp_mode ? mc->port[ap].last_arp_mode : (uint8_t)S1_MIDI_ARP_UP);
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        if (!(mc->target_mask & (1u << p))) continue;
+        s1_midi_ctrl_set_arp_mode(mc, p, target, out);
+    }
+    if (hud && hud_cap > 0u) {
+        snprintf(hud, hud_cap, "P%u ARP: %s", (unsigned)(ap + 1u), s1_midi_arp_mode_name(target));
+    }
+}
+
+void s1_midi_ctrl_arp_flush_triggers(s1_midi_ctrl_t *mc, uint32_t now_ms, uint16_t bpm,
+                                     s1_midi_out_buf_t *out) {
+    if (!mc) return;
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        s1_midi_port_t *mp = &mc->port[p];
+        if (mp->cfg.arp_mode == S1_MIDI_ARP_OFF) {
+            if (mp->arp_playing_note != 0xFFu) arp_stop_note(mp, p, out);
+            mp->arp_trig_now = 0u;
+            continue;
+        }
+        if (mp->arp_playing_note != 0xFFu && (int32_t)(now_ms - mp->arp_gate_off_ms) >= 0) {
+            arp_stop_note(mp, p, out);
+        }
+        if (mp->arp_trig_now) {
+            mp->arp_trig_now = 0u;
+            if (arp_has_notes(mp)) {
+                uint8_t div = (mp->cfg.arp_div < S1_MIDI_DIV_COUNT) ? mp->cfg.arp_div : (uint8_t)S1_MIDI_DIV_16;
+                mp->arp_tick_rem = k_arp_div_ticks[div];
+                mp->arp_free_acc = 0u;
+                mp->arp_last_ms  = now_ms;
+                arp_fire_step(mp, p, now_ms, bpm, out);
+            }
+        }
+    }
+}
+
+void s1_midi_ctrl_arp_tick(s1_midi_ctrl_t *mc, uint32_t now_ms, uint16_t bpm,
+                           uint8_t clk_ticks_24ppqn, bool ext_clk_active,
+                           s1_midi_out_buf_t *out) {
+    if (!mc) return;
+    uint32_t eff_bpm = (bpm < 40u) ? 40u : ((bpm > 240u) ? 240u : (uint32_t)bpm);
+
+    for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
+        s1_midi_port_t *mp = &mc->port[p];
+        if (mp->cfg.arp_mode == S1_MIDI_ARP_OFF) {
+            if (mp->arp_playing_note != 0xFFu) arp_stop_note(mp, p, out);
+            mp->arp_trig_now = 0u;
+            mp->arp_last_ms  = now_ms;
+            mp->arp_free_acc = 0u;
+            continue;
+        }
+
+        uint32_t dt_ms = (mp->arp_last_ms == 0u) ? 0u : (uint32_t)(now_ms - mp->arp_last_ms);
+        mp->arp_last_ms = now_ms;
+        if (dt_ms > 50u) dt_ms = 50u;
+
+        if (mp->arp_playing_note != 0xFFu && (int32_t)(now_ms - mp->arp_gate_off_ms) >= 0) {
+            arp_stop_note(mp, p, out);
+        }
+
+        uint8_t ticks = 0u;
+        if (ext_clk_active) {
+            ticks = clk_ticks_24ppqn;
+            mp->arp_free_acc = 0u;
+        } else {
+            mp->arp_free_acc += dt_ms * eff_bpm;
+            while (mp->arp_free_acc >= 2500u && ticks < 8u) {
+                mp->arp_free_acc -= 2500u;
+                ticks++;
+            }
+        }
+
+        if (!arp_has_notes(mp)) {
+            arp_stop_note(mp, p, out);
+            mp->arp_trig_now = 0u;
+            mp->arp_tick_rem = 0u;
+            continue;
+        }
+
+        uint8_t div = (mp->cfg.arp_div < S1_MIDI_DIV_COUNT) ? mp->cfg.arp_div : (uint8_t)S1_MIDI_DIV_16;
+        uint8_t div_ticks = k_arp_div_ticks[div];
+
+        if (mp->arp_trig_now) {
+            mp->arp_trig_now = 0u;
+            mp->arp_tick_rem = div_ticks;
+            mp->arp_free_acc = 0u;
+            arp_fire_step(mp, p, now_ms, (uint16_t)eff_bpm, out);
+            continue;
+        }
+
+        if (mp->arp_tick_rem == 0u) mp->arp_tick_rem = div_ticks;
+        while (ticks > 0u) {
+            if (ticks >= mp->arp_tick_rem) {
+                ticks = (uint8_t)(ticks - mp->arp_tick_rem);
+                mp->arp_tick_rem = div_ticks;
+                arp_fire_step(mp, p, now_ms, (uint16_t)eff_bpm, out);
+            } else {
+                mp->arp_tick_rem = (uint8_t)(mp->arp_tick_rem - ticks);
+                ticks = 0u;
+            }
+        }
+    }
+}
+
 void s1_midi_ctrl_release_live(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out) {
     if (!mc) return;
     for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
         s1_midi_port_t *mp = &mc->port[p];
+        bool arp_on = (mp->cfg.arp_mode != S1_MIDI_ARP_OFF);
         uint8_t pmask = (uint8_t)(1u << p);
         for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
             uint8_t n = mp->live_notes[i];
             mp->live_notes[i] = 0xFFu;
+            mp->live_vel[i]   = 0u;
             mp->live_keys[i]  = 0xFFu;
-            if (n != 0xFFu && !mp->hold_on && !note_in_arr(mp->held_notes, n)) {
+            if (!arp_on && n != 0xFFu && !mp->hold_on && !note_in_arr(mp->held_notes, n)) {
                 emit_evt(out, pmask, s1_midi_ump_note_off(mp->cfg.cable, mp->cfg.ch, n), false);
             }
+        }
+        if (arp_on && !arp_has_notes(mp)) {
+            arp_stop_note(mp, p, out);
+            mp->arp_trig_now = 0u;
         }
     }
 }
@@ -423,9 +962,13 @@ void s1_midi_ctrl_release_live(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out) {
 void s1_midi_ctrl_release_port(s1_midi_ctrl_t *mc, uint8_t port, s1_midi_out_buf_t *out) {
     if (!mc || port >= S1_MIDI_PORTS) return;
     s1_midi_port_t *mp = &mc->port[port];
+    bool arp_on = (mp->cfg.arp_mode != S1_MIDI_ARP_OFF);
     for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) mp->live_keys[i] = 0xFFu;
-    release_note_array(mp, port, mp->live_notes, mp->held_notes, out);
-    release_note_array(mp, port, mp->held_notes, NULL, out);
+    release_note_array(mp, port, mp->live_notes, mp->live_vel, mp->held_notes, !arp_on, out);
+    release_note_array(mp, port, mp->held_notes, mp->held_vel, NULL, !arp_on, out);
+    arp_stop_note(mp, port, out);
+    mp->arp_trig_now = 0u;
+    mp->arp_tick_rem = 0u;
     mp->hold_on = 0u;
 }
 
@@ -436,13 +979,21 @@ void s1_midi_ctrl_toggle_hold(s1_midi_ctrl_t *mc, s1_midi_out_buf_t *out) {
     for (uint8_t p = 0u; p < S1_MIDI_PORTS; p++) {
         if (!(mc->target_mask & (1u << p))) continue;
         s1_midi_port_t *mp = &mc->port[p];
+        bool arp_on = (mp->cfg.arp_mode != S1_MIDI_ARP_OFF);
         mp->hold_on = next_hold;
         if (next_hold) {
             for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) {
-                if (mp->live_notes[i] != 0xFFu) (void)add_note_slot(mp->held_notes, mp->live_notes[i]);
+                if (mp->live_notes[i] != 0xFFu) {
+                    (void)add_note_vel_slot(mp->held_notes, mp->held_vel,
+                                            mp->live_notes[i], mp->live_vel[i]);
+                }
             }
         } else {
-            release_note_array(mp, p, mp->held_notes, mp->live_notes, out);
+            release_note_array(mp, p, mp->held_notes, mp->held_vel, mp->live_notes, !arp_on, out);
+            if (arp_on && !arp_has_notes(mp)) {
+                arp_stop_note(mp, p, out);
+                mp->arp_trig_now = 0u;
+            }
         }
     }
 }
@@ -508,8 +1059,13 @@ void s1_midi_ctrl_toggle_port_layer(s1_midi_ctrl_t *mc, uint8_t port, s1_midi_ou
     uint8_t bit = (uint8_t)(1u << port);
     if (mc->target_mask & bit) {
         s1_midi_port_t *mp = &mc->port[port];
+        bool arp_on = (mp->cfg.arp_mode != S1_MIDI_ARP_OFF);
         for (uint8_t i = 0u; i < S1_MIDI_MAX_HOLD; i++) mp->live_keys[i] = 0xFFu;
-        release_note_array(mp, port, mp->live_notes, mp->held_notes, out);
+        release_note_array(mp, port, mp->live_notes, mp->live_vel, mp->held_notes, !arp_on, out);
+        if (arp_on && !arp_has_notes(mp)) {
+            arp_stop_note(mp, port, out);
+            mp->arp_trig_now = 0u;
+        }
         mc->target_mask &= (uint8_t)~bit;
         mc->layer_all = 0u;
     } else {
@@ -600,6 +1156,7 @@ void s1_midi_ctrl_turn_oct(s1_midi_ctrl_t *mc, int8_t delta, s1_midi_out_buf_t *
 }
 
 void s1_midi_ctrl_turn_edit(s1_midi_ctrl_t *mc, uint8_t knob, int8_t delta,
+                            uint8_t *song_root, uint8_t *song_scale,
                             s1_midi_out_buf_t *out, uint8_t *clk_mask_changed,
                             char *hud, size_t hud_cap) {
     if (clk_mask_changed) *clk_mask_changed = 0u;
@@ -607,6 +1164,7 @@ void s1_midi_ctrl_turn_edit(s1_midi_ctrl_t *mc, uint8_t knob, int8_t delta,
     uint8_t ap = mc->active_port & 3u;
     s1_midi_port_t *mp = &mc->port[ap];
 
+    /* Page 0: 1/4 ROUT */
     if (mc->edit_page == 0u) {
         if (knob == 0u) {
             s1_midi_ctrl_release_port(mc, ap, out);
@@ -618,8 +1176,8 @@ void s1_midi_ctrl_turn_edit(s1_midi_ctrl_t *mc, uint8_t knob, int8_t delta,
             if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "P%u VEL:%u", (unsigned)(ap + 1u), (unsigned)mp->cfg.vel);
         } else if (knob == 2u) {
             s1_midi_ctrl_release_port(mc, ap, out);
-            mp->cfg.key_mode = mp->cfg.key_mode ? S1_MIDI_KEY_CHR : S1_MIDI_KEY_SCL;
-            if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "P%u KEY:%s", (unsigned)(ap + 1u), mp->cfg.key_mode ? "SCL" : "CHR");
+            mp->cfg.key_mode = (uint8_t)wrap_i((int)mp->cfg.key_mode + (int)delta, (int)S1_MIDI_KEY_MODE_COUNT);
+            if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "P%u KEY:%s", (unsigned)(ap + 1u), s1_midi_key_mode_name(mp->cfg.key_mode));
         } else {
             mp->cfg.clk_en = mp->cfg.clk_en ? 0u : 1u;
             if (clk_mask_changed) *clk_mask_changed = 1u;
@@ -629,6 +1187,57 @@ void s1_midi_ctrl_turn_edit(s1_midi_ctrl_t *mc, uint8_t knob, int8_t delta,
         return;
     }
 
+    /* Page 1: 2/4 PLAY */
+    if (mc->edit_page == 1u) {
+        if (knob == 0u) {
+            s1_midi_ctrl_release_port(mc, ap, out);
+            mp->cfg.key_mode = (uint8_t)wrap_i((int)mp->cfg.key_mode + (int)delta, (int)S1_MIDI_KEY_MODE_COUNT);
+            mc->dirty = 1u;
+            if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "P%u KEY:%s", (unsigned)(ap + 1u), s1_midi_key_mode_name(mp->cfg.key_mode));
+        } else if (knob == 1u) {
+            uint8_t nxt = (uint8_t)wrap_i((int)mp->cfg.chord_mode + (int)delta, (int)S1_MIDI_CHD_COUNT);
+            s1_midi_ctrl_set_chord_mode(mc, ap, nxt, out);
+            if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "P%u CHD:%s", (unsigned)(ap + 1u), s1_midi_chord_name(nxt));
+        } else if (knob == 2u) {
+            if (song_root) {
+                *song_root = (uint8_t)wrap_i((int)(*song_root) + (int)delta, 12);
+                if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "ROOT: %s", s1_voc_root_name(*song_root));
+            }
+        } else {
+            if (song_scale) {
+                *song_scale = (uint8_t)wrap_i((int)(*song_scale) + (int)delta, (int)S1_VOC_SCL_COUNT);
+                if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "SCALE: %s", s1_voc_scale_name(*song_scale));
+            }
+        }
+        return;
+    }
+
+    /* Page 2: 3/4 ARP */
+    if (mc->edit_page == 2u) {
+        if (knob == 0u) {
+            uint8_t nxt = (uint8_t)wrap_i((int)mp->cfg.arp_mode + (int)delta, (int)S1_MIDI_ARP_COUNT);
+            s1_midi_ctrl_set_arp_mode(mc, ap, nxt, out);
+            if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "P%u ARP:%s", (unsigned)(ap + 1u), s1_midi_arp_mode_name(nxt));
+        } else if (knob == 1u) {
+            uint8_t nxt = (uint8_t)wrap_i((int)mp->cfg.arp_div + (int)delta, (int)S1_MIDI_DIV_COUNT);
+            mp->cfg.arp_div = nxt;
+            mc->dirty = 1u;
+            if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "P%u DIV:%s", (unsigned)(ap + 1u), s1_midi_arp_div_name(nxt));
+        } else if (knob == 2u) {
+            uint8_t nxt = (uint8_t)clamp_i((int)mp->cfg.arp_oct + (int)delta, 0, 3);
+            mp->cfg.arp_oct = nxt;
+            mc->dirty = 1u;
+            if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "P%u OCT:%u", (unsigned)(ap + 1u), (unsigned)(nxt + 1u));
+        } else {
+            uint8_t nxt = (uint8_t)clamp_i((int)mp->cfg.arp_gate + (int)delta * 5, 10, 95);
+            mp->cfg.arp_gate = nxt;
+            mc->dirty = 1u;
+            if (hud && hud_cap > 0u) snprintf(hud, hud_cap, "P%u GATE:%u%%", (unsigned)(ap + 1u), (unsigned)nxt);
+        }
+        return;
+    }
+
+    /* Page 3: 4/4 MAP */
     if (mc->bank == S1_MIDI_BANK_MULTI) {
         uint8_t p = knob;
         s1_midi_port_t *tp = &mc->port[p];
@@ -685,10 +1294,10 @@ void s1_midi_ctrl_send_note_direct(s1_midi_ctrl_t *mc, uint8_t port, uint8_t not
     uint8_t n = (uint8_t)(note & 0x7Fu);
     uint8_t pmask = (uint8_t)(1u << port);
     if (vel > 0u) {
-        (void)add_note_slot(mp->held_notes, n);
+        (void)add_note_vel_slot(mp->held_notes, mp->held_vel, n, (uint8_t)(vel & 0x7Fu));
         emit_evt(out, pmask, s1_midi_ump_note_on(mp->cfg.cable, mp->cfg.ch, n, (uint8_t)(vel & 0x7Fu)), false);
     } else {
-        remove_note_slot(mp->held_notes, n);
+        remove_note_vel_slot(mp->held_notes, mp->held_vel, n);
         if (!note_in_arr(mp->live_notes, n)) {
             emit_evt(out, pmask, s1_midi_ump_note_off(mp->cfg.cable, mp->cfg.ch, n), false);
         }
@@ -704,11 +1313,14 @@ uint32_t s1_midi_ctrl_active_key_mask(const s1_midi_ctrl_t *mc, uint32_t keys_do
     if (mp->cfg.key_mode == S1_MIDI_KEY_SCL) {
         mask &= 0x05AD5AD5u; /* white keys only */
     }
-    if (mp->hold_on || any_note_in_arr(mp->held_notes)) {
+    if (mp->hold_on || any_note_in_arr(mp->held_notes) || mp->arp_playing_note != 0xFFu) {
         for (uint8_t k = 0u; k < S1_MIDI_KEY_COUNT; k++) {
             int note = s1_midi_ctrl_key_to_note(mc, ap, k, song_root, song_scale);
-            if (note >= 0 && note_in_arr(mp->held_notes, (uint8_t)note)) {
-                mask |= (1u << k);
+            if (note >= 0) {
+                uint8_t un = (uint8_t)note;
+                if (note_in_arr(mp->held_notes, un) || mp->arp_playing_note == un) {
+                    mask |= (1u << k);
+                }
             }
         }
     }

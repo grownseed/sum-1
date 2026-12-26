@@ -73,6 +73,7 @@ _Static_assert(sizeof(s1_store_voc_t) == 4u, "voc profile must be 4B");
 _Static_assert(sizeof(s1_store_blob_t) == S1_STORE_SLOT_SIZE, "store blob must be 2048B");
 _Static_assert(sizeof(s1_scene_blob_t) == S1_SCENE_SLOT_SIZE, "scene blob must be 1024B");
 _Static_assert(sizeof(s1_midi_store_profile_t) == 104u, "MIDI profile size must be 104B");
+_Static_assert(sizeof(s1_midi_ram_profile_t) == 88u, "MIDI RAM profile size must be 88B");
 _Static_assert(sizeof(s1_midi_store_blob_t) == S1_MIDI_STORE_SLOT_SIZE, "MIDI store blob must be 2048B");
 
 static uint32_t s1_store_crc32(const void *data, size_t len) {
@@ -1136,12 +1137,14 @@ static int s1_store_find_midi_profile(const s1_store_t *st, uint64_t dev_id) {
 }
 
 static void pack_midi_profile(const s1_midi_dev_cfg_t *c, s1_midi_ram_profile_t *pr) {
+    uint8_t km = (c->key_mode < S1_MIDI_KEY_MODE_COUNT) ? c->key_mode : (uint8_t)S1_MIDI_KEY_CHR;
     pr->ch    = c->ch & 0x0Fu;
     pr->cable = c->cable & 0x0Fu;
     pr->vel   = (c->vel < 1u) ? 1u : ((c->vel > 127u) ? 127u : c->vel);
-    pr->flags = (uint8_t)(0x80u |
-                          (c->key_mode ? 0x01u : 0x00u) |
-                          (c->clk_en ? 0x02u : 0x00u));
+    pr->flags = (uint8_t)(0x80u | 0x40u |
+                          ((km & 0x01u) ? 0x01u : 0x00u) |
+                          (c->clk_en ? 0x02u : 0x00u) |
+                          ((km & 0x02u) ? 0x04u : 0x00u));
     pr->oct   = clamp_i8(c->oct, -3, 3);
     pr->pgm   = (c->pgm < 128u) ? c->pgm : S1_MIDI_PGM_UNSET;
     pr->multi_cc_idx = (c->multi_cc_idx < S1_MIDI_TOTAL_CCS) ? c->multi_cc_idx : 0u;
@@ -1159,15 +1162,24 @@ static void pack_midi_profile(const s1_midi_dev_cfg_t *c, s1_midi_ram_profile_t 
             pr->cc_lbl[i][j] = (uint8_t)ch;
         }
     }
+    pr->play_ext[0] = (c->chord_mode < S1_MIDI_CHD_COUNT) ? c->chord_mode : (uint8_t)S1_MIDI_CHD_OFF;
+    pr->play_ext[1] = (c->arp_mode < S1_MIDI_ARP_COUNT) ? c->arp_mode : (uint8_t)S1_MIDI_ARP_OFF;
+    pr->play_ext[2] = (c->arp_div < S1_MIDI_DIV_COUNT) ? c->arp_div : (uint8_t)S1_MIDI_DIV_16;
+    pr->play_ext[3] = c->arp_oct & 0x03u;
+    pr->play_ext[4] = (c->arp_gate < 10u) ? 10u : ((c->arp_gate > 95u) ? 95u : c->arp_gate);
+    pr->play_ext[5] = 0u;
+    pr->play_ext[6] = 0u;
+    pr->play_ext[7] = 0u;
 }
 
 static void unpack_midi_profile(const s1_midi_ram_profile_t *pr, s1_midi_dev_cfg_t *c) {
     s1_midi_dev_cfg_default(c);
     if (!pr || !(pr->flags & 0x80u)) return;
+    uint8_t km = (uint8_t)((pr->flags & 0x01u) | ((pr->flags & 0x04u) ? 2u : 0u));
     c->ch           = pr->ch & 0x0Fu;
     c->cable        = pr->cable & 0x0Fu;
     c->vel          = (pr->vel < 1u) ? 1u : ((pr->vel > 127u) ? 127u : pr->vel);
-    c->key_mode     = (pr->flags & 0x01u) ? S1_MIDI_KEY_SCL : S1_MIDI_KEY_CHR;
+    c->key_mode     = (km < S1_MIDI_KEY_MODE_COUNT) ? km : (uint8_t)S1_MIDI_KEY_CHR;
     c->clk_en       = (pr->flags & 0x02u) ? 1u : 0u;
     c->oct          = clamp_i8(pr->oct, -3, 3);
     c->pgm          = (pr->pgm < 128u) ? pr->pgm : S1_MIDI_PGM_UNSET;
@@ -1181,6 +1193,13 @@ static void unpack_midi_profile(const s1_midi_ram_profile_t *pr, s1_midi_dev_cfg
             c->cc_lbl[b][k][j] = (ch >= 0x20u && ch <= 0x7Eu) ? (char)ch : '\0';
         }
         c->cc_lbl[b][k][4] = '\0';
+    }
+    if (pr->flags & 0x40u) {
+        c->chord_mode = (pr->play_ext[0] < S1_MIDI_CHD_COUNT) ? pr->play_ext[0] : (uint8_t)S1_MIDI_CHD_OFF;
+        c->arp_mode   = (pr->play_ext[1] < S1_MIDI_ARP_COUNT) ? pr->play_ext[1] : (uint8_t)S1_MIDI_ARP_OFF;
+        c->arp_div    = (pr->play_ext[2] < S1_MIDI_DIV_COUNT) ? pr->play_ext[2] : (uint8_t)S1_MIDI_DIV_16;
+        c->arp_oct    = pr->play_ext[3] & 0x03u;
+        c->arp_gate   = (pr->play_ext[4] < 10u) ? 10u : ((pr->play_ext[4] > 95u) ? 95u : pr->play_ext[4]);
     }
 }
 

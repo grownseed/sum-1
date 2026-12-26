@@ -344,6 +344,12 @@ typedef struct {
     uint32_t       midi_sel_down_ms;
     uint8_t        midi_sel_lyr_fired;
     uint8_t        midi_bk_used;
+    uint8_t        midi_arp_held;
+    uint32_t       midi_arp_down_ms;
+    uint8_t        midi_arp_edit_fired;
+    uint8_t        midi_lfo_held;
+    uint32_t       midi_lfo_down_ms;
+    uint8_t        midi_lfo_clk_fired;
 
     /* Tier-2 extended panel state (fader banks + soft takeover, 37-key bed, wheels) */
     uint8_t        ext_prev_btns;

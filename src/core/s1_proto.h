@@ -161,7 +161,12 @@ enum {
     S1_P_MIDI_CC_VAL      = 14u,
     S1_P_MIDI_NOTE        = 15u,
     S1_P_MIDI_PANIC       = 16u,
-    S1_P_MIDI_RESET       = 17u
+    S1_P_MIDI_RESET       = 17u,
+    S1_P_MIDI_CHORD       = 18u,
+    S1_P_MIDI_ARP_MODE    = 19u,
+    S1_P_MIDI_ARP_DIV     = 20u,
+    S1_P_MIDI_ARP_OCT     = 21u,
+    S1_P_MIDI_ARP_GATE    = 22u
 };
 
 typedef struct {
