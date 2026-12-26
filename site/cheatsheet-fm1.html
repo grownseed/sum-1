@@ -44,7 +44,7 @@
       </div>
 
       <header class="docs-hero" style="margin-bottom:18px;">
-        <div class="eyebrow">Hardware Cheatsheet &middot; M-VAVE FM-1 &middot; <span data-site-tag>v0.13.0</span></div>
+        <div class="eyebrow">Hardware Cheatsheet &middot; M-VAVE FM-1 &middot; <span data-site-tag>v0.13.1</span></div>
         <h1>M-VAVE FM-1 Control Cheatsheet</h1>
         <p>Every screen, navigation shortcut, context-dependent knob/button difference, 27-key zone, and all 16 effects at a glance.</p>
       </header>
@@ -116,7 +116,7 @@
               <tr><td><kbd>HOME</kbd></td><td>From <code>SEQ</code> / <code>GLO</code> / <code>USB TECH</code>: returns to <code>MIXER</code>. On <code>MIXER</code>: <strong>tap</strong> resets scope to <code>MST</code> + <code>MIX LEVELS</code> (exits Vocoder / EDIT); <strong>hold</strong> (<code>&ge; 350 ms</code>) peeks USB device names across <code>CH1&ndash;CH4</code> without resetting scope.</td></tr>
               <tr><td><kbd>SAVE</kbd></td><td>Saves BPM, Master, Quick Mix Scenes, BLE toggle/bond, 16 audio profiles &amp; 16 MIDI profiles to flash from any screen.</td></tr>
               <tr><td><kbd>MASTER</kbd> (pot)</td><td>Physical potentiometer &mdash; always sets the 3.5 mm headphone/line output level.</td></tr>
-              <tr><td><kbd>ARP</kbd></td><td>Tap = <strong>Tap Tempo</strong>; hold (~0.35 s) = <strong>Start / Stop</strong> 24 PPQN clock (<code>CLK PLAY</code> / <code>CLK STOP</code>). Active everywhere except inside <code>GLO</code>.</td></tr>
+              <tr><td><kbd>ARP</kbd></td><td>Outside <code>SEQ</code>: tap = <strong>Tap Tempo</strong>, hold (~0.35 s) = <strong>Start / Stop</strong> 24 PPQN clock (<code>CLK PLAY</code> / <code>CLK STOP</code>). Inside <code>SEQ</code>: tap = <strong>Arp ON/OFF</strong>, hold = <code>MIDI EDIT 3/4 ARP</code>.</td></tr>
             </tbody>
           </table>
         </div>
@@ -198,7 +198,7 @@
                 <td>Tap: toggle <code>MIX &harr; FX</code>; hold+knobs: peek levels</td>
                 <td>Flips mode if short-tapped</td>
                 <td>Hold briefly to peek <code>CH1&ndash;4</code> levels</td>
-                <td>Hold = peek <code>CH1&ndash;4</code> levels on <kbd>K1&ndash;K4</kbd></td>
+                <td>Tap: <strong>Chord ON/OFF</strong>; hold+knobs: peek <code>CH1&ndash;4</code> levels</td>
                 <td>&mdash;</td>
               </tr>
               <tr>
@@ -214,7 +214,7 @@
                 <td>Enter <code>EDIT</code>; tap steps <code>1/2&rarr;2/2&rarr;exit</code>; hold resets page</td>
                 <td>Step page / hold resets active page</td>
                 <td>Exit Vocoder into <code>EDIT</code></td>
-                <td>Step <code>MIDI EDIT 1/2&rarr;2/2&rarr;exit</code>; hold resets port</td>
+                <td>Step <code>MIDI EDIT 1/4&rarr;4/4&rarr;exit</code>; hold resets port</td>
                 <td>&mdash;</td>
               </tr>
               <tr>
@@ -222,7 +222,7 @@
                 <td>Toggle <strong>12-Band Vocoder</strong> on active/first CH</td>
                 <td>Same</td>
                 <td>Exit Vocoder</td>
-                <td>&mdash;</td>
+                <td>Tap: <strong>Tap Tempo</strong>; hold: <strong>CLK PLAY/STOP</strong></td>
                 <td>&mdash;</td>
               </tr>
               <tr>
@@ -270,7 +270,7 @@
                 <td>Focus FX (<code>F3&ndash;G5</code>); <strong>re-tap</strong> = unselect; hold = reset</td>
                 <td>Focus FX and enter <code>FX</code> mode</td>
                 <td>Play 16 scale-quantized Vocoder keys</td>
-                <td>Play 27-key MIDI (<code>CHR</code> or <code>SCL</code>)</td>
+                <td>Play 27-key MIDI (<code>CHR</code>/<code>SCL</code>/<code>SNP</code> + Chord/Arp)</td>
                 <td>&mdash;</td>
               </tr>
             </tbody>
@@ -321,7 +321,7 @@
     <div class="container footer-inner">
       <div class="footer-brand">
         <img src="assets/sum1-icon.svg" alt="" width="24" height="24">
-        <span>SUM-1 &middot; <span data-site-tag>v0.13.0</span> &middot; MPL-2.0</span>
+        <span>SUM-1 &middot; <span data-site-tag>v0.13.1</span> &middot; MPL-2.0</span>
       </div>
       <div class="footer-links">
         <a href="index.html">Home</a>

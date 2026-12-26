@@ -56,7 +56,7 @@ FM1_SPEC = {
             ("[K:MASTER] (pot)", "Physical potentiometer — always sets the 3.5 mm headphone/line output level."),
             (
                 "[K:ARP]",
-                "Tap = **Tap Tempo**; hold (~0.35 s) = **Start / Stop** 24 PPQN clock (`CLK PLAY` / `CLK STOP`). Active everywhere except inside `GLO`.",
+                "Outside `SEQ`: tap = **Tap Tempo**, hold (~0.35 s) = **Start / Stop** 24 PPQN clock (`CLK PLAY` / `CLK STOP`). Inside `SEQ`: tap = **Arp ON/OFF**, hold = `MIDI EDIT 3/4 ARP`.",
             ),
         ],
     },
@@ -131,7 +131,7 @@ FM1_SPEC = {
                 "Tap: toggle `MIX ↔ FX`; hold+knobs: peek levels",
                 "Flips mode if short-tapped",
                 "Hold briefly to peek `CH1–4` levels",
-                "Hold = peek `CH1–4` levels on [K:K1–K4]",
+                "Tap: **Chord ON/OFF**; hold+knobs: peek `CH1–4` levels",
                 "—",
             ],
             [
@@ -147,7 +147,7 @@ FM1_SPEC = {
                 "Enter `EDIT`; tap steps `1/2→2/2→exit`; hold resets page",
                 "Step page / hold resets active page",
                 "Exit Vocoder into `EDIT`",
-                "Step `MIDI EDIT 1/2→2/2→exit`; hold resets port",
+                "Step `MIDI EDIT 1/4→4/4→exit`; hold resets port",
                 "—",
             ],
             [
@@ -155,7 +155,7 @@ FM1_SPEC = {
                 "Toggle **12-Band Vocoder** on active/first CH",
                 "Same",
                 "Exit Vocoder",
-                "—",
+                "Tap: **Tap Tempo**; hold: **CLK PLAY/STOP**",
                 "—",
             ],
             [
@@ -203,7 +203,7 @@ FM1_SPEC = {
                 "Focus FX (`F3–G5`); **re-tap** = unselect; hold = reset",
                 "Focus FX and enter `FX` mode",
                 "Play 16 scale-quantized Vocoder keys",
-                "Play 27-key MIDI (`CHR` or `SCL`)",
+                "Play 27-key MIDI (`CHR`/`SCL`/`SNP` + Chord/Arp)",
                 "—",
             ],
         ],
@@ -256,7 +256,7 @@ FM1_SPEC = {
         "- **`CH EDIT` (`EDIT` while scope is `CH1–CH4`):**\n"
         "  - `1/2 KEY`: `K1` `GLB`/`CH` · `K2` Root · `K3` Scale · `K4` Range (`BAS`/`ALT`/`SOP`)\n"
         "  - `2/2 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut\n"
-        "- **`SEQ` (`MIDI EDIT`):** `1/2 ROUT` (`K1` CH, `K2` Vel, `K3` `CHR`/`SCL`, `K4` Clock `ON`/`OFF`) → `2/2 MAP` (`K1–K4` CC# `0..127` for current bank, or `MULTI` CC slot pick). Shows `NOUSB` badge when 0 USB-MIDI devices are plugged in.\n"
+        "- **`SEQ` (`MIDI EDIT`):** `1/4 ROUT` (`K1` CH, `K2` Vel, `K3` `CHR`/`SCL`/`SNP`, `K4` Clock `ON`/`OFF`) → `2/4 PLAY` (`KEY`, `CHD` `OFF..SS4`, Song `ROOT`/`SCALE`) → `3/4 ARP` (`MODE` `OFF..RND`, `DIV` `1/4..1/32`, `OCT` `1–4`, `GATE` `10–95%`) → `4/4 MAP` (`K1–K4` CC# `0..127` or `MULTI`). Shows `NOUSB` badge when 0 USB-MIDI devices are plugged in.\n"
         "- **BLE & USB-Device MIDI / `MIDI CLK`:** `SEQ` MIDI & 24 PPQN clock mirror over BLE-MIDI (`SUM-1 XXXX`) and USB-Device MIDI. Incoming Ch 1–15 routes to matching hub synths (or Vocoder fallback); Ch 16 controls mixer (`CC 20–31`/`102–109`/`7`/`9–15`), Scenes 1–2 (`PC 0/1`), & Vocoder (`CC#64`). Use `https://sum-1.io/bbs/` for BLE/WebMIDI BBS (**`BBS`/`Both`/`LCD`** views, `?view=lcd`). Over HTTP (`sum1.local`, `192.168.4.1`, `192.168.8.1`), BBS **`REC`** records lossless 44.1 kHz WAV/ZIP multitrack stems and **`Mon`** monitors live (~80 ms buffer; zero extra Wi-Fi traffic during a take). First-time Wi-Fi: connect via Hotspot (`192.168.4.1`), USB-C (`192.168.8.1`), BLE, or WebMIDI → BBS **Setup** → **Save to SUM-1**.\n"
         "- **`GLO` Screen (1st `GLO` press):** Use `PRESETS` or `K1` to highlight **`USB ROLE`** / **`USB POLL`** / **`USB RESCAN`** / **`WIFI`** / **`BLE MIDI`** / **`BLE DEV`** (scan & pair external BT MIDI controllers directly; `OCT−` backs out, `REC` forgets `LAST`) / **`DAC OUT`** / **`MIDI CLK`** (`MASTER (TX)` / `EXT SYNC` / `OFF`), then turn `SELECT` / `K2` or press `SEL` / `OCT±` to change. Shows a 4-bar Wi-Fi signal meter when connected in STA. Press `GLO` a 2nd time for **`USB TECH`** (device names + live mini L/R meters), and 3rd time (or `HOME`) to exit."
     ),
@@ -316,7 +316,7 @@ SMK37_SPEC = {
             ),
             (
                 "[K:ARP]",
-                "Tap = **Tap Tempo**; hold (~0.35 s) = **Start / Stop** 24 PPQN clock (USB-MIDI + 3.5 mm TRS Out). Active everywhere except inside `GLO`.",
+                "Outside `SEQ`: tap = **Tap Tempo**, hold (~0.35 s) = **Start / Stop** 24 PPQN clock. Inside `SEQ`: tap = **Arp ON/OFF**, hold = `MIDI EDIT 3/4 ARP`.",
             ),
         ],
     },
@@ -367,7 +367,7 @@ SMK37_SPEC = {
                 "Switch Top Pads **Green** (1–8) ↔ **Teal** (9–16)",
                 "Cycle `EDIT` pages `1/2 ↔ 2/2`",
                 "Switch FX pad page tag",
-                "Step connected `P1–P4` (or all if 0 USB)",
+                "Step `P1–P4` (or `MIDI EDIT 1/4–4/4` while open)",
                 "Scroll row up / down",
             ],
             [
@@ -383,7 +383,7 @@ SMK37_SPEC = {
                 "Tap: `MIX ↔ FX`; hold+[K:K5–8]: peek",
                 "Flips mode if short-tapped",
                 "Hold to peek `CH1–4` levels",
-                "Hold = [K:K5–8] peek `CH1–4` levels",
+                "Tap: **Chord ON/OFF**; hold+[K:K5–8]: peek `CH1–4`",
                 "—",
             ],
             [
@@ -399,7 +399,7 @@ SMK37_SPEC = {
                 "Enter `EDIT`; tap cycles; hold resets page",
                 "Step `1/2→2/2→exit`; hold resets",
                 "Exit Vocoder → `EDIT`",
-                "Step `MIDI EDIT 1/2→2/2→exit`; hold resets port",
+                "Step `MIDI EDIT 1/4→4/4→exit`; hold resets port",
                 "—",
             ],
             [
@@ -415,7 +415,7 @@ SMK37_SPEC = {
                 "Toggle **Vocoder** on active/first CH",
                 "Same",
                 "Exit Vocoder",
-                "—",
+                "Tap: **Tap Tempo**; hold: **CLK PLAY/STOP**",
                 "—",
             ],
             [
@@ -460,10 +460,10 @@ SMK37_SPEC = {
             ],
             [
                 "**37 Keys**",
-                "Play live velocity MIDI on target synth & TRS Out",
+                "Play live velocity MIDI on target synth (`CHR`/`SCL`/`SNP` + Chord/Arp)",
                 "Same",
                 "Play **22 white keys** (`C3–C6`)",
-                "Play 37 velocity keys (`CHR`/`SCL`)",
+                "Play 37 velocity keys (`CHR`/`SCL`/`SNP` + Chord/Arp)",
                 "—",
             ],
         ],

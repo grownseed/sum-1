@@ -316,12 +316,13 @@ Press **LFO** to switch the currently selected input (or first active input) int
 Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: off when no USB-MIDI gear is attached, faint when ready, bright when open). You can play and tweak up to four USB-MIDI devices on hub ports `P1`–`P4` without interrupting USB audio capture or mixing:
 
 - **Switch target port:** Tap **SEL** to cycle across connected MIDI ports (`P1`–`P4`), or hold **SEL** (~0.4 s) to arm **LAYER ALL** and drive every connected MIDI device together.
-- **27-key keyboard & Hold/Latch:** Play the keys in Chromatic (`CHR`) or Scale-locked (`SCL`) mode (`SCL` disables unmapped black keys and follows Song Key/Scale). Tap **PLAY** to latch **HOLD** notes on the active target—latched notes keep sounding while you hop to another port to tweak or solo over them. Tap **PLAY** again on that port to release them cleanly.
+- **Keyboard, Scale Snap, 1-Finger Chords & Arpeggiator:** Play the 27-key (FM-1) or 37-key velocity (SMK-37) bed in **Chromatic (`CHR`)**, **Scale-locked (`SCL`)** (white keys follow Song Key/Scale, black keys ignored), or **Scale Snap (`SNP`)** (all keys active, out-of-scale keys snap to the nearest in-key note). Layer **1-finger Chords** (`OFF`, `OCT`, `5TH`, `TRI`, `7TH`, `SS2`, `SS4` — diatonic in `SCL`/`SNP`) and a 24-PPQN/free-run **Arpeggiator** (`OFF`, `UP`, `DN`, `UD`, `ORD`, `RND`, `1/4`–`1/32` + triplets, `1–4` octaves, `10–95%` gate) per port. Tap **PLAY** to latch **HOLD** notes (or arpeggios) hands-free across target hops; tap again to release.
+- **Quick performance buttons in `SEQ`:** Tap **ENV** (**CHORD** on SMK-37) to toggle 1-finger Chords on/off (hold + knobs still peeks `CH1–CH4` levels). Tap **ARP** to toggle the Arpeggiator on/off, or hold **ARP** (~0.35 s) to jump straight to `MIDI EDIT 3/4 ARP`. Tap **LFO** (**NOTE REP** on SMK-37) for **Tap Tempo**, or hold (~0.35 s) for **Clock Start/Stop**. *(On `MIXER`, **ARP** stays global Tap Tempo / Clock Start-Stop, while SMK-37's 37 keys continue to play with each port's Scale/Chord/Arp settings.)*
 - **3 × 4 CC banks + `MULTI` bank:** Tap **FX** to cycle `1/4 SYNTH` (`CUT`, `RES`, `ATK`, `REL`), `2/4 MOD/FX` (`MOD`, `EXP`, `REV`, `CHO`), `3/4 MIX/USR` (`VOL`, `PAN`, `SUS`, `BRT`), and `4/4 MULTI`, which lets **K1–K4** control one chosen CC on `P1`–`P4` simultaneously. Non-zero CC card borders highlight automatically, while disconnected ports dim in `MULTI`.
 - **Encoders in MIDI mode:** **SELECT** adjusts the active port's audio channel volume (or Master Trim if that port is MIDI-only), **ALGORITHM** dials Program Change (`0–127`, sent after a 120 ms settle debounce), **PRESETS** adjusts BPM, and **OCT− / OCT+** shifts keyboard octave (`−3..+3`).
-- **Quick Levels peek & Panic:** Hold **ENV** to turn **K1–K4** back into live `CH1–CH4` audio faders while held. Hold **REC** (~0.5 s) to send **MIDI Panic** (All Notes Off + All Sound Off + clear Hold) across all four ports.
-- **Edit routing & CC numbers (`EDIT`):** Press **EDIT** to toggle `1/2 ROUT` (Channel `1..16`, Velocity `1..127`, `CHR`/`SCL`, per-port Clock Enable) and `2/2 MAP` (assign MIDI CC# `0..127` per knob, or pick which CC slot each port exposes in `MULTI`).
-- **BBS MIDI Deck & templates:** Click **MIDI** in the top bar of BBS for a visual 4-port configurator with one-click synth templates, custom 4-character CC labels, cable/channel routing, and a clickable keyboard. Up to 16 USB-MIDI device configs auto-save in dedicated flash memory (`FL_AUTO`).
+- **Panic:** Hold **REC** (~0.5 s) to send **MIDI Panic** (All Notes Off + All Sound Off + clear Hold/Arp) across all four ports.
+- **Edit routing, chords, arp & CC maps (`EDIT` / `PARA`):** Press **EDIT** to step `1/4 ROUT` (Channel `1..16`, Velocity `1..127`, `CHR`/`SCL`/`SNP`, per-port Clock Enable) → `2/4 PLAY` (`KEY`, `CHORD`, Song `ROOT`, Song `SCALE`) → `3/4 ARP` (`MODE`, `DIV`, `OCT`, `GATE`) → `4/4 MAP` (assign MIDI CC# `0..127` per knob, or `MULTI` CC slot). On SMK-37, `<`/`>` step edit pages while open.
+- **BBS MIDI Deck & templates:** Click **MIDI** in the top bar of BBS for a visual 4-port configurator with Scale/Chord/Arp controls, one-click synth templates, custom 4-character CC labels, cable/channel routing, and a clickable keyboard. Up to 16 USB-MIDI device configs auto-save in dedicated flash memory (`FL_AUTO`).
 
 ## Tempo (BPM) and MIDI clock
 
@@ -332,7 +333,7 @@ Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: o
   when running). **GLO → MIDI CLK** selects one of three modes:
   - **`MASTER (TX)`** *(default)*: SUM-1 generates 24 PPQN clock (`0xF8`) and
     Start/Stop (`0xFA`/`0xFC`) out to connected USB-MIDI devices whose per-port
-    clock toggle (`MIDI EDIT 1/2`) is enabled, SMK-37 TRS MIDI Out, BLE-MIDI, and
+    clock toggle (`MIDI EDIT 1/4 ROUT`) is enabled, SMK-37 TRS MIDI Out, BLE-MIDI, and
     USB-Device MIDI (unless BBS SysEx is active).
   - **`EXT SYNC`**: SUM-1 locks its BPM and beat phase (`GT`, `TR`, `EC`, `CP`,
     `ST`) to incoming BLE-MIDI or USB-Device MIDI clock (`0xF8`/`0xFA`/`0xFB`/`0xFC`)

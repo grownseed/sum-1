@@ -297,12 +297,17 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   targeted; audio-only devices are ignored and faulty endpoints are quarantined
   after 3 errors.
 - **USB-MIDI Controller (`SEQ`):** Toggles `S1_SCR_MIDI` via `src/midi/s1_midi_ctrl.[ch]`.
-  Supports 4 independent hub ports (`P1..P4`), `CHR`/`SCL` 27-key mapping, latched
-  Hold across target switches, Layer All bitmask, 3×4 customizable CC banks + 4/4 `MULTI`,
-  120 ms debounced Program Change on `ALGORITHM`, per-port audio level on `SELECT`, Panic,
-  and dedicated 2048 B ping-pong flash persistence in `FL_AUTO` (`0x0E5000..0x0E7000`,
-  16 LRU profiles). Synchronizes bidirectionally with BBS via `S1_PKT_MIDI_SNAPSHOT` (`0x09`),
-  `S1_PKT_MIDI_LABEL` (`0x0A`), and `S1_PG_MIDI` (`8`).
+  Supports 4 independent hub ports (`P1..P4`), a 3-stage note pipeline (Scale
+  `CHR`/`SCL`/`SNP` → 1-finger diatonic/chromatic Chords `OFF..SS4` → 24-PPQN or
+  free-run Arpeggiator `OFF`/`UP`/`DN`/`UD`/`ORD`/`RND`, `1/4..1/32` + triplets,
+  `1–4` octaves, `10–95%` gate; ticked between TFT bands on WL82 for ~1–2 ms
+  jitter), 4-page `MIDI EDIT` (`ROUT`/`PLAY`/`ARP`/`MAP`), latched Hold across
+  target switches, Layer All bitmask, 3×4 customizable CC banks + 4/4 `MULTI`,
+  120 ms debounced Program Change on `ALGORITHM`, per-port audio level on `SELECT`,
+  Panic, and backwards-compatible 2048 B ping-pong flash persistence in `FL_AUTO`
+  (`0x0E5000..0x0E7000`, 16 LRU profiles). Synchronizes bidirectionally with BBS
+  via `S1_PKT_MIDI_SNAPSHOT` (`0x09`), `S1_PKT_MIDI_LABEL` (`0x0A`), and
+  `S1_PG_MIDI` (`8`).
 - **Receiver note (Sloop on a second FM-1):** it defaults to its internal clock; set
   `GLO → SYSTEM → SYNC = USB` to lock to SUM-1. Sloop averages its displayed tempo
   over ~0.5–1.5 s.
