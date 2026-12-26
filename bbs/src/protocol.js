@@ -128,9 +128,18 @@ export const P_MIDI = {
   NOTE: 15,
   PANIC: 16,
   RESET: 17,
+  CHORD: 18,
+  ARP_MODE: 19,
+  ARP_DIV: 20,
+  ARP_OCT: 21,
+  ARP_GATE: 22,
 };
 
 export const MIDI_BANK_NAMES = ['SYNTH', 'MOD/FX', 'MIX/USR', 'MULTI'];
+export const MIDI_KEY_MODES = ['CHR', 'SCL', 'SNP'];
+export const MIDI_CHORDS = ['OFF', 'OCT', '5TH', 'TRI', '7TH', 'SS2', 'SS4'];
+export const MIDI_ARP_MODES = ['OFF', 'UP', 'DN', 'UD', 'ORD', 'RND'];
+export const MIDI_ARP_DIVS = ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32'];
 export const BOARD_NAMES = ['FM-1', 'SMK-37 Pro', 'SMK-37 Elite', 'MKE-P37'];
 export const FADER_BANKS = ['LVL', 'PAN', 'ECH', 'RVB'];
 export const MIDI_DEF_CC_NUM = [74, 71, 73, 72, 1, 11, 91, 93, 7, 10, 64, 75];
@@ -389,6 +398,11 @@ export function createDefaultState() {
         clkEn: true,
         pgm: 255,
         multiCcIdx: 0,
+        chordMode: 0,
+        arpMode: 0,
+        arpDiv: 3,
+        arpOct: 0,
+        arpGate: 60,
         ccNum: [...MIDI_DEF_CC_NUM],
         ccVal: [...MIDI_DEF_CC_VAL],
         ccLbl: [...MIDI_DEF_CC_LBL],
@@ -730,6 +744,8 @@ export function parseMidiSnapshot(buf) {
     return dec.decode(sub.subarray(start, end)).trim();
   };
   const fl = sub[5];
+  const playExtValid = Boolean(sub[7] & 0x80);
+  const km = ((fl & 2) ? 1 : 0) | ((fl & 64) ? 2 : 0);
   const ccNum = [];
   const ccVal = [];
   const ccLbl = [];
@@ -738,22 +754,28 @@ export function parseMidiSnapshot(buf) {
     ccVal.push(sub[33 + i] & 0x7f);
     ccLbl.push(readAscii(45 + i * 4, 4) || MIDI_DEF_CC_LBL[i]);
   }
+  const rawGate = sub[93];
   return {
     port,
     connected: Boolean(fl & 1),
-    keyMode: (fl & 2) ? 1 : 0,
+    keyMode: km < 3 ? km : 0,
     clkEn: Boolean(fl & 4),
     holdOn: Boolean(fl & 8),
     layerAll: Boolean(fl & 16),
     armed: Boolean(fl & 32),
     activePort: sub[6] & 0x03,
+    arpOct: playExtValid ? ((sub[6] >> 2) & 0x03) : 0,
     bank: (sub[6] >> 4) & 0x03,
     ch: sub[7] & 0x0f,
+    chordMode: playExtValid ? Math.min(6, (sub[7] >> 4) & 0x07) : 0,
     cable: sub[8] & 0x0f,
+    arpMode: playExtValid ? Math.min(5, (sub[8] >> 4) & 0x07) : 0,
     vel: Math.max(1, sub[9] & 0x7f),
     oct: Math.max(-3, Math.min(3, dv.getInt8(10))),
     pgm: sub[11] === 255 ? 255 : (sub[11] & 0x7f),
-    multiCcIdx: Math.min(11, sub[12]),
+    multiCcIdx: Math.min(11, sub[12] & 0x0f),
+    arpDiv: playExtValid ? Math.min(5, (sub[12] >> 4) & 0x07) : 3,
+    arpGate: playExtValid ? Math.max(10, Math.min(95, rawGate || 60)) : 60,
     name: readAscii(13, 8),
     ccNum,
     ccVal,

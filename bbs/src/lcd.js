@@ -1,5 +1,6 @@
 import {
-  FADER_BANKS, FX_META, IN_MODES, LOW_CUTS, MIDI_BANK_NAMES,
+  FADER_BANKS, FX_META, IN_MODES, LOW_CUTS,
+  MIDI_ARP_MODES, MIDI_BANK_NAMES, MIDI_CHORDS, MIDI_KEY_MODES,
   VOC_CARRIERS, VOC_CHORDS, VOC_ROOTS, VOC_SCALES,
   formatDuckRel, formatDuckSrc, formatEqFrq, formatFxParam, formatPan,
 } from './protocol.js';
@@ -164,9 +165,11 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     });
     B(2, 40, 236, 13, crd, brd);
     T(6, 43, `CH${pad(mp.ch + 1, 2, '0')} P:${mp.pgm >= 128 ? '---' : pad(mp.pgm, 3, '0')} O:${sgn(mp.oct)} V:${mp.vel}`, fg, 7);
-    let bx = 236; const mB = (t, b, f, w) => { bx -= w + 2; P(bx + 2, 42, w, 9, b, f, t); };
+    let bx = 236; const mB = (t, b, f, w) => { if (bx - (w + 2) >= 134) { bx -= w + 2; P(bx + 2, 42, w, 9, b, f, t); } };
     if (!mp.clkEn) mB('NC', red, drk, 15);
-    mB(mp.keyMode ? 'SCL' : 'CHR', mp.keyMode ? bOff : mBg, mp.keyMode ? amb : dim, 21);
+    mB(MIDI_KEY_MODES[mp.keyMode] || 'CHR', mp.keyMode ? bOff : mBg, mp.keyMode ? amb : dim, 21);
+    if (mp.chordMode > 0) mB(MIDI_CHORDS[mp.chordMode] || 'CHD', '#1c3856', cyn, 21);
+    if (mp.arpMode > 0) mB(MIDI_ARP_MODES[mp.arpMode] || 'ARP', '#481c56', vio, 21);
     if (mc.layerAll || mc.ports.some((pt, i) => i !== ap && pt.armed)) mB('LYR', vio, drk, 21);
     if (mp.holdOn) mB('HLD', grn, drk, 21);
     for (let k = 0; k < 4; k++) {
@@ -182,7 +185,7 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     }
     B(2, 161, 236, 45, crd, brd);
     for (let w = 0; w < 16; w++) F(8 + w * 14, 165, 13, 22, (w === 4 || w === 11) ? '#4898a4' : '#e0eaee');
-    for (const bp of [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14]) B(18 + bp * 14, 165, 8, 13, mp.keyMode ? '#283038' : '#080c10', '#485c68');
+    for (const bp of [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14]) B(18 + bp * 14, 165, 8, 13, mp.keyMode === 1 ? '#283038' : mp.keyMode === 2 ? '#121c24' : '#080c10', '#485c68');
     T(6, 192, mp.holdOn ? 'HOLD LATCHED' : (mp.connected ? (mp.name || 'USB MIDI') : 'READY'), mp.holdOn ? grn : dim, 7);
     T(114, 192, 'MST', dim, 7);
     M(136, 191, 98, 3, pk.mstL, pk.mstHoldL); M(136, 196, 98, 3, pk.mstR, pk.mstHoldR);

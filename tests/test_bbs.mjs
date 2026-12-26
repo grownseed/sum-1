@@ -487,7 +487,7 @@ assert.equal(formatFxParam(0, 0, 255), '100%');
   const dv = new DataView(ms.buffer);
   ms[0] = PKT_MAGIC_0; ms[1] = PKT_MAGIC_1; ms[2] = PKT_VERSION; ms[3] = PKT_TYPE.MIDI_SNAPSHOT;
   ms[4] = 1; // port 1
-  ms[5] = 1 | 2 | 8 | 16 | 32; // conn + SCL + hold + lyr_all + armed; clk=0
+  ms[5] = 1 | 2 | 8 | 16 | 32; // conn + SCL + hold + lyr_all + armed; clk=0 (legacy, no playExt)
   ms[6] = 1 | (2 << 4); // activePort=1, bank=2
   ms[7] = 9; ms[8] = 2; ms[9] = 115;
   dv.setInt8(10, -2);
@@ -515,13 +515,41 @@ assert.equal(formatFxParam(0, 0, 255), '100%');
   assert.equal(decS.data.oct, -2);
   assert.equal(decS.data.pgm, 44);
   assert.equal(decS.data.multiCcIdx, 7);
+  assert.equal(decS.data.chordMode, 0);
+  assert.equal(decS.data.arpMode, 0);
+  assert.equal(decS.data.arpDiv, 3);
+  assert.equal(decS.data.arpOct, 0);
+  assert.equal(decS.data.arpGate, 60);
   assert.equal(decS.data.name, 'PRO-800');
   assert.equal(decS.data.ccNum[11], 21);
   assert.equal(decS.data.ccVal[11], 61);
   assert.equal(decS.data.ccLbl[11], 'L11');
 
+  // New playExt fields + SNP key mode (bit 6 of byte 5)
+  ms[5] = 1 | 64 | 4 | 32; // conn + SNP(b1=1) + clkEn + armed
+  ms[6] = 1 | (2 << 2) | (2 << 4); // activePort=1, arpOct=2, bank=2
+  ms[7] = 9 | (4 << 4) | 0x80; // ch=9, chordMode=4 (7TH), playExtValid=1
+  ms[8] = 2 | (5 << 4); // cable=2, arpMode=5 (RND)
+  ms[12] = 7 | (4 << 4); // multiCcIdx=7, arpDiv=4 (1/16T)
+  ms[93] = 75; // arpGate=75
+  dv.setUint16(94, crc16(ms, 94), true);
+  const decExt = decodePacket(ms);
+  assert.equal(decExt.data.keyMode, 2);
+  assert.equal(decExt.data.chordMode, 4);
+  assert.equal(decExt.data.arpMode, 5);
+  assert.equal(decExt.data.arpDiv, 4);
+  assert.equal(decExt.data.arpOct, 2);
+  assert.equal(decExt.data.arpGate, 75);
+
   const pm = packParamSet(1, PARAM_GROUP.MIDI, 5, P_MIDI.CC_VAL, 99);
   assert.deepEqual(parseParamSet(pm), { scope: 1, group: PARAM_GROUP.MIDI, slot: 5, param: P_MIDI.CC_VAL, val: 99 });
+  assert.equal(P_MIDI.CHORD, 18);
+  assert.equal(P_MIDI.ARP_MODE, 19);
+  assert.equal(P_MIDI.ARP_DIV, 20);
+  assert.equal(P_MIDI.ARP_OCT, 21);
+  assert.equal(P_MIDI.ARP_GATE, 22);
+  const pc = packParamSet(1, PARAM_GROUP.MIDI, 0, P_MIDI.ARP_GATE, 80);
+  assert.deepEqual(parseParamSet(pc), { scope: 1, group: PARAM_GROUP.MIDI, slot: 0, param: P_MIDI.ARP_GATE, val: 80 });
 }
 
 // 6c. Context-aware transport availability (HTTPS hosted vs device HTTP vs localhost)

@@ -1,6 +1,7 @@
 import {
   BOARD_NAMES, DUCK_SRC_MAX, FADER_BANKS, FX_META, IN_MODES, LOW_CUTS,
-  MIDI_BANK_NAMES, MIDI_DEF_CC_LBL, MIDI_DEF_CC_NUM, MIDI_DEF_CC_VAL, MIDI_TEMPLATES,
+  MIDI_ARP_DIVS, MIDI_ARP_MODES, MIDI_BANK_NAMES, MIDI_CHORDS, MIDI_KEY_MODES,
+  MIDI_DEF_CC_LBL, MIDI_DEF_CC_NUM, MIDI_DEF_CC_VAL, MIDI_TEMPLATES,
   PARAM_GROUP, PKT_TYPE, P_ACT, P_DUCK, P_EQ, P_GLO, P_IN, P_MIDI, P_STRIP, P_VOC, SCOPE,
   VOC_CARRIERS, VOC_CHORDS, VOC_ROOTS, VOC_SCALES, WHITE_KEY_LABELS,
   createDefaultState, formatDuckRel, formatEqFrq, formatFxParam, formatPan,
@@ -343,7 +344,12 @@ function applyRemoteParam(d) {
       else if (p === P_MIDI.CABLE) mp.cable = Math.max(0, Math.min(15, v));
       else if (p === P_MIDI.VEL) mp.vel = Math.max(1, Math.min(127, v));
       else if (p === P_MIDI.OCT) mp.oct = Math.max(-3, Math.min(3, v));
-      else if (p === P_MIDI.KEY_MODE) mp.keyMode = v ? 1 : 0;
+      else if (p === P_MIDI.KEY_MODE) mp.keyMode = Math.max(0, Math.min(2, v | 0));
+      else if (p === P_MIDI.CHORD) mp.chordMode = Math.max(0, Math.min(6, v | 0));
+      else if (p === P_MIDI.ARP_MODE) mp.arpMode = Math.max(0, Math.min(5, v | 0));
+      else if (p === P_MIDI.ARP_DIV) mp.arpDiv = Math.max(0, Math.min(5, v | 0));
+      else if (p === P_MIDI.ARP_OCT) mp.arpOct = Math.max(0, Math.min(3, v | 0));
+      else if (p === P_MIDI.ARP_GATE) mp.arpGate = Math.max(10, Math.min(95, v | 0));
       else if (p === P_MIDI.CLK_EN) mp.clkEn = Boolean(v);
       else if (p === P_MIDI.PGM) mp.pgm = Math.max(0, Math.min(127, v));
       else if (p === P_MIDI.HOLD) mp.holdOn = Boolean(v);
@@ -356,6 +362,7 @@ function applyRemoteParam(d) {
       } else if (p === P_MIDI.RESET) {
         Object.assign(mp, {
           holdOn: false, ch: 0, cable: 0, vel: 100, oct: 0, keyMode: 0, clkEn: true, pgm: 255, multiCcIdx: 0,
+          chordMode: 0, arpMode: 0, arpDiv: 3, arpOct: 0, arpGate: 60,
           ccNum: [...MIDI_DEF_CC_NUM], ccVal: [...MIDI_DEF_CC_VAL], ccLbl: [...MIDI_DEF_CC_LBL],
         });
       }
@@ -544,6 +551,11 @@ function handleIncomingPacket(pkt) {
       clkEn: s.clkEn,
       pgm: s.pgm,
       multiCcIdx: s.multiCcIdx,
+      chordMode: s.chordMode || 0,
+      arpMode: s.arpMode || 0,
+      arpDiv: s.arpDiv ?? 3,
+      arpOct: s.arpOct || 0,
+      arpGate: s.arpGate ?? 60,
       ccNum: s.ccNum,
       ccVal: s.ccVal,
       ccLbl: s.ccLbl,
@@ -2003,6 +2015,20 @@ function midiKeyToNote(portIdx, keyIdx) {
     note = vocDegToMidi(state.master.songRoot, state.master.songScale, mp.oct, deg);
   } else {
     note = 53 + keyIdx + mp.oct * 12;
+    if (mp.keyMode === 2 && state.master.songScale !== 0) {
+      const iv = VOC_SCALE_IVS[state.master.songScale] || VOC_SCALE_IVS[1];
+      const root = state.master.songRoot % 12;
+      const rel = (((note - root) % 12) + 12) % 12;
+      let delta = 0;
+      outer: for (let dist = 0; dist <= 6; dist++) {
+        const cands = dist === 0 ? [0] : [-dist, dist];
+        for (const d of cands) {
+          const pc = (((rel + d) % 12) + 12) % 12;
+          if (iv.includes(pc)) { delta = d; break outer; }
+        }
+      }
+      note += delta;
+    }
   }
   return Math.max(0, Math.min(127, note));
 }
@@ -2683,7 +2709,12 @@ function renderMidiDeck() {
       <label>Cable <select id="midi-cab">${opt(cabOpts, mp.cable)}</select></label>
       <label>Vel <input id="midi-vel" type="number" min="1" max="127" value="${mp.vel}"></label>
       <label>Oct <select id="midi-oct">${opt(octOpts, mp.oct, -3)}</select></label>
-      <label>Keys <select id="midi-kmode"><option value="0" ${mp.keyMode === 0 ? 'selected' : ''}>CHR</option><option value="1" ${mp.keyMode === 1 ? 'selected' : ''}>SCL</option></select></label>
+      <label>Keys <select id="midi-kmode">${opt(MIDI_KEY_MODES, mp.keyMode)}</select></label>
+      <label>Chord <select id="midi-chord">${opt(MIDI_CHORDS, mp.chordMode || 0)}</select></label>
+      <label>Arp <select id="midi-arp">${opt(MIDI_ARP_MODES, mp.arpMode || 0)}</select></label>
+      <label>Div <select id="midi-arp-div">${opt(MIDI_ARP_DIVS, mp.arpDiv ?? 3)}</select></label>
+      <label>A.Oct <select id="midi-arp-oct">${opt(['1 Oct', '2 Oct', '3 Oct', '4 Oct'], mp.arpOct || 0)}</select></label>
+      <label>Gate <input id="midi-arp-gate" type="number" min="10" max="95" step="5" value="${mp.arpGate ?? 60}"></label>
       <button id="midi-clk-en" class="${mp.clkEn ? 'active' : ''}">CLK ${mp.clkEn ? 'ON' : 'OFF'}</button>
       <label>PGM <input id="midi-pgm" type="number" min="0" max="127" placeholder="---" value="${mp.pgm === 255 ? '' : mp.pgm}"></label>
       <label>Preset <select id="midi-tpl">${tplOpts}</select></label>
@@ -2736,6 +2767,7 @@ function renderMidiDeck() {
   $('midi-reset-btn').onclick = () => {
     Object.assign(mp, {
       holdOn: false, ch: 0, cable: 0, vel: 100, oct: 0, keyMode: 0, clkEn: true, pgm: 255, multiCcIdx: 0,
+      chordMode: 0, arpMode: 0, arpDiv: 3, arpOct: 0, arpGate: 60,
       ccNum: [...MIDI_DEF_CC_NUM], ccVal: [...MIDI_DEF_CC_VAL], ccLbl: [...MIDI_DEF_CC_LBL],
     });
     transport.sendParam(ap, PARAM_GROUP.MIDI, 0, P_MIDI.RESET, 1);
@@ -2762,6 +2794,27 @@ function renderMidiDeck() {
     mp.keyMode = Number(e.target.value);
     transport.sendParam(ap, PARAM_GROUP.MIDI, 0, P_MIDI.KEY_MODE, mp.keyMode);
     renderMidiDeck();
+  };
+  $('midi-chord').onchange = (e) => {
+    mp.chordMode = Number(e.target.value);
+    transport.sendParam(ap, PARAM_GROUP.MIDI, 0, P_MIDI.CHORD, mp.chordMode);
+  };
+  $('midi-arp').onchange = (e) => {
+    mp.arpMode = Number(e.target.value);
+    transport.sendParam(ap, PARAM_GROUP.MIDI, 0, P_MIDI.ARP_MODE, mp.arpMode);
+  };
+  $('midi-arp-div').onchange = (e) => {
+    mp.arpDiv = Number(e.target.value);
+    transport.sendParam(ap, PARAM_GROUP.MIDI, 0, P_MIDI.ARP_DIV, mp.arpDiv);
+  };
+  $('midi-arp-oct').onchange = (e) => {
+    mp.arpOct = Number(e.target.value);
+    transport.sendParam(ap, PARAM_GROUP.MIDI, 0, P_MIDI.ARP_OCT, mp.arpOct);
+  };
+  $('midi-arp-gate').onchange = (e) => {
+    mp.arpGate = Math.max(10, Math.min(95, Number(e.target.value) || 60));
+    e.target.value = String(mp.arpGate);
+    transport.sendParam(ap, PARAM_GROUP.MIDI, 0, P_MIDI.ARP_GATE, mp.arpGate);
   };
   $('midi-clk-en').onclick = () => {
     mp.clkEn = !mp.clkEn;
