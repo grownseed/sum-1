@@ -39,7 +39,7 @@ Sloop, a USB webcam/mic/headset). Speakers or headphones on the 3.5 mm jack.
 | 4 | Play audio on each input | Its meter moves (green→yellow→red) and it is audible on the 3.5 mm jack |
 | 5 | Hold CH *n* key/pad + turn **SELECT** (`K2` on SMK-37) | Only CH *n* volume changes; releasing returns to `MST` |
 | 6 | Lock CH *n*, focus an FX (white key or SMK-37 Green/Teal pad), raise **K1** (`K5` on SMK-37) | FX applies to CH *n* only; re-tapping unselects back to Mix Levels; hold (~½ s) resets FX |
-| 7 | **SMK-37 Tier-2 controls** | Faders 1–4 (`FADER BANK`: `LVL`/`PAN`/`ECHO`/`REVERB`) use soft takeover; 37 velocity keys play MIDI on `MIXER`/`SEQ`; Pitch/Mod wheels sweep FX when focused (else Pitch Bend / Mod); 1/4" sustain pedal sends CC#64 (or Vocoder Hold); **`PATCH`** + pad 9/10 recalls/saves Scenes 1–2; 3.5 mm TRS MIDI Out tracks notes/clock |
+| 7 | **SMK-37 Tier-2 controls** | Faders 1–4 (`FADER BANK`: `LVL`/`PAN`/`ECHO`/`REVERB`) use soft takeover; 37 velocity keys play MIDI on `MIXER`/`SEQ`; Pitch/Mod wheels sweep FX when focused (else Pitch Bend / Mod); 1/4" sustain pedal sends CC#64 (or Vocoder Hold); **`PATCH`** + pad 9/10 recalls/saves Scenes 1–2; **hold `SEQ` + top pads 1–8** on `MIXER` switches/layers MIDI ports & triggers `HOLD`/`LAYER`/`CLK`/`PANIC` without triggering FX or leaving `MIXER`; 3.5 mm TRS MIDI Out tracks notes/clock |
 | 8 | **EDIT** (`PARA` on SMK-37) on a mic channel | `KEY` / `IN` / `EQ` pages cycle cleanly; `G5` (`>` + pad 8 on SMK-37) `ANTI-FB` `AMT/GAT/SHF/HPF` respond |
 | 9 | Unplug one input | That channel greys out; the others keep playing **without a gap** |
 | 10 | Replug into the same port | Channel returns with its previous level/pan/FX; other channels may pause once for ~0.1–0.2 s |

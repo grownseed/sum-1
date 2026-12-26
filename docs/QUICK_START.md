@@ -17,7 +17,7 @@
 
 - Up to **4 USB audio sources mixed together**, live.
 - **Volume, left/right position and effects** (echo, overdrive, filters…) for each source.
-- **Keep other gear in time or play synths:** SUM-1 sends BPM clock to USB-MIDI gear (plus TRS MIDI Out on SMK-37) and includes a 4-port **USB-MIDI Controller** mode (**SEQ**) with Scale Snap (`SNP`), **1-finger Chords**, a 24-PPQN/free-run **Arpeggiator**, CC banks, Program Change, Hold, and Layer.
+- **Keep other gear in time or play synths:** SUM-1 sends BPM clock to USB-MIDI gear (plus TRS MIDI Out on SMK-37) and includes a 4-port **USB-MIDI Controller** mode (**SEQ**) with Scale Snap (`SNP`), **1-finger Chords**, a 15-pattern 24-PPQN/free-run **Arpeggiator**, CC banks, Program Change, Hold, and Layer.
 - **Pair wireless MIDI controllers directly (`GLO → BLE DEV`):** Connect external Bluetooth MIDI pad controllers, keyboards, pedals, or another SUM-1 with no phone or extra cables needed (press **`SAVE`** to remember and auto-reconnect on boot).
 - **Record lossless multitrack WAV stems & monitor live in your browser:** Open BBS over Wi-Fi or USB-C NCM to stream uncompressed 44.1 kHz / 16-bit stems (`REC` deck, single `.wav` or `.zip` bundle) and audition any bus live (`🎧 Mon`).
 
@@ -66,12 +66,12 @@ After about 2 seconds the screen shows your inputs.
   1. Turn **K1–K4** to set volumes for channels 1–4.
   2. Hold a **black key 1–4** and turn **SELECT** (volume) or **ALGORITHM** (pan).
   3. Hold a black key, tap a **white key** (`G4` for echo), then turn **K1**. Re-tap to unselect.
-  4. Turn **PRESETS** for BPM, hold **ARP** for clock, press **SEQ** for USB-MIDI control, and press **SAVE** to save.
+  4. Turn **PRESETS** for BPM, hold **ARP** for clock, press **SEQ** for USB-MIDI control (`ENV` = Chords, `ARP` = Arp, `LFO` = Tap Tempo/Clock), and press **SAVE** to save.
 - **On SMK-37:**
   1. Move **faders 1–4** (or turn **K5–K8** when `MIX LEVELS` is active) to set `CH1–CH4` volumes. Tap **`FADER BANK`** to switch faders between `LVL`, `PAN`, `ECHO`, and `REVERB`.
   2. Tap a **Blue pad (9–12)** to select `CH1–CH4` (or an **Orange pad (13–16)** to mute); turn **K2** (volume), **K3** (pan), and **K1** (main headphone volume).
   3. Tap a **Green top-row pad (1–8)** for FX 1–8 — or press **`>`** for **Teal pads** (FX 9–16) — then turn **K5–K8** (or the **Mod/Pitch wheels** for live FX depth and filter sweeps). Re-tap to unselect; press **`KNOB BANK`** anytime for direct **3-Band EQ** on **K5–K8** (hold to reset flat), or **`CHORD`** to flip between Mix Levels and FX.
-  4. Turn **K4** for BPM, press **SEQ** for the 16-pad MIDI Controller (or play live MIDI directly on the **37 velocity keys** in `MIXER`), and press **`BT` (`SAVE`)** to save.
+  4. Turn **K4** for BPM, press **SEQ** for the 16-pad MIDI Controller (`CHORD`/`ARP` tap toggles & hold to edit; or **hold `SEQ` + top pads 1–8** right on `MIXER` to switch/layer targets), play live MIDI on the **37 velocity keys** in `MIXER`, and press **`BT` (`SAVE`)** to save.
 
 > [!TIP]
 > **Mic squealing?** Move it away from the speakers, select that input, turn up **Anti-Feedback** (`G5` on FM-1 / **`>`** + **pad 8** on SMK-37), and raise the first knob (**K1** on FM-1 / **K5** on SMK-37). Tap **`F♯5`** (**`KNOB BANK`** on SMK-37) for direct **3-Band EQ**, or press **EDIT** (**`PARA`** on SMK-37) for Key/Scale, Ducker, or Input Strip.

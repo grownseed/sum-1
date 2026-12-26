@@ -122,16 +122,16 @@ See [Settings (GLO screen)](#settings-glo-screen).
 | **Black key 11** (`F♯5`) | **Direct 3-Band EQ** toggle for Master (tap focus/exit, hold ~½ s resets flat; LED mirrors FX status) | **Direct 3-Band EQ** toggle for that input (same) |
 | **White keys 1–16** (`F3`…`G5`) | Pick one of the 13 effects on **Master** (`F3`–`D5`; `E5` Auto-Tune / `F5` Choir / `G5` Anti-Feedback jump to first input) and switch K1–K4 to FX mode | Pick any of the 16 effects (`F3`–`G5`) on **that input only** |
 | **K1–K4** | Default (`ENV`): adjust **CH1–CH4 levels simultaneously** (faster turns accelerate); in `FX`: edit the focused effect; in `EQ`: `LO`/`MD`/`FQ`/`HI`; in `EDIT`: Song Key, Limiter & Mono / Ducker | Same (`ENV` = CH1–CH4 levels, `FX` = that input's effect, `EQ` = 3-band EQ, `EDIT` = Key/Scale or Input Strip) |
-| **ENV** | Tap to toggle/latch K1–K4 between 4-channel levels and FX; **hold** while turning K1–K4 to peek levels and snap back on release | Same |
+| **ENV** | Tap to toggle/latch K1–K4 between 4-channel levels and FX; **hold** while turning K1–K4 to peek levels and snap back on release *(in `SEQ`: tap = **Chord ON/OFF**, hold = `MIDI EDIT 2/4 PLAY`)* | Same |
 | **FX** | Return K1–K4 directly to the last focused effect | Same |
-| **LFO** | Toggle Vocoder mode on the first active input | Toggle **Vocoder** mode on this input |
+| **LFO** | Toggle Vocoder mode on the first active input *(in `SEQ`: tap = **Tap Tempo**, hold = **Start / Stop** clock)* | Toggle **Vocoder** mode on this input |
 | **SELECT** knob | Master trim (or Vocoder mix in Vocoder mode) | **Input volume** (or **Vocoder mix** in Vocoder mode) |
 | **ALGORITHM** knob | Master balance (left ↔ right) | **Input pan** |
 | **MASTER** knob | Overall output volume (always the main output) | Same |
 | **PLAY** | Mute / unmute Master | Mute / unmute the input |
 | **SEL** | Clear all solos | Tap: solo the input; hold (~½ s): clear all solos |
 | **REC** | Hold (~½ s): reset Master effects, trim, balance, limiter and mono | Hold (~½ s): reset that input completely |
-| **EDIT** | Cycle Master Edit (`1/2 KEY` → `2/2 DUCK` → exit; long-press resets active page) | Cycle Channel Edit (`1/2 KEY` → `2/2 IN` → exit; long-press resets active page) |
+| **EDIT** | Cycle Master Edit (`1/2 KEY` → `2/2 DUCK` → exit; long-press resets active page) *(in `SEQ`: steps `MIDI EDIT 1/4–4/4`)* | Cycle Channel Edit (`1/2 KEY` → `2/2 IN` → exit; long-press resets active page) |
 | **PRESETS** knob | Tempo (BPM) | Tempo (BPM) |
 | **SEQ** | Toggle the **USB-MIDI Controller** screen (`MIDI` mode) | Same |
 | **ARP** | Tap: **Tap Tempo**; hold (~0.35 s): **Start / Stop** tempo clock *(in `SEQ`: tap = **Arp ON/OFF**, hold = `MIDI EDIT 3/4 ARP`; `LFO` handles Tap Tempo / Clock)* | Same |
@@ -162,7 +162,7 @@ Outside Vocoder (`LFO`) mode, the middle and upper black keys provide instant li
 The SMK-37 maps every FM-1 action onto its dedicated buttons, encoders, faders, 16 RGB pads, 37 velocity keys, wheels, and jacks:
 
 - **Encoders (`K1–K8`):** **K1** = virtual **MASTER** volume (main 3.5 mm output), **K2** = `SELECT`, **K3** = `ALGORITHM`, **K4** = `PRESETS` (BPM), **K5–K8** = context `K1–K4` knobs (`MIX LEVELS` / `FX` / `EQ` / `EDIT` / `VOC` / `MIDI CC`). Press **`KNOB BANK`** to toggle **K5–K8** between Mix Levels and **3-Band EQ** (hold ~½ s resets active bus EQ flat; cycles CC banks in `SEQ`), while **`CHORD` (`ENV`)** + **`FX`** toggle `MIX LEVELS ↔ FX EDIT`.
-- **Buttons:** **`GLOBE`** = `GLO`, **`PATCH`** = `HOME` (tap resets to Master; **hold `≥ 350 ms`** peeks USB device names across `CH1–CH4`; **hold `PATCH` + pad 9 or 10** for Quick Mix Scenes 1–2 with magenta/violet LED overlay), **`BT`** = `SAVE`, **`PARA`** = `EDIT` (`1/4–4/4` in `SEQ`), **`CHORD`** = `ENV` (tap Chord ON/OFF / hold `2/4 PLAY` in `SEQ`), **`SCALE`** = `SEL`, **`NOTE REP`** = `LFO` (Tap Tempo / hold Clock in `SEQ`), plus **`FX`**, **`SEQ`**, **`ARP`** (Tap Tempo / hold Clock on `MIXER`; tap Arp ON/OFF / hold `3/4 ARP` in `SEQ`), **`PLAY`**, **`REC`**, **`OCT−`/`OCT+`**, and **`<` / `>`** (FX page / `GLO` / `EDIT` / target port step).
+- **Buttons:** **`GLOBE`** = `GLO`, **`PATCH`** = `HOME` (tap resets to Master; **hold `≥ 350 ms`** peeks USB device names across `CH1–CH4`; **hold `PATCH` + pad 9 or 10** for Quick Mix Scenes 1–2 with magenta/violet LED overlay), **`BT`** = `SAVE`, **`PARA`** = `EDIT` (`1/4–4/4` in `SEQ`), **`CHORD`** = `ENV` (tap Chord ON/OFF / hold `2/4 PLAY` in `SEQ`), **`SCALE`** = `SEL`, **`NOTE REP`** = `LFO` (Tap Tempo / hold Clock in `SEQ`), plus **`FX`**, **`SEQ`** (tap toggles `MIXER` ↔ `SEQ`; **hold `SEQ` + top pads 1–8** on `MIXER` for quick MIDI target/Hold/Layer/Clock/Panic overlay), **`ARP`** (Tap Tempo / hold Clock on `MIXER`; tap Arp ON/OFF / hold `3/4 ARP` in `SEQ`), **`PLAY`**, **`REC`**, **`OCT−`/`OCT+`**, and **`<` / `>`** (FX page / `GLO` / `EDIT` / target port step).
 - **Faders 1–4 & `FADER BANK`:** Cycle **`FADER BANK`** across `LVL` (CH1–CH4 level), `PAN`, `ECHO` send, and `REVERB` send. Faders stay inactive at boot and use smooth soft-takeover pickup so settings never jump on power-up or bank changes.
 - **16 RGB Pads on `MIXER`:**
   - **Top row (pads 1–8):** 16 stackable FX — **`<`** lights **Green** for FX 1–8 (`LP`–`KL`), **`>`** lights **Teal** for FX 9–16 (`EC`–`FB`). Re-tap the focused pad to unselect back to Mix Levels; hold ~½ s to reset the FX to 0%. **Hold `SEQ` + top pads 1–8** for the quick MIDI overlay (`P1–P4`, `HOLD`, `LAYER`, `CLK`, `PANIC`) without leaving `MIXER`.
@@ -368,7 +368,7 @@ Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: o
   `PRE`/`IN`/`PHS`/`LC`, **3-band EQ**, **per-channel key override**, **16 effects**, and
   **vocoder** `CAR`/`FMT`/`REL`/`CH`/`MIX`/`OCT` settings), plus up to
   **16 USB-MIDI controller profiles** (`CH`, `Cable`, velocity, octave, keymap,
-  per-port clock toggle, Program Change, `MULTI` slot, and custom CC#/labels
+  per-port clock toggle, Program Change, Scale/Chord/Arp settings, `MULTI` slot, and custom CC#/labels
   in dedicated flash `FL_AUTO`).
   Other global setup options (**USB ROLE**, **USB POLL**, **WIFI**, **DAC OUT**,
   **MIDI CLK**) intentionally reset to their boot defaults on power-up.

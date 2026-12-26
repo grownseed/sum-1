@@ -196,7 +196,7 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     M(136, 191, 98, 3, pk.mstL, pk.mstHoldL); M(136, 196, 98, 3, pk.mstR, pk.mstHoldR);
     B(2, 207, 236, 32, cOn, cyn);
     T(6, 211, `${mc.bank + 1}/4 ${MIDI_BANK_NAMES[mc.bank] || 'SYNTH'}`, cyn, 7);
-    T(234, 211, isSmk ? 'KBK:BNK PAD:TGT PARA:MAP' : 'FX:BNK SEL:TGT EDT:MAP', dim, 6.5, 'right');
+    T(234, 211, isSmk ? 'CHD/ARP:ON PARA:EDIT' : 'ENV/ARP:ON EDT:EDIT', dim, 6.5, 'right');
     const apC = st.ch[ap];
     T(6, 226, `${isSmk ? 'K2' : 'SEL'}:${apC.active ? `CH${ap + 1} ${pct(apC.level, 200)}%` : 'MST TRIM'}  ${isSmk ? 'K3' : 'ALG'}:PGM  PLAY:HLD`, dim, 6.5);
   } else {

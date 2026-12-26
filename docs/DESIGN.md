@@ -247,8 +247,10 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   `S1_CAP_PADS`, `S1_CAP_FADERS`, `S1_CAP_WHEELS`, `S1_CAP_RGB`,
   `S1_CAP_TRS_MIDI_OUT`, `S1_KNOB_LABEL_BASE`) and `s1_board_io.h`. On SMK-37,
   `s1_ui` renders 16 RGB pad palettes via `smk37_padled.h` (Green/Teal FX 1–8/9–16
-  via `<`/`>`, Blue `CH1–4` select, Orange `CH1–4` mute, plus `PATCH` + pad 8/9
-  Scenes 1–2 overlay; and `SEQ` port/Hold/Layer/Clock/Panic/CC-bank/mute pads),
+  via `<`/`>`, Blue `CH1–4` select, Orange `CH1–4` mute, `PATCH` + pad 8/9
+  Scenes 1–2 overlay, and Hold `SEQ` + top pads 0–7 quick MIDI overlay on `MIXER`
+  (reusing the `SEQ` top-row port/Hold/Layer/Clock/Panic palette without triggering
+  FX or leaving `MIXER`); and `SEQ` port/Hold/Layer/Clock/Panic/CC-bank/mute pads),
   4 bankable faders (`LVL`/`PAN`/`ECHO`/`REVERB`) with soft takeover & top-bar
   `F:*` badge, FX-aware Pitch/Mod wheels (Momentary Master LPF/HPF & focused FX
   depth on `MIXER`, Pitch Bend / CC#1 elsewhere), 37 velocity-sensitive keys (live
@@ -301,7 +303,11 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   `CHR`/`SCL`/`SNP` → 1-finger diatonic/chromatic Chords `OFF..SS4` → 24-PPQN or
   free-run Arpeggiator — 15 patterns `UP`/`DN`/`UD`/`DU`/`UD+`/`DU+`/`CNV`/`DIV`/`C&D`/`THU`/`THD`/`PKU`/`PKD`/`ORD`/`RND`, `1/4..1/32` + triplets,
   `1–4` octaves, `10–95%` gate; ticked between TFT bands on WL82 for ~1–2 ms
-  jitter), 4-page `MIDI EDIT` (`ROUT`/`PLAY`/`ARP`/`MAP`), latched Hold across
+  jitter), 4-page `MIDI EDIT` (`ROUT`/`PLAY`/`ARP`/`MAP`), legible ≤ 8-char ARP
+  mode names (`s1_midi_arp_mode_name()` with 3-char pill fallback when crowded),
+  symmetrical `SEQ` quick performance buttons (`ENV`/`CHORD` tap = Chord ON/OFF,
+  hold ≥ 350 ms = `MIDI EDIT 2/4 PLAY`; `ARP` tap = Arp ON/OFF, hold ≥ 350 ms =
+  `MIDI EDIT 3/4 ARP`; `LFO`/`NOTE REP` = Tap Tempo / Clock Start-Stop), latched Hold across
   target switches, Layer All bitmask, 3×4 customizable CC banks + 4/4 `MULTI`,
   120 ms debounced Program Change on `ALGORITHM`, per-port audio level on `SELECT`,
   Panic, and backwards-compatible 2048 B ping-pong flash persistence in `FL_AUTO`
