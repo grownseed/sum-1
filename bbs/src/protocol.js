@@ -138,7 +138,14 @@ export const P_MIDI = {
 export const MIDI_BANK_NAMES = ['SYNTH', 'MOD/FX', 'MIX/USR', 'MULTI'];
 export const MIDI_KEY_MODES = ['CHR', 'SCL', 'SNP'];
 export const MIDI_CHORDS = ['OFF', 'OCT', '5TH', 'TRI', '7TH', 'SS2', 'SS4'];
-export const MIDI_ARP_MODES = ['OFF', 'UP', 'DN', 'UD', 'ORD', 'RND'];
+export const MIDI_ARP_MODES = [
+  'OFF', 'UP', 'DN', 'UD', 'DU', 'UD+', 'DU+', 'CNV',
+  'DIV', 'C&D', 'THU', 'THD', 'PKU', 'PKD', 'ORD', 'RND',
+];
+export const MIDI_ARP_LABELS = [
+  'OFF', 'Up', 'Down', 'Up/Down', 'Down/Up', 'Up/Down+', 'Down/Up+', 'Converge',
+  'Diverge', 'Conv/Div', 'Thumb Up', 'Thumb U/D', 'Pinky Up', 'Pinky U/D', 'Order', 'Random',
+];
 export const MIDI_ARP_DIVS = ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32'];
 export const BOARD_NAMES = ['FM-1', 'SMK-37 Pro', 'SMK-37 Elite', 'MKE-P37'];
 export const FADER_BANKS = ['LVL', 'PAN', 'ECH', 'RVB'];
@@ -769,7 +776,7 @@ export function parseMidiSnapshot(buf) {
     ch: sub[7] & 0x0f,
     chordMode: playExtValid ? Math.min(6, (sub[7] >> 4) & 0x07) : 0,
     cable: sub[8] & 0x0f,
-    arpMode: playExtValid ? Math.min(5, (sub[8] >> 4) & 0x07) : 0,
+    arpMode: playExtValid ? Math.min(15, (sub[8] >> 4) & 0x0f) : 0,
     vel: Math.max(1, sub[9] & 0x7f),
     oct: Math.max(-3, Math.min(3, dv.getInt8(10))),
     pgm: sub[11] === 255 ? 255 : (sub[11] & 0x7f),

@@ -395,7 +395,7 @@ size_t s1_proto_pack_midi_snapshot(uint8_t out[S1_PKT_MIDI_SNAP_LEN],
                         ((mp->cfg.chord_mode & 0x07u) << 4) |
                         0x80u); /* bit 7: playExtValid */
     out[8]  = (uint8_t)((mp->cfg.cable & 0x0Fu) |
-                        ((mp->cfg.arp_mode & 0x07u) << 4));
+                        ((mp->cfg.arp_mode & 0x0Fu) << 4));
     out[9]  = mp->cfg.vel;
     out[10] = (uint8_t)mp->cfg.oct;
     out[11] = mp->cfg.pgm;

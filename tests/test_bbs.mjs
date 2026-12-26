@@ -529,14 +529,14 @@ assert.equal(formatFxParam(0, 0, 255), '100%');
   ms[5] = 1 | 64 | 4 | 32; // conn + SNP(b1=1) + clkEn + armed
   ms[6] = 1 | (2 << 2) | (2 << 4); // activePort=1, arpOct=2, bank=2
   ms[7] = 9 | (4 << 4) | 0x80; // ch=9, chordMode=4 (7TH), playExtValid=1
-  ms[8] = 2 | (5 << 4); // cable=2, arpMode=5 (RND)
+  ms[8] = 2 | (13 << 4); // cable=2, arpMode=13 (PKD, high bit set)
   ms[12] = 7 | (4 << 4); // multiCcIdx=7, arpDiv=4 (1/16T)
   ms[93] = 75; // arpGate=75
   dv.setUint16(94, crc16(ms, 94), true);
   const decExt = decodePacket(ms);
   assert.equal(decExt.data.keyMode, 2);
   assert.equal(decExt.data.chordMode, 4);
-  assert.equal(decExt.data.arpMode, 5);
+  assert.equal(decExt.data.arpMode, 13);
   assert.equal(decExt.data.arpDiv, 4);
   assert.equal(decExt.data.arpOct, 2);
   assert.equal(decExt.data.arpGate, 75);

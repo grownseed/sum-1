@@ -4999,7 +4999,7 @@ static void test_midi_store_fl_auto(void) {
     mc.port[0].cfg.pgm = 42u;
     mc.port[0].cfg.multi_cc_idx = 7u;
     mc.port[0].cfg.chord_mode = S1_MIDI_CHD_7TH;
-    mc.port[0].cfg.arp_mode = S1_MIDI_ARP_UD;
+    mc.port[0].cfg.arp_mode = S1_MIDI_ARP_PKD;
     mc.port[0].cfg.arp_div = S1_MIDI_DIV_8T;
     mc.port[0].cfg.arp_oct = 2u;
     mc.port[0].cfg.arp_gate = 75u;
@@ -5020,7 +5020,7 @@ static void test_midi_store_fl_auto(void) {
     assert(mc2.port[2].cfg.ch == 5u && mc2.port[2].cfg.vel == 88u && mc2.port[2].cfg.oct == -1);
     assert(mc2.port[2].cfg.key_mode == S1_MIDI_KEY_SNP && mc2.port[2].cfg.clk_en == 0u);
     assert(mc2.port[2].cfg.chord_mode == S1_MIDI_CHD_7TH);
-    assert(mc2.port[2].cfg.arp_mode == S1_MIDI_ARP_UD);
+    assert(mc2.port[2].cfg.arp_mode == S1_MIDI_ARP_PKD);
     assert(mc2.port[2].cfg.arp_div == S1_MIDI_DIV_8T);
     assert(mc2.port[2].cfg.arp_oct == 2u && mc2.port[2].cfg.arp_gate == 75u);
     assert(mc2.port[2].cfg.pgm == 42u && mc2.port[2].cfg.multi_cc_idx == 7u);
@@ -5314,6 +5314,52 @@ static void test_midi_scale_chord_arp(void) {
         s1_midi_ctrl_arp_tick(&mc, 5000u + (uint32_t)s * 125u, 120u, 6u, true, &out);
         assert(mc.port[0].arp_playing_note != prev_n); /* never repeats with len > 1 */
     }
+    s1_midi_ctrl_release_port(&mc, 0u, &out);
+
+    /* Classic arp patterns over 4-note chord (C3=48, E3=52, G3=55, B3=59) + len=1 edge case */
+    mc.port[0].cfg.key_mode   = S1_MIDI_KEY_SCL;
+    mc.port[0].cfg.chord_mode = S1_MIDI_CHD_7TH;
+    mc.port[0].cfg.arp_oct    = 0u;
+    mc.port[0].cfg.arp_mode   = S1_MIDI_ARP_UP;
+    out.cnt = 0u;
+    s1_midi_ctrl_handle_keys(&mc, (1u << 0), 0u, 0u, S1_VOC_SCL_MAJ, &out);
+    static const struct { uint8_t mode; uint8_t len; uint8_t seq[8]; } k_arp_tests[] = {
+        { S1_MIDI_ARP_DU,    6u, { 59u, 55u, 52u, 48u, 52u, 55u, 0u, 0u } },
+        { S1_MIDI_ARP_UDI,   8u, { 48u, 52u, 55u, 59u, 59u, 55u, 52u, 48u } },
+        { S1_MIDI_ARP_DUI,   8u, { 59u, 55u, 52u, 48u, 48u, 52u, 55u, 59u } },
+        { S1_MIDI_ARP_CNV,   4u, { 48u, 59u, 52u, 55u, 0u, 0u, 0u, 0u } },
+        { S1_MIDI_ARP_DIV,   4u, { 52u, 55u, 48u, 59u, 0u, 0u, 0u, 0u } },
+        { S1_MIDI_ARP_CNV_D, 6u, { 48u, 59u, 52u, 55u, 52u, 59u, 0u, 0u } },
+        { S1_MIDI_ARP_THU,   6u, { 48u, 52u, 48u, 55u, 48u, 59u, 0u, 0u } },
+        { S1_MIDI_ARP_THD,   8u, { 48u, 52u, 48u, 55u, 48u, 59u, 48u, 55u } },
+        { S1_MIDI_ARP_PKU,   6u, { 48u, 59u, 52u, 59u, 55u, 59u, 0u, 0u } },
+        { S1_MIDI_ARP_PKD,   8u, { 48u, 59u, 52u, 59u, 55u, 59u, 52u, 59u } },
+    };
+    uint32_t at = 6000u;
+    for (uint8_t ti = 0u; ti < sizeof(k_arp_tests) / sizeof(k_arp_tests[0]); ti++) {
+        s1_midi_ctrl_set_arp_mode(&mc, 0u, k_arp_tests[ti].mode, &out);
+        for (uint8_t s = 0u; s < k_arp_tests[ti].len; s++) {
+            out.cnt = 0u;
+            at += 125u;
+            s1_midi_ctrl_arp_tick(&mc, at, 120u, 6u, true, &out);
+            bool saw = false;
+            for (uint8_t i = 0u; i < out.cnt; i++) {
+                if (out.evts[i].ump == s1_midi_ump_note_on(0u, 0u, k_arp_tests[ti].seq[s], 100u)) saw = true;
+            }
+            assert(saw);
+        }
+    }
+    /* len=1 edge case across new modes */
+    s1_midi_ctrl_release_port(&mc, 0u, &out);
+    mc.port[0].cfg.chord_mode = S1_MIDI_CHD_OFF;
+    mc.port[0].cfg.arp_mode   = S1_MIDI_ARP_PKD;
+    out.cnt = 0u;
+    s1_midi_ctrl_handle_keys(&mc, (1u << 0), 0u, 0u, S1_VOC_SCL_MAJ, &out);
+    s1_midi_ctrl_arp_flush_triggers(&mc, 9000u, 120u, &out);
+    assert(mc.port[0].arp_playing_note == 48u);
+    out.cnt = 0u;
+    s1_midi_ctrl_arp_tick(&mc, 9125u, 120u, 6u, true, &out);
+    assert(mc.port[0].arp_playing_note == 48u);
     s1_midi_ctrl_release_port(&mc, 0u, &out);
 
     /* 4. UI integration: SEQ ARP tap/hold, ENV/CHORD tap, 4-page EDIT, < / >, MIXER ARP unchanged, SMK-37 MIXER arp */

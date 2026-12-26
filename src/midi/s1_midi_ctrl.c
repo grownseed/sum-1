@@ -359,7 +359,7 @@ static uint8_t arp_build_pool(const s1_midi_port_t *mp,
     if (bcnt == 0u) return 0u;
 
     uint8_t mode = mp->cfg.arp_mode;
-    if (mode == S1_MIDI_ARP_UP || mode == S1_MIDI_ARP_DN || mode == S1_MIDI_ARP_UD) {
+    if (mode != S1_MIDI_ARP_ORD && mode != S1_MIDI_ARP_RND) {
         /* Insertion sort ascending by MIDI note */
         for (uint8_t i = 1u; i < bcnt; i++) {
             uint8_t kn = base_n[i];
@@ -390,6 +390,113 @@ static uint8_t arp_build_pool(const s1_midi_port_t *mp,
     return pcnt;
 }
 
+static uint8_t arp_seq_push(uint8_t seq[128], uint8_t n, uint8_t v) {
+    if (n < 128u) seq[n++] = v;
+    return n;
+}
+
+static uint8_t arp_build_sequence(uint8_t mode, uint8_t len, uint8_t seq[128]) {
+    if (len == 0u) return 0u;
+    if (len == 1u) {
+        seq[0] = 0u;
+        return 1u;
+    }
+    uint8_t n = 0u;
+    switch (mode) {
+    case S1_MIDI_ARP_UP:
+    case S1_MIDI_ARP_ORD:
+        for (uint8_t i = 0u; i < len; i++) n = arp_seq_push(seq, n, i);
+        break;
+    case S1_MIDI_ARP_DN:
+        for (int i = (int)len - 1; i >= 0; i--) n = arp_seq_push(seq, n, (uint8_t)i);
+        break;
+    case S1_MIDI_ARP_UD:
+        for (uint8_t i = 0u; i < len; i++) n = arp_seq_push(seq, n, i);
+        for (int i = (int)len - 2; i >= 1; i--) n = arp_seq_push(seq, n, (uint8_t)i);
+        break;
+    case S1_MIDI_ARP_DU:
+        for (int i = (int)len - 1; i >= 0; i--) n = arp_seq_push(seq, n, (uint8_t)i);
+        for (uint8_t i = 1u; i + 1u < len; i++) n = arp_seq_push(seq, n, i);
+        break;
+    case S1_MIDI_ARP_UDI:
+        for (uint8_t i = 0u; i < len; i++) n = arp_seq_push(seq, n, i);
+        for (int i = (int)len - 1; i >= 0; i--) n = arp_seq_push(seq, n, (uint8_t)i);
+        break;
+    case S1_MIDI_ARP_DUI:
+        for (int i = (int)len - 1; i >= 0; i--) n = arp_seq_push(seq, n, (uint8_t)i);
+        for (uint8_t i = 0u; i < len; i++) n = arp_seq_push(seq, n, i);
+        break;
+    case S1_MIDI_ARP_CNV:
+    case S1_MIDI_ARP_CNV_D: {
+        int lo = 0, hi = (int)len - 1;
+        while (lo <= hi) {
+            n = arp_seq_push(seq, n, (uint8_t)lo);
+            if (lo < hi) n = arp_seq_push(seq, n, (uint8_t)hi);
+            lo++;
+            hi--;
+        }
+        if (mode == S1_MIDI_ARP_CNV_D && n > 2u) {
+            uint8_t m = n;
+            for (int i = (int)m - 2; i >= 1; i--) {
+                n = arp_seq_push(seq, n, seq[i]);
+            }
+        }
+        break;
+    }
+    case S1_MIDI_ARP_DIV: {
+        if (len & 1u) {
+            int mid = (int)(len / 2u);
+            n = arp_seq_push(seq, n, (uint8_t)mid);
+            for (int d = 1; d <= mid; d++) {
+                n = arp_seq_push(seq, n, (uint8_t)(mid - d));
+                n = arp_seq_push(seq, n, (uint8_t)(mid + d));
+            }
+        } else {
+            int lo = (int)(len / 2u) - 1;
+            int hi = (int)(len / 2u);
+            while (lo >= 0) {
+                n = arp_seq_push(seq, n, (uint8_t)lo);
+                n = arp_seq_push(seq, n, (uint8_t)hi);
+                lo--;
+                hi++;
+            }
+        }
+        break;
+    }
+    case S1_MIDI_ARP_THU:
+    case S1_MIDI_ARP_THD:
+        for (uint8_t i = 1u; i < len; i++) {
+            n = arp_seq_push(seq, n, 0u);
+            n = arp_seq_push(seq, n, i);
+        }
+        if (mode == S1_MIDI_ARP_THD && len >= 4u) {
+            for (int i = (int)len - 2; i >= 2; i--) {
+                n = arp_seq_push(seq, n, 0u);
+                n = arp_seq_push(seq, n, (uint8_t)i);
+            }
+        }
+        break;
+    case S1_MIDI_ARP_PKU:
+    case S1_MIDI_ARP_PKD: {
+        uint8_t top = (uint8_t)(len - 1u);
+        for (uint8_t i = 0u; i < top; i++) {
+            n = arp_seq_push(seq, n, i);
+            n = arp_seq_push(seq, n, top);
+        }
+        if (mode == S1_MIDI_ARP_PKD && len >= 4u) {
+            for (int i = (int)len - 3; i >= 1; i--) {
+                n = arp_seq_push(seq, n, (uint8_t)i);
+                n = arp_seq_push(seq, n, top);
+            }
+        }
+        break;
+    }
+    default:
+        return 0u;
+    }
+    return n;
+}
+
 static void arp_fire_step(s1_midi_port_t *mp, uint8_t port, uint32_t now_ms,
                           uint16_t bpm, s1_midi_out_buf_t *out) {
     arp_stop_note(mp, port, out);
@@ -401,48 +508,18 @@ static void arp_fire_step(s1_midi_port_t *mp, uint8_t port, uint32_t now_ms,
     if (len == 0u) return;
 
     uint8_t idx = 0u;
-    switch (mp->cfg.arp_mode) {
-    case S1_MIDI_ARP_UP:
-    case S1_MIDI_ARP_ORD:
-        idx = (uint8_t)(mp->arp_step_idx % len);
-        mp->arp_step_idx = (uint8_t)((idx + 1u) % len);
-        break;
-    case S1_MIDI_ARP_DN:
-        idx = (uint8_t)((len - 1u) - (mp->arp_step_idx % len));
-        mp->arp_step_idx = (uint8_t)((mp->arp_step_idx + 1u) % len);
-        break;
-    case S1_MIDI_ARP_UD:
-        if (len == 1u) {
-            idx = 0u;
-            mp->arp_step_idx = 0u;
-            mp->arp_dir = 1;
-        } else {
-            idx = (mp->arp_step_idx >= len) ? (uint8_t)(len - 1u) : mp->arp_step_idx;
-            if (mp->arp_dir >= 0) {
-                if ((uint8_t)(idx + 1u) >= len) {
-                    mp->arp_dir = -1;
-                    mp->arp_step_idx = (uint8_t)(idx - 1u);
-                } else {
-                    mp->arp_step_idx = (uint8_t)(idx + 1u);
-                }
-            } else {
-                if (idx == 0u) {
-                    mp->arp_dir = 1;
-                    mp->arp_step_idx = 1u;
-                } else {
-                    mp->arp_step_idx = (uint8_t)(idx - 1u);
-                }
-            }
-        }
-        break;
-    case S1_MIDI_ARP_RND:
+    if (mp->cfg.arp_mode == S1_MIDI_ARP_RND) {
         idx = (uint8_t)(arp_xorshift32(mp) % len);
         if (len > 1u && idx == mp->arp_last_idx) {
             idx = (uint8_t)((idx + 1u) % len);
         }
-        break;
-    default:
-        return;
+    } else {
+        uint8_t seq[128];
+        uint8_t seq_len = arp_build_sequence(mp->cfg.arp_mode, len, seq);
+        if (seq_len == 0u) return;
+        uint8_t pos = (uint8_t)(mp->arp_step_idx % seq_len);
+        idx = seq[pos];
+        mp->arp_step_idx = (uint8_t)((pos + 1u) % seq_len);
     }
     mp->arp_last_idx = idx;
 
@@ -548,7 +625,8 @@ const char *s1_midi_chord_name(uint8_t chord) {
 
 const char *s1_midi_arp_mode_name(uint8_t mode) {
     static const char *const k_names[S1_MIDI_ARP_COUNT] = {
-        "OFF", "UP", "DN", "UD", "ORD", "RND"
+        "OFF", "UP", "DN", "UD", "DU", "UD+", "DU+", "CNV",
+        "DIV", "C&D", "THU", "THD", "PKU", "PKD", "ORD", "RND"
     };
     return (mode < S1_MIDI_ARP_COUNT) ? k_names[mode] : "OFF";
 }
@@ -822,7 +900,8 @@ void s1_midi_ctrl_set_arp_mode(s1_midi_ctrl_t *mc, uint8_t port, uint8_t arp_mod
         }
     } else {
         mp->cfg.arp_mode = am;
-        if (am == S1_MIDI_ARP_UD) mp->arp_dir = 1;
+        mp->arp_step_idx = 0u;
+        mp->arp_dir      = 1;
     }
     mc->dirty = 1u;
 }

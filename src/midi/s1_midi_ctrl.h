@@ -55,10 +55,20 @@ typedef enum {
     S1_MIDI_ARP_OFF   = 0,
     S1_MIDI_ARP_UP    = 1,
     S1_MIDI_ARP_DN    = 2,
-    S1_MIDI_ARP_UD    = 3,
-    S1_MIDI_ARP_ORD   = 4,
-    S1_MIDI_ARP_RND   = 5,
-    S1_MIDI_ARP_COUNT = 6
+    S1_MIDI_ARP_UD    = 3,  /* Up/Down exclusive (0,1,2,3,2,1) */
+    S1_MIDI_ARP_DU    = 4,  /* Down/Up exclusive (3,2,1,0,1,2) */
+    S1_MIDI_ARP_UDI   = 5,  /* Up/Down inclusive (0,1,2,3,3,2,1,0) */
+    S1_MIDI_ARP_DUI   = 6,  /* Down/Up inclusive (3,2,1,0,0,1,2,3) */
+    S1_MIDI_ARP_CNV   = 7,  /* Converge outside-in */
+    S1_MIDI_ARP_DIV   = 8,  /* Diverge inside-out */
+    S1_MIDI_ARP_CNV_D = 9,  /* Converge & Diverge bounce */
+    S1_MIDI_ARP_THU   = 10, /* Thumb Up (0,1,0,2,0,3) */
+    S1_MIDI_ARP_THD   = 11, /* Thumb Up/Down (0,1,0,2,0,3,0,2) */
+    S1_MIDI_ARP_PKU   = 12, /* Pinky Up (0,N-1,1,N-1,2,N-1) */
+    S1_MIDI_ARP_PKD   = 13, /* Pinky Up/Down (0,N-1,1,N-1,2,N-1,1,N-1) */
+    S1_MIDI_ARP_ORD   = 14, /* Played insertion order */
+    S1_MIDI_ARP_RND   = 15, /* Random (no immediate repeat) */
+    S1_MIDI_ARP_COUNT = 16
 } s1_midi_arp_mode_t;
 
 typedef enum {

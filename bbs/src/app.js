@@ -1,6 +1,6 @@
 import {
   BOARD_NAMES, DUCK_SRC_MAX, FADER_BANKS, FX_META, IN_MODES, LOW_CUTS,
-  MIDI_ARP_DIVS, MIDI_ARP_MODES, MIDI_BANK_NAMES, MIDI_CHORDS, MIDI_KEY_MODES,
+  MIDI_ARP_DIVS, MIDI_ARP_LABELS, MIDI_BANK_NAMES, MIDI_CHORDS, MIDI_KEY_MODES,
   MIDI_DEF_CC_LBL, MIDI_DEF_CC_NUM, MIDI_DEF_CC_VAL, MIDI_TEMPLATES,
   PARAM_GROUP, PKT_TYPE, P_ACT, P_DUCK, P_EQ, P_GLO, P_IN, P_MIDI, P_STRIP, P_VOC, SCOPE,
   VOC_CARRIERS, VOC_CHORDS, VOC_ROOTS, VOC_SCALES, WHITE_KEY_LABELS,
@@ -346,7 +346,7 @@ function applyRemoteParam(d) {
       else if (p === P_MIDI.OCT) mp.oct = Math.max(-3, Math.min(3, v));
       else if (p === P_MIDI.KEY_MODE) mp.keyMode = Math.max(0, Math.min(2, v | 0));
       else if (p === P_MIDI.CHORD) mp.chordMode = Math.max(0, Math.min(6, v | 0));
-      else if (p === P_MIDI.ARP_MODE) mp.arpMode = Math.max(0, Math.min(5, v | 0));
+      else if (p === P_MIDI.ARP_MODE) mp.arpMode = Math.max(0, Math.min(15, v | 0));
       else if (p === P_MIDI.ARP_DIV) mp.arpDiv = Math.max(0, Math.min(5, v | 0));
       else if (p === P_MIDI.ARP_OCT) mp.arpOct = Math.max(0, Math.min(3, v | 0));
       else if (p === P_MIDI.ARP_GATE) mp.arpGate = Math.max(10, Math.min(95, v | 0));
@@ -2711,7 +2711,7 @@ function renderMidiDeck() {
       <label>Oct <select id="midi-oct">${opt(octOpts, mp.oct, -3)}</select></label>
       <label>Keys <select id="midi-kmode">${opt(MIDI_KEY_MODES, mp.keyMode)}</select></label>
       <label>Chord <select id="midi-chord">${opt(MIDI_CHORDS, mp.chordMode || 0)}</select></label>
-      <label>Arp <select id="midi-arp">${opt(MIDI_ARP_MODES, mp.arpMode || 0)}</select></label>
+      <label>Arp <select id="midi-arp">${opt(MIDI_ARP_LABELS, mp.arpMode || 0)}</select></label>
       <label>Div <select id="midi-arp-div">${opt(MIDI_ARP_DIVS, mp.arpDiv ?? 3)}</select></label>
       <label>A.Oct <select id="midi-arp-oct">${opt(['1 Oct', '2 Oct', '3 Oct', '4 Oct'], mp.arpOct || 0)}</select></label>
       <label>Gate <input id="midi-arp-gate" type="number" min="10" max="95" step="5" value="${mp.arpGate ?? 60}"></label>

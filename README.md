@@ -48,7 +48,7 @@ together and plays the result out of the unit's **3.5 mm headphone/line jack**.
   synths/grooveboxes on hub ports `P1`–`P4` (with `iProduct` names on screen),
   play notes in **Chromatic (`CHR`)**, **Scale-locked (`SCL`)**, or **Scale Snap
   (`SNP`)** mode with per-port **1-finger Chords** (`OCT`, `5TH`, `TRI`, `7TH`,
-  `SS2`, `SS4`), a 24-PPQN/free-run **Arpeggiator** (`UP`/`DN`/`UD`/`ORD`/`RND`,
+  `SS2`, `SS4`), a 24-PPQN/free-run **Arpeggiator** (15 patterns: `UP`/`DN`/`UD`/`DU`/`UD+`/`DU+`/`CNV`/`DIV`/`C&D`/`THU`/`THD`/`PKU`/`PKD`/`ORD`/`RND`,
   `1/4`–`1/32` + triplets, `1–4` octaves, `10–95%` gate), cross-port **Hold/Latch**,
   and **Layer All**, tweak 3 × 4 CC banks plus a 4-port `MULTI` bank, send debounced
   Program Changes, adjust per-port channel volume directly, and customize CC

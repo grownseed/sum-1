@@ -299,7 +299,7 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
 - **USB-MIDI Controller (`SEQ`):** Toggles `S1_SCR_MIDI` via `src/midi/s1_midi_ctrl.[ch]`.
   Supports 4 independent hub ports (`P1..P4`), a 3-stage note pipeline (Scale
   `CHR`/`SCL`/`SNP` → 1-finger diatonic/chromatic Chords `OFF..SS4` → 24-PPQN or
-  free-run Arpeggiator `OFF`/`UP`/`DN`/`UD`/`ORD`/`RND`, `1/4..1/32` + triplets,
+  free-run Arpeggiator — 15 patterns `UP`/`DN`/`UD`/`DU`/`UD+`/`DU+`/`CNV`/`DIV`/`C&D`/`THU`/`THD`/`PKU`/`PKD`/`ORD`/`RND`, `1/4..1/32` + triplets,
   `1–4` octaves, `10–95%` gate; ticked between TFT bands on WL82 for ~1–2 ms
   jitter), 4-page `MIDI EDIT` (`ROUT`/`PLAY`/`ARP`/`MAP`), latched Hold across
   target switches, Layer All bitmask, 3×4 customizable CC banks + 4/4 `MULTI`,
