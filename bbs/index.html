@@ -360,13 +360,29 @@ input[type=range].bipolar::-moz-range-thumb{width:12px;height:12px;border-radius
 .fx-add-menu button{font-size:10px;padding:4px 6px;text-align:left}
 .recipe-sel{padding:2px 5px;font-size:10px;max-width:130px}
 
-/* Scene Bar (Hardware SC1/SC2 + Browser B1..B6 + A/B + Undo/Redo) */
-#scene-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 14px 0;padding:5px 9px;background:#0a1218;border:1px solid var(--brd);border-radius:6px}
+/* Scene Bar (Device Scenes + Browser Snapshots + Store mode + Compare A/B + Undo/Redo) */
+#scene-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 14px 0;padding:5px 8px;background:#091016;border:1px solid var(--brd);border-radius:7px}
+.sc-grp{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:3px 7px;border-radius:6px;background:var(--panel);border:1px solid var(--brd)}
+.sc-grp-hw{background:#171309;border-color:#4d3b14}
+.sc-grp-hw .grp-lbl{color:var(--amber)}
+.sc-grp-br{background:#0c141d;border-color:#26465c}
+.sc-grp-br .grp-lbl{color:var(--cyan)}
+.sc-grp-util{background:#11111d;border-color:#352c54;margin-left:auto}
+.sc-grp-util .grp-lbl{color:#c48cff}
+.sc-slot-wrap{display:inline-flex;align-items:center;gap:1px}
 .sc-btn{padding:2px 7px;font-size:10px;font-weight:700}
-.sc-btn.saved{border-color:#8a6a1c;background:#241c0a;color:#ffd97d}
-.sc-btn.active{border-color:var(--amber);background:#543a09;color:#fff}
-.sc-btn.br-saved{border-color:#2c5e66;background:#0f262c;color:#9eefff}
+.sc-btn.empty{opacity:.65;border-style:dashed}
+.sc-btn.saved{border-color:#8a6a1c;background:#241c0a;color:#ffd97d;border-style:solid;opacity:1}
+.sc-btn.active{border-color:var(--amber);background:#543a09;color:#fff;border-style:solid;opacity:1}
+.sc-btn.br-saved{border-color:#2c5e66;background:#0f262c;color:#9eefff;border-style:solid;opacity:1}
 .sc-btn.ab-on{border-color:var(--purple);background:#341854;color:#f0d8ff}
+.sc-store-btn{padding:2px 8px;font-size:10px;font-weight:700;border-color:#6e5316;background:#1e170a;color:#ffd97d}
+.sc-store-btn:hover{border-color:var(--amber);color:#fff}
+.sc-store-btn.active{border-color:var(--amber);background:#6b4106;color:#fff;animation:scStorePulse .85s ease-in-out infinite alternate}
+.sc-store-mode .sc-slot{border-color:var(--amber)!important;border-style:dashed!important;opacity:1!important}
+.sc-clr-x{padding:1px 4px;font-size:9px;line-height:1.1;border-color:#6b222c;background:#2a0e13;color:#ff9aa6}
+.sc-clr-x:hover{border-color:var(--red);background:#5e141f;color:#fff}
+@keyframes scStorePulse{from{box-shadow:0 0 0 0 rgba(255,180,0,.45)}to{box-shadow:0 0 8px 1px rgba(255,180,0,.65)}}
 
 /* Draggable 3-Band EQ Canvas */
 .eq-wrap{display:flex;flex-direction:column;gap:6px}

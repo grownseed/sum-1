@@ -1287,12 +1287,18 @@ const redoStack = [];
 let lastUndoPushMs = 0;
 let abSlot = null;
 let abActive = false;
+let sceneStoreMode = false;
 let brScenes = (() => {
   try {
     const raw = JSON.parse(localStorage.getItem('sum1_br_scenes') || 'null');
-    if (Array.isArray(raw) && raw.length === 6) return raw;
+    if (Array.isArray(raw) && raw.length === 6) {
+      return raw.map((b, i) => ({
+        name: (!b?.data && b?.name === `B${i + 1}`) ? String(i + 1) : (b?.name || String(i + 1)),
+        data: b?.data || null,
+      }));
+    }
   } catch {}
-  return Array.from({ length: 6 }, (_, i) => ({ name: `B${i + 1}`, data: null }));
+  return Array.from({ length: 6 }, (_, i) => ({ name: String(i + 1), data: null }));
 })();
 
 function saveBrScenes() { try { localStorage.setItem('sum1_br_scenes', JSON.stringify(brScenes)); } catch {} }
@@ -1394,21 +1400,47 @@ function renderSceneBar() {
   const bar = $('scene-bar');
   if (!bar) return;
   const scs = state.scenes || [{ valid: false }, { valid: false }];
+  bar.classList.toggle('sc-store-mode', sceneStoreMode);
+  const hwHtml = [0, 1].map((s) => {
+    const v = Boolean(scs[s]?.valid);
+    const act = state.activeScene === s;
+    const tip = sceneStoreMode
+      ? `Click to overwrite Device Scene ${s + 1} with current mix`
+      : (v ? `Recall Device Scene ${s + 1} (stored in SUM-1 flash) · Shift+Click or hold: overwrite` : `Device Scene ${s + 1} is empty — click Store to save`);
+    const clr = (sceneStoreMode && v) ? `<button class="sc-clr-x" id="hw-sc-clr-${s}" title="Clear Device Scene ${s + 1}">&times;</button>` : '';
+    return `<span class="sc-slot-wrap"><button class="sc-btn sc-slot${v ? ' saved' : ' empty'}${act ? ' active' : ''}" id="hw-sc-${s}" title="${tip}">Scene ${s + 1}</button>${clr}</span>`;
+  }).join('');
+  const brHtml = brScenes.map((b, i) => {
+    const v = Boolean(b.data);
+    const lbl = escHtml(b.name || String(i + 1));
+    const tip = sceneStoreMode
+      ? `Click to overwrite Browser Snapshot ${lbl} with current mix`
+      : (v ? `Recall Browser Snapshot ${lbl} (saved in this browser) · Shift+Click: overwrite · Dbl-click: rename` : `Browser Snapshot ${lbl} is empty — click Store to save · Dbl-click: rename`);
+    const clr = (sceneStoreMode && v) ? `<button class="sc-clr-x" id="br-sc-clr-${i}" title="Clear Browser Snapshot ${lbl}">&times;</button>` : '';
+    return `<span class="sc-slot-wrap"><button class="sc-btn sc-slot${v ? ' br-saved' : ' empty'}" id="br-sc-${i}" title="${tip}">${lbl}</button>${clr}</span>`;
+  }).join('');
+  const abLbl = abSlot ? (abActive ? 'Compare: B' : 'Compare: A') : 'Compare A/B';
+  const abClr = abSlot ? `<button class="sc-clr-x" id="btn-ab-clr" title="Clear A/B baseline">&times;</button>` : '';
   bar.innerHTML = `
-    <span class="grp-lbl" style="color:var(--amber)">HW</span>
-    ${[0, 1].map((s) => {
-      const v = Boolean(scs[s]?.valid);
-      const act = state.activeScene === s;
-      return `<button class="sc-btn${v ? ' saved' : ''}${act ? ' active' : ''}" id="hw-sc-${s}" title="Click: recall · Shift+Click / Hold: save · Alt+Click: clear">SC ${s + 1}${v ? '' : ' \u00B7'}</button>`;
-    }).join('')}
-    <span class="grp-sep"></span>
-    <span class="grp-lbl" style="color:var(--cyan)">Local</span>
-    ${brScenes.map((b, i) => `<button class="sc-btn${b.data ? ' br-saved' : ''}" id="br-sc-${i}" title="Click: recall · Shift+Click: save · Dbl-click: rename">${b.name}</button>`).join('')}
-    <span class="grp-sep"></span>
-    <button class="sc-btn${abActive ? ' ab-on' : ''}" id="btn-ab" title="A/B Compare current mix vs saved slot">${abSlot ? (abActive ? 'A/B: B' : 'A/B: A') : 'A/B Set'}</button>
-    <button class="sc-btn" id="btn-undo" ${undoStack.length ? '' : 'disabled'} title="Undo [Ctrl+Z]">&#8630;</button>
-    <button class="sc-btn" id="btn-redo" ${redoStack.length ? '' : 'disabled'} title="Redo [Ctrl+Y]">&#8631;</button>
+    <div class="sc-grp sc-grp-hw" title="Saved inside SUM-1 flash — synced with black keys 9–10 / PATCH+P9–10">
+      <span class="grp-lbl">Device Scenes</span>
+      ${hwHtml}
+    </div>
+    <div class="sc-grp sc-grp-br" title="Saved locally in this browser (up to 6 quick recall snapshots)">
+      <span class="grp-lbl">Browser Snapshots</span>
+      ${brHtml}
+    </div>
+    <button class="sc-store-btn${sceneStoreMode ? ' active' : ''}" id="btn-sc-store" title="Arm Store mode, then click any Scene or Snapshot slot to save the current mix (Esc cancels)">${sceneStoreMode ? 'Store: Pick slot\u2026 (Cancel)' : 'Store'}</button>
+    <div class="sc-grp sc-grp-util">
+      <span class="sc-slot-wrap"><button class="sc-btn${abActive ? ' ab-on' : ''}" id="btn-ab" title="${abSlot ? 'Toggle between mix A and mix B' : 'Capture current mix as baseline A to compare tweaks'}">${abLbl}</button>${abClr}</span>
+      <button class="sc-btn" id="btn-undo" ${undoStack.length ? '' : 'disabled'} title="Undo last change [Ctrl+Z]">&#8630; Undo</button>
+      <button class="sc-btn" id="btn-redo" ${redoStack.length ? '' : 'disabled'} title="Redo change [Ctrl+Y]">&#8631; Redo</button>
+    </div>
   `;
+  $('btn-sc-store').onclick = () => {
+    sceneStoreMode = !sceneStoreMode;
+    renderSceneBar();
+  };
   [0, 1].forEach((s) => {
     const btn = $(`hw-sc-${s}`);
     if (!btn) return;
@@ -1417,67 +1449,109 @@ function renderSceneBar() {
       held = false;
       holdT = setTimeout(() => {
         held = true;
+        sceneStoreMode = false;
         pushUndoSnapshot();
         transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 1);
-        showToast(`Stored HW Scene ${s + 1}`);
+        renderSceneBar();
+        showToast(`Saved to Device Scene ${s + 1}`);
       }, 500);
     });
-    const clr = () => { clearTimeout(holdT); holdT = null; };
-    btn.addEventListener('pointerup', clr);
-    btn.addEventListener('pointerleave', clr);
+    const clrT = () => { clearTimeout(holdT); holdT = null; };
+    btn.addEventListener('pointerup', clrT);
+    btn.addEventListener('pointerleave', clrT);
     btn.onclick = (e) => {
       if (held) { held = false; return; }
       if (e.altKey) {
+        sceneStoreMode = false;
         transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 2);
-        showToast(`Cleared HW Scene ${s + 1}`);
-      } else if (e.shiftKey) {
+        renderSceneBar();
+        showToast(`Cleared Device Scene ${s + 1}`);
+      } else if (sceneStoreMode || e.shiftKey) {
+        sceneStoreMode = false;
+        pushUndoSnapshot();
         transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 1);
-        showToast(`Stored HW Scene ${s + 1}`);
+        renderSceneBar();
+        showToast(`Saved to Device Scene ${s + 1}`);
       } else if (scs[s]?.valid) {
         pushUndoSnapshot();
         transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 0);
-        showToast(`Recalled HW Scene ${s + 1}`);
+        showToast(`Recalled Device Scene ${s + 1}`);
       } else {
-        transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 1);
-        showToast(`Stored HW Scene ${s + 1}`);
+        showToast(`Scene ${s + 1} is empty — click Store to save`);
       }
     };
+    const clrBtn = $(`hw-sc-clr-${s}`);
+    if (clrBtn) {
+      clrBtn.onclick = (e) => {
+        e.stopPropagation();
+        sceneStoreMode = false;
+        transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 2);
+        renderSceneBar();
+        showToast(`Cleared Device Scene ${s + 1}`);
+      };
+    }
   });
   brScenes.forEach((b, i) => {
     const btn = $(`br-sc-${i}`);
     if (!btn) return;
     btn.onclick = (e) => {
-      if (e.shiftKey || !b.data) {
+      if (sceneStoreMode || e.shiftKey) {
+        sceneStoreMode = false;
         b.data = captureMixSnapshot();
         saveBrScenes();
         renderSceneBar();
-        showToast(`Saved ${b.name}`);
-      } else {
+        showToast(`Saved Snapshot ${b.name}`);
+      } else if (b.data) {
         pushUndoSnapshot();
         applyMixSnapshot(b.data, true);
-        showToast(`Recalled ${b.name}`);
+        showToast(`Recalled Snapshot ${b.name}`);
+      } else {
+        showToast(`Snapshot ${b.name} is empty — click Store to save`);
       }
     };
     btn.ondblclick = (e) => {
       e.preventDefault();
-      const nm = window.prompt('Rename browser scene:', b.name);
+      const nm = window.prompt('Rename browser snapshot:', b.name);
       if (nm === null) return;
-      b.name = nm.trim().slice(0, 10) || `B${i + 1}`;
+      b.name = nm.trim().slice(0, 12) || String(i + 1);
       saveBrScenes();
       renderSceneBar();
     };
+    const clrBtn = $(`br-sc-clr-${i}`);
+    if (clrBtn) {
+      clrBtn.onclick = (e) => {
+        e.stopPropagation();
+        b.data = null;
+        if (b.name === `B${i + 1}`) b.name = String(i + 1);
+        saveBrScenes();
+        sceneStoreMode = false;
+        renderSceneBar();
+        showToast(`Cleared Snapshot ${b.name}`);
+      };
+    }
   });
   $('btn-ab').onclick = () => {
     const cur = captureMixSnapshot();
     if (!abSlot) {
-      abSlot = cur; abActive = false; showToast('A/B snapshot stored');
+      abSlot = cur; abActive = false;
+      showToast('Baseline A captured — tweak mix, then click Compare A/B');
     } else {
       const target = abSlot; abSlot = cur; abActive = !abActive;
       applyMixSnapshot(target, true);
-      showToast(abActive ? 'A/B: B' : 'A/B: A');
+      showToast(abActive ? 'Compare: B' : 'Compare: A');
     }
     renderSceneBar();
   };
+  const abClrBtn = $('btn-ab-clr');
+  if (abClrBtn) {
+    abClrBtn.onclick = (e) => {
+      e.stopPropagation();
+      abSlot = null;
+      abActive = false;
+      renderSceneBar();
+      showToast('Cleared A/B baseline');
+    };
+  }
   $('btn-undo').onclick = doUndo;
   $('btn-redo').onclick = doRedo;
 }
@@ -4733,6 +4807,10 @@ function wireStaticControls() {
       return;
     }
     if (e.key === 'Escape') {
+      if (sceneStoreMode) {
+        sceneStoreMode = false;
+        renderSceneBar();
+      }
       if (lcdClean) {
         lcdClean = false;
         syncViewUi();
