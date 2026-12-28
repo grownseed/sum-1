@@ -287,6 +287,111 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
   .bus-main-row{grid-template-columns:1fr}
   .voc-keys{grid-template-columns:repeat(8,1fr)}
 }
+
+/* Mobile collapsible Row 2 top bar */
+#btn-top-menu{display:none}
+@media (max-width: 780px) {
+  #btn-top-menu{display:inline-flex}
+  #topbar.mobile-collapsed #top-row-2{display:none}
+}
+
+/* Console Desk Layout (vertical 5-bus mixer + selected-bus inspector) */
+#console-deck{display:none;flex-direction:column;gap:8px;padding:10px 14px 4px}
+#app.layout-console #console-deck{display:flex}
+#app.layout-console #mixer-strips{padding:4px 14px 10px}
+#app.layout-console .bus-strip{display:none}
+#app.layout-console .bus-strip.selected{display:flex}
+#app.layout-console .bus-strip.selected .bus-collapsed-bar{display:none!important}
+#app.layout-console .bus-strip.selected .bus-body{display:flex!important}
+#app.layout-console #btn-toggle-all,#app.layout-console #btn-compact-empty{opacity:.45}
+
+.console-grid{display:grid;grid-template-columns:repeat(5,minmax(122px,1fr));gap:8px;overflow-x:auto;padding-bottom:2px}
+.c-strip{display:flex;flex-direction:column;gap:6px;padding:8px 8px 9px;background:var(--panel);border:1px solid var(--brd);border-radius:8px;cursor:pointer;user-select:none;transition:border-color .12s;min-width:122px}
+.c-strip.ch-active{border-color:#2a5256}
+.c-strip.selected{border-color:var(--amber);box-shadow:inset 0 2px 0 var(--amber);background:#0f1820}
+.c-strip.mst-cstrip{background:#0b171b;border-color:#264f4c}
+.c-strip.mst-cstrip.selected{border-color:var(--mint);box-shadow:inset 0 2px 0 var(--mint);background:#101f23}
+.c-strip.ducked{box-shadow:inset 0 0 0 1px rgba(255,180,0,.4)}
+.c-hdr{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
+.c-title{display:flex;align-items:center;gap:4px;min-width:0;flex:1}
+.c-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.c-badge{font-weight:800;font-size:12px;color:var(--amber);flex-shrink:0}
+.c-strip.mst-cstrip .c-badge{color:var(--mint)}
+.c-alias{font-size:10px;color:#b8dad3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;border-bottom:1px dotted transparent}
+.c-alias:hover{border-bottom-color:var(--cyan);color:#fff}
+.c-fader-area{display:flex;align-items:stretch;justify-content:center;gap:8px;height:165px;padding:4px 0}
+.c-db-scale{display:flex;flex-direction:column;justify-content:space-between;font-size:9px;color:#5c7a82;text-align:right;width:20px;line-height:1;padding:6px 0}
+.vfader{position:relative;width:30px;height:100%;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:ns-resize}
+.vfader-track{position:relative;width:6px;height:100%;background:#070c10;border:1px solid #223840;border-radius:3px}
+.vfader-fill{position:absolute;left:0;right:0;bottom:0;background:var(--amber);border-radius:2px;height:78%}
+.c-strip.mst-cstrip .vfader-fill{background:var(--mint)}
+.vfader-unity{position:absolute;left:-5px;right:-5px;bottom:78.4%;height:1px;background:rgba(255,255,255,.45);pointer-events:none}
+.vfader-thumb{position:absolute;left:50%;transform:translate(-50%,50%);bottom:78%;width:26px;height:14px;border-radius:3px;background:linear-gradient(180deg,#dcebe6,#8aa5a0);border:1px solid #16262c;box-shadow:0 2px 5px rgba(0,0,0,.55);pointer-events:none}
+.vfader-thumb::after{content:"";position:absolute;left:4px;right:4px;top:50%;height:2px;transform:translateY(-50%);background:#0a1418}
+.vmeters{display:flex;gap:3px;height:100%;padding:2px 0}
+.vmeter-track{position:relative;width:7px;height:100%;background:#070c10;border:1px solid #1a2d33;border-radius:2px;overflow:hidden}
+.vmeter-fill{position:absolute;left:0;right:0;bottom:0;top:0;background:linear-gradient(0deg,var(--green) 0%,var(--amber) 75%,var(--red) 95%);clip-path:inset(100% 0 0 0);transition:clip-path 30ms linear}
+.vmeter-hold{position:absolute;left:0;right:0;height:2px;bottom:0;background:#e6fff8;opacity:.8}
+.c-val-row{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:var(--muted)}
+.c-val-row b{color:var(--txt)}
+.c-pan{width:100%;height:14px;cursor:pointer}
+.c-btns{display:flex;gap:3px;justify-content:center;flex-wrap:wrap}
+.c-btns .mini-btn{padding:2px 5px;font-size:10px;flex:1;min-width:24px;text-align:center}
+.c-fx-chips{display:flex;gap:3px;flex-wrap:wrap;min-height:16px;justify-content:center}
+.c-fx-chip{padding:1px 4px;border-radius:3px;font-size:9px;font-weight:700;background:#2a220c;border:1px solid #c98d12;color:#ffe299;cursor:pointer}
+.c-strip.mst-cstrip .c-fx-chip{background:#0e332f;border-color:var(--mint);color:#d8fff5}
+.c-fx-chip.off{opacity:.4;border-color:#334a52;background:#0d161d;color:var(--muted)}
+
+/* Bipolar sliders */
+input[type=range].bipolar{-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;border:1px solid #223840;outline:none}
+input[type=range].bipolar::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:12px;height:12px;border-radius:50%;background:#e6fff8;border:1px solid #163036;cursor:pointer}
+input[type=range].bipolar::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#e6fff8;border:1px solid #163036;cursor:pointer}
+
+/* Active-Chain Signal Flow FX Row */
+.fx-chain-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:2px 0}
+.fx-node{padding:3px 7px;border-radius:4px;font-size:10px;font-weight:700;border:1px solid #284248;background:#0d171e;color:#98b6b0;user-select:none}
+.fx-node.active{border-color:var(--cyan);color:#dff8ff;background:#0e2530}
+.fx-node.fx-on{border-color:#c98d12;color:#ffe299;background:#2a220c;cursor:pointer}
+.master-strip .fx-node.fx-on{border-color:var(--mint);color:#d8fff5;background:#0e332f}
+.fx-node.fx-open{outline:1px solid var(--cyan)}
+.fx-arrow{color:#4d6b72;font-size:11px;user-select:none}
+.fx-add-wrap{position:relative;display:inline-flex}
+.fx-add-menu{position:absolute;top:100%;left:0;margin-top:4px;z-index:30;min-width:210px;max-height:240px;overflow-y:auto;background:#0b131a;border:1px solid var(--mint);border-radius:6px;padding:4px;display:grid;grid-template-columns:1fr 1fr;gap:3px;box-shadow:0 8px 24px rgba(0,0,0,.65)}
+.fx-add-menu button{font-size:10px;padding:4px 6px;text-align:left}
+.recipe-sel{padding:2px 5px;font-size:10px;max-width:130px}
+
+/* Scene Bar (Hardware SC1/SC2 + Browser B1..B6 + A/B + Undo/Redo) */
+#scene-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 14px 0;padding:5px 9px;background:#0a1218;border:1px solid var(--brd);border-radius:6px}
+.sc-btn{padding:2px 7px;font-size:10px;font-weight:700}
+.sc-btn.saved{border-color:#8a6a1c;background:#241c0a;color:#ffd97d}
+.sc-btn.active{border-color:var(--amber);background:#543a09;color:#fff}
+.sc-btn.br-saved{border-color:#2c5e66;background:#0f262c;color:#9eefff}
+.sc-btn.ab-on{border-color:var(--purple);background:#341854;color:#f0d8ff}
+
+/* Draggable 3-Band EQ Canvas */
+.eq-wrap{display:flex;flex-direction:column;gap:6px}
+.eq-canvas{width:100%;height:112px;display:block;background:#070d12;border:1px solid #1e3b38;border-radius:5px;touch-action:none;cursor:crosshair}
+
+/* Performance X/Y Pad */
+#xy-deck{margin:8px 14px 0;padding:9px 11px;background:#0b131b;border:1px solid #2b4a5e;border-radius:7px;display:flex;flex-direction:column;gap:8px}
+#xy-canvas{width:100%;max-width:520px;height:180px;display:block;background:#060b10;border:1px solid #26485c;border-radius:6px;touch-action:none;cursor:crosshair}
+.xy-layout{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.xy-side{display:flex;flex-direction:column;gap:6px;min-width:210px;flex:1}
+
+/* REC Scrolling Peak Ribbon & Audition */
+.rec-ribbon{width:120px;height:20px;background:#090e12;border:1px solid #2e1d24;border-radius:3px;display:block}
+.rec-take-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 8px;background:#101a20;border:1px solid #284248;border-radius:5px;font-size:11px}
+
+/* Editable alias pill */
+.ch-alias-btn{padding:1px 4px;font-size:9px;color:var(--muted);border:1px solid transparent;background:transparent}
+.ch-alias-btn:hover{border-color:#2c4d54;color:#fff}
+
+@media (max-width: 720px) {
+  #console-deck{padding:8px 8px 2px}
+  #app.layout-console #mixer-strips{padding:4px 8px 10px}
+  .console-grid{grid-template-columns:repeat(5,minmax(112px,1fr))}
+  #scene-bar,#xy-deck{margin:6px 8px 0}
+}
 </style>
 </head>
 <body>
@@ -323,11 +428,12 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
           <input id="file-snap-import" type="file" accept="application/json" class="hidden">
           <button id="btn-glo-open" title="SUM-1 GLO settings and USB Tech diagnostics">GLO</button>
           <button id="btn-docs-open" title="User Guide [?]">?</button>
+          <button id="btn-top-menu" title="Show/hide controls bar">&#9776;</button>
         </div>
       </div>
     </div>
 
-    <div class="top-row">
+    <div class="top-row" id="top-row-2">
       <div class="top-row-cluster">
         <div class="top-grp grp-clock">
           <span class="grp-lbl">Clock</span>
@@ -346,12 +452,16 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
         <div class="top-grp grp-decks">
           <span class="grp-lbl">Decks</span>
           <button id="btn-midi-deck" title="Toggle USB-MIDI Controller Deck"><span id="midi-top-dot" class="fx-dot"></span> MIDI</button>
+          <button id="btn-xy-deck" title="Toggle Performance X/Y Pad">XY</button>
           <button id="btn-rec-deck" title="Wireless Lossless Audio Recorder"><span id="rec-top-dot" class="fx-dot"></span> <span id="rec-top-lbl">REC</span></button>
         </div>
       </div>
 
       <div class="top-grp grp-view">
         <span class="grp-lbl">View</span>
+        <button id="btn-layout-console" data-layout="console" title="Vertical Console Desk + Inspector">Desk</button>
+        <button id="btn-layout-strips" data-layout="strips" title="Full-width Horizontal Strips">Strips</button>
+        <span class="grp-sep"></span>
         <button id="btn-view-bbs" data-view="bbs" class="active" title="BBS Mixer Only">BBS</button>
         <button id="btn-view-both" data-view="both" title="Split BBS + Hardware LCD">Both</button>
         <button id="btn-view-lcd" data-view="lcd" title="Hardware LCD Only [L]">LCD</button>
@@ -376,9 +486,12 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
       </div>
     </section>
     <div id="bbs-pane">
+      <section id="scene-bar" aria-label="Scenes, A/B Compare, and Undo"></section>
       <section id="midi-deck" class="hidden" aria-label="USB-MIDI Controller Deck"></section>
+      <section id="xy-deck" class="hidden" aria-label="Performance X/Y Pad"></section>
       <section id="rec-deck" class="hidden" aria-label="Wireless Audio Recorder"></section>
-      <main id="mixer-strips" aria-label="SUM-1 Horizontal Mixer Strips"></main>
+      <section id="console-deck" aria-label="Vertical Console Mixer"></section>
+      <main id="mixer-strips" aria-label="SUM-1 Mixer Strips &amp; Inspector"></main>
     </div>
   </div>
 </div>
@@ -419,6 +532,14 @@ html.lcd-nobg,html.lcd-nobg body,html.lcd-nobg #app{background:transparent!impor
     <button id="glo-ble-en">BLE-MIDI</button>
     <label>MIDI Clk <select id="glo-midi-clk"><option value="1">MASTER (TX)</option><option value="2">EXT SYNC</option><option value="0">OFF</option></select></label>
     <button id="glo-dac-out">DAC OUT</button>
+  </div>
+  <div class="row">
+    <label>Scene Glide <select id="glo-scn-glide"><option value="0">INST</option><option value="1">0.5s</option><option value="2">2.0s</option></select></label>
+    <label id="glo-pad-led-wrap">Pad LED <select id="glo-pad-led"><option value="0">HIGH</option><option value="1">MED</option><option value="2">LOW</option><option value="3">OFF</option></select></label>
+  </div>
+  <div class="row" style="justify-content:space-between;padding:4px 6px;background:#0d171e;border:1px solid #1e333a;border-radius:5px">
+    <span class="muted">BLE Central: <b id="glo-ble-peer" style="color:var(--cyan)">None</b></span>
+    <button id="glo-ble-forget" class="mini-btn">Forget Last</button>
   </div>
   <div class="row" style="justify-content:space-between;margin-top:4px">
     <span class="muted">Live Hardware Diagnostics</span>

@@ -73,13 +73,131 @@ let viewMode = 'bbs';
 let lcdMode = 'auto';
 let lcdClean = false;
 
+const CH_ACCENTS = ['#ffb400', '#38e8b8', '#38bdf8', '#c084fc', '#ff6b6b', '#a3e635'];
+let layoutMode = (() => {
+  try {
+    const saved = localStorage.getItem('sum1_bbs_layout');
+    if (saved === 'console' || saved === 'strips') return saved;
+  } catch {}
+  return (typeof window !== 'undefined' && window.innerWidth >= 900) ? 'console' : 'strips';
+})();
+let chMetaMap = (() => {
+  try { return JSON.parse(localStorage.getItem('sum1_ch_meta') || '{}') || {}; } catch { return {}; }
+})();
+const busFxGridOpen = [false, false, false, false, false];
+const openAddFxMenu = { scope: null };
+
+function saveChMeta() {
+  try { localStorage.setItem('sum1_ch_meta', JSON.stringify(chMetaMap)); } catch {}
+}
+
+function chMetaKey(ch) {
+  const c = state.ch[ch];
+  return (c && c.active && c.name) ? `dev:${c.name}` : `slot:${ch}`;
+}
+
+function getChAlias(ch) {
+  const k = chMetaKey(ch);
+  const entry = chMetaMap[k] || chMetaMap[`slot:${ch}`];
+  return (entry && entry.alias) ? entry.alias : (state.ch[ch]?.name || '');
+}
+
+function getChAccent(ch) {
+  const k = chMetaKey(ch);
+  const entry = chMetaMap[k] || chMetaMap[`slot:${ch}`];
+  return (entry && entry.color) ? entry.color : '#ffb400';
+}
+
+function promptChAlias(ch) {
+  const cur = getChAlias(ch);
+  const next = window.prompt(`Custom name for CH${ch + 1} (blank to reset):`, cur);
+  if (next === null) return;
+  const k = chMetaKey(ch);
+  const entry = chMetaMap[k] || {};
+  entry.alias = next.trim().slice(0, 20);
+  if (!entry.color) {
+    entry.color = CH_ACCENTS[ch % CH_ACCENTS.length];
+  } else {
+    const ci = CH_ACCENTS.indexOf(entry.color);
+    entry.color = CH_ACCENTS[(ci + 1) % CH_ACCENTS.length];
+  }
+  chMetaMap[k] = entry;
+  saveChMeta();
+  syncChannelBadgesOnly(ch);
+  syncConsoleStrip(ch);
+}
+
+function updateBipolarRange(el) {
+  if (!el) return;
+  const min = Number(el.min);
+  const max = Number(el.max);
+  const val = Number(el.value);
+  if (!(max > min)) return;
+  const zeroPct = ((0 - min) / (max - min)) * 100;
+  const valPct = ((val - min) / (max - min)) * 100;
+  const lo = Math.min(zeroPct, valPct);
+  const hi = Math.max(zeroPct, valPct);
+  const col = val > 0 ? '#38e8b8' : (val < 0 ? '#38bdf8' : '#35505a');
+  el.classList.add('bipolar');
+  el.style.background = `linear-gradient(90deg, #0b141a 0%, #0b141a ${lo.toFixed(1)}%, ${col} ${lo.toFixed(1)}%, ${col} ${hi.toFixed(1)}%, #0b141a ${hi.toFixed(1)}%, #0b141a 100%)`;
+}
+
+const CH_RECIPES = [
+  { id: 'podcast', label: 'Podcast Vocal', in: { lc: 1, pre: 3 }, eq: { low: -2, mid: 2, frq: 192, hi: 2 }, fx: { 10: [115, 130, 0, 72], 15: [76, 96, 96, 110] } },
+  { id: 'vocal-tune', label: 'Live Vocal + Tune', in: { lc: 2, pre: 3 }, eq: { low: -3, mid: 1, frq: 180, hi: 3 }, fx: { 15: [115, 100, 128, 120], 13: [178, 64, 50, 80], 9: [90, 150, 128, 48] } },
+  { id: 'dub-synth', label: 'Dub Synth', in: { lc: 0, pre: 0 }, eq: { low: 1, mid: -1, frq: 112, hi: 2 }, fx: { 1: [64, 64, 0, 255], 8: [140, 128, 165, 140], 9: [90, 160, 120, 48] } },
+  { id: 'lofi', label: 'Lo-Fi Tape', in: { lc: 1, pre: 0 }, eq: { low: 2, mid: 1, frq: 96, hi: -4 }, fx: { 0: [115, 48, 32, 220], 2: [90, 150, 96, 180], 3: [76, 140, 64, 220], 5: [64, 96, 160, 32] } },
+  { id: 'flat', label: 'Clean Flat', in: { lc: 0, pre: 0 }, eq: { low: 0, mid: 0, frq: 128, hi: 0 }, fx: {}, clearFx: true },
+];
+
+function applyChannelRecipe(ch, recipeId) {
+  const r = CH_RECIPES.find((x) => x.id === recipeId);
+  if (!r) return;
+  const c = state.ch[ch];
+  if (typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
+  c.inMode = 0; c.lowCut = r.in.lc; c.preDb = r.in.pre;
+  transport.sendParam(ch, PARAM_GROUP.IN, 0, P_IN.LOWCUT, c.lowCut);
+  transport.sendParam(ch, PARAM_GROUP.IN, 0, P_IN.PRE_DB, c.preDb);
+  c.eq = { ...r.eq };
+  transport.sendParam(ch, PARAM_GROUP.EQ, 0, P_EQ.LOW, c.eq.low);
+  transport.sendParam(ch, PARAM_GROUP.EQ, 0, P_EQ.MID, c.eq.mid);
+  transport.sendParam(ch, PARAM_GROUP.EQ, 0, P_EQ.FRQ, c.eq.frq);
+  transport.sendParam(ch, PARAM_GROUP.EQ, 0, P_EQ.HI, c.eq.hi);
+  for (let f = 0; f < 16; f++) {
+    if (r.fx[f]) {
+      c.fx[f] = [...r.fx[f]];
+      for (let p = 0; p < 4; p++) transport.sendParam(ch, PARAM_GROUP.FX, f, p, c.fx[f][p]);
+      busOpenFx[ch].add(f);
+    } else if (r.clearFx && f < 15) {
+      c.fx[f] = [...FX_META[f].defaults];
+      transport.sendParam(ch, PARAM_GROUP.ACTION, f, P_ACT.RESET_FX, 0);
+      busOpenFx[ch].delete(f);
+    }
+  }
+  markDirtyLocal();
+  syncChannelStripDom(ch);
+  syncFxPillsDom(ch);
+  renderBusFxCards(ch);
+  syncConsoleStrip(ch);
+  showToast(`CH${ch + 1}: ${r.label}`);
+}
+
+function setLayoutMode(mode) {
+  layoutMode = mode === 'strips' ? 'strips' : 'console';
+  try { localStorage.setItem('sum1_bbs_layout', layoutMode); } catch {}
+  syncViewUi();
+}
+
 function syncViewUi() {
   const app = $('app');
   if (app) {
-    app.classList.remove('view-bbs', 'view-both', 'view-lcd', 'lcd-clean');
-    app.classList.add(`view-${viewMode}`);
+    app.classList.remove('view-bbs', 'view-both', 'view-lcd', 'lcd-clean', 'layout-console', 'layout-strips');
+    app.classList.add(`view-${viewMode}`, `layout-${layoutMode}`);
     if (lcdClean && viewMode === 'lcd') app.classList.add('lcd-clean');
   }
+  document.querySelectorAll('[data-layout]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.layout === layoutMode);
+  });
   document.querySelectorAll('[data-view]').forEach((b) => {
     b.classList.toggle('active', b.dataset.view === viewMode);
   });
@@ -586,9 +704,13 @@ function selectScope(scope) {
   for (let i = 0; i < 4; i++) {
     const row = $(`strip-ch-${i}`);
     if (row) row.classList.toggle('selected', scope === i);
+    const cs = $(`cstrip-${i}`);
+    if (cs) cs.classList.toggle('selected', scope === i);
   }
   const mstRow = $('strip-master');
   if (mstRow) mstRow.classList.toggle('selected', scope === SCOPE.MASTER);
+  const cmst = $('cstrip-m');
+  if (cmst) cmst.classList.toggle('selected', scope === SCOPE.MASTER);
 }
 
 function toggleBusCollapse(scope) {
@@ -748,11 +870,12 @@ function buildChannelStrips() {
             <span id="fx-byp-pill-m" class="pill warn hidden">BYPASSED</span>
           </div>
           <div class="row">
-            <button id="fx-all-m" class="mini-btn">Show All (13)</button>
+            <button id="fx-all-m" class="mini-btn">All 13</button>
             <button id="fx-rst-m" class="mini-btn">Reset FX</button>
           </div>
         </div>
-        <div class="bus-fx-row" id="fx-row-mst"></div>
+        <div class="fx-chain-row" id="fx-chain-m"></div>
+        <div class="bus-fx-row hidden" id="fx-row-mst"></div>
         <div class="bus-fx-cards" id="fx-cards-m"></div>
       </div>
     </div>
@@ -869,11 +992,13 @@ function buildChannelStrips() {
               <span id="fx-byp-pill-${i}" class="pill warn hidden">BYPASSED</span>
             </div>
             <div class="row">
-              <button id="fx-all-${i}" class="mini-btn">Show All (16)</button>
+              <select id="ch-recipe-${i}" class="recipe-sel" title="Apply 1-click channel recipe"><option value="">Recipes...</option>${CH_RECIPES.map((r) => `<option value="${r.id}">${r.label}</option>`).join('')}</select>
+              <button id="fx-all-${i}" class="mini-btn">All 16</button>
               <button id="fx-rst-${i}" class="mini-btn">Reset FX</button>
             </div>
           </div>
-          <div class="bus-fx-row" id="fx-row-${i}"></div>
+          <div class="fx-chain-row" id="fx-chain-${i}"></div>
+          <div class="bus-fx-row hidden" id="fx-row-${i}"></div>
           <div class="bus-fx-cards" id="fx-cards-${i}"></div>
         </div>
       </div>
@@ -920,7 +1045,236 @@ function buildChannelStrips() {
     modalGlo: $('modal-glo'),
   };
 
+  buildConsoleDeck();
   syncAllBusCollapse();
+}
+
+const DSP_CHAIN_ORDER_CH = [15, 13, 14, 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 8, 9];
+const DSP_CHAIN_ORDER_MST = [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 8, 9];
+
+function buildConsoleDeck() {
+  const host = $('console-deck');
+  if (!host) return;
+  const grid = document.createElement('div');
+  grid.className = 'console-grid';
+  host.innerHTML = '';
+  host.appendChild(grid);
+
+  const mkStrip = (scope) => {
+    const isM = scope < 0;
+    const pfx = busPrefix(scope);
+    const el = document.createElement('div');
+    el.className = `c-strip${isM ? ' mst-cstrip' : ''}${state.selectedScope === scope ? ' selected' : ''}`;
+    el.id = `cstrip-${pfx}`;
+    el.innerHTML = `
+      <div class="c-hdr">
+        <div class="c-title">
+          <span class="c-dot" id="cdot-${pfx}" style="background:${isM ? '#38e8b8' : getChAccent(scope)}"></span>
+          <span class="c-badge">${isM ? 'MST' : `CH${scope + 1}`}</span>
+          ${isM ? '<span class="pill duck-pill hidden" id="cduck-m">DK</span>' : `<span class="c-alias" id="calias-${scope}" title="Click to rename / change color"></span>`}
+        </div>
+        ${isM ? '<span class="pill clip-pill hidden" id="cclip-m">C</span>' : `<span id="csrc-${scope}" class="src-icon empty"></span>`}
+      </div>
+      <div class="c-fader-area">
+        <div class="c-db-scale"><span>+6</span><span>0</span><span>-6</span><span>-12</span><span>-24</span><span>&minus;&infin;</span></div>
+        <div class="vfader" id="vfader-${pfx}" title="Drag (Shift=fine) · Double-click=unity">
+          <div class="vfader-track"><div class="vfader-fill" id="vfill-${pfx}"></div><div class="vfader-unity"></div></div>
+          <div class="vfader-thumb" id="vthumb-${pfx}"></div>
+        </div>
+        <div class="vmeters">
+          <div class="vmeter-track"><div class="vmeter-fill" id="vm-${pfx}-l"></div><div class="vmeter-hold" id="vmh-${pfx}-l"></div></div>
+          <div class="vmeter-track"><div class="vmeter-fill" id="vm-${pfx}-r"></div><div class="vmeter-hold" id="vmh-${pfx}-r"></div></div>
+        </div>
+      </div>
+      <div class="c-val-row"><span id="cvlbl-${pfx}">0dB</span><b id="cvpct-${pfx}">100%</b></div>
+      <input type="range" class="c-pan bipolar" id="cpan-${pfx}" min="-64" max="64" value="0" title="Pan / Balance (double-click to center)">
+      <div class="c-btns">
+        <button class="mini-btn mute-btn" id="cmute-${pfx}" title="Mute">M</button>
+        ${isM ? '<button class="mini-btn active" id="cdac-m" title="3.5mm DAC">D</button>' : `<button class="mini-btn solo-btn" id="csolo-${scope}" title="Solo">S</button>`}
+        <button class="mini-btn mon-btn" id="cmon-${pfx}" title="Live Monitor">&#127911;</button>
+        <button class="mini-btn" id="cbyp-${pfx}" title="FX Bypass">B</button>
+      </div>
+      <div class="c-fx-chips" id="cfx-${pfx}"></div>
+    `;
+    el.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('button,input,.vfader,.c-alias,.c-fx-chip')) selectScope(scope);
+    });
+    if (!isM) {
+      el.querySelector(`#calias-${scope}`).onclick = (e) => { e.stopPropagation(); promptChAlias(scope); };
+      el.querySelector(`#csolo-${scope}`).onclick = () => $(`ch-solo-${scope}`)?.click();
+      el.querySelector(`#cmute-${scope}`).onclick = () => $(`ch-mute-${scope}`)?.click();
+      el.querySelector(`#cmon-${scope}`).onclick = () => toggleMonitor(scope + 1);
+      el.querySelector(`#cbyp-${scope}`).onclick = () => $(`ch-fxbyp-${scope}`)?.click();
+    } else {
+      el.querySelector('#cmute-m').onclick = () => $('mst-mute')?.click();
+      el.querySelector('#cdac-m').onclick = () => $('mst-dac')?.click();
+      el.querySelector('#cmon-m').onclick = () => toggleMonitor(0);
+      el.querySelector('#cbyp-m').onclick = () => $('mst-fxbyp')?.click();
+    }
+
+    // Pan slider
+    const panEl = el.querySelector(`#cpan-${pfx}`);
+    wireRangeDrag(panEl, `cpan-${pfx}`, (val, fin) => {
+      if (isM) {
+        state.master.pan = val;
+        $('mst-pan-val').textContent = formatPan(val);
+        if ($('mst-pan')) { $('mst-pan').value = val; updateBipolarRange($('mst-pan')); }
+        sendParamThrottled('mst-pan', SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.PAN, val, fin);
+      } else {
+        state.ch[scope].pan = val;
+        $(`ch-pan-val-${scope}`).textContent = formatPan(val);
+        if ($(`ch-pan-${scope}`)) { $(`ch-pan-${scope}`).value = val; updateBipolarRange($(`ch-pan-${scope}`)); }
+        sendParamThrottled(`pan-${scope}`, scope, PARAM_GROUP.STRIP, 0, P_STRIP.PAN, val, fin);
+      }
+      updateBipolarRange(panEl);
+      markDirtyLocal();
+    }, 0);
+
+    // Multi-touch vertical fader (Pointer Events w/ capture)
+    const vf = el.querySelector(`#vfader-${pfx}`);
+    let activePid = null;
+    let startY = 0;
+    let startVal = 0;
+    const key = isM ? 'mst-vol' : `lvl-${scope}`;
+    const applyVal = (v, fin) => {
+      const nv = Math.max(0, Math.min(255, Math.round(v)));
+      if (isM) {
+        state.master.vol = nv;
+        if ($('mst-vol')) $('mst-vol').value = nv;
+        $('mst-vol-val').textContent = `${Math.floor((nv * 100 + 127) / 255)}%`;
+        sendParamThrottled('mst-vol', SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.LEVEL, nv, fin);
+      } else {
+        state.ch[scope].level = nv;
+        if ($(`ch-lvl-${scope}`)) $(`ch-lvl-${scope}`).value = nv;
+        $(`ch-lvl-val-${scope}`).textContent = `${Math.floor((nv * 100 + 100) / 200)}%`;
+        sendParamThrottled(`lvl-${scope}`, scope, PARAM_GROUP.STRIP, 0, P_STRIP.LEVEL, nv, fin);
+      }
+      syncConsoleFader(scope, nv);
+      markDirtyLocal();
+    };
+    vf.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      selectScope(scope);
+      vf.setPointerCapture(e.pointerId);
+      activePid = e.pointerId;
+      draggingKey = key;
+      const rect = vf.getBoundingClientRect();
+      startY = e.clientY;
+      if (e.shiftKey) {
+        startVal = isM ? state.master.vol : state.ch[scope].level;
+      } else {
+        const frac = 1 - Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+        startVal = Math.round(frac * 255);
+        applyVal(startVal, false);
+      }
+    });
+    vf.addEventListener('pointermove', (e) => {
+      if (activePid !== e.pointerId) return;
+      const rect = vf.getBoundingClientRect();
+      const h = Math.max(1, rect.height);
+      if (e.shiftKey) {
+        applyVal(startVal + ((startY - e.clientY) / h) * 64, false);
+      } else {
+        const frac = 1 - Math.max(0, Math.min(1, (e.clientY - rect.top) / h));
+        applyVal(frac * 255, false);
+      }
+    });
+    const endVf = (e) => {
+      if (activePid !== e.pointerId) return;
+      activePid = null;
+      draggingKey = null;
+      applyVal(isM ? state.master.vol : state.ch[scope].level, true);
+    };
+    vf.addEventListener('pointerup', endVf);
+    vf.addEventListener('pointercancel', endVf);
+    vf.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      applyVal(200, true);
+    });
+
+    grid.appendChild(el);
+    syncConsoleStrip(scope);
+  };
+
+  for (let i = 0; i < 4; i++) mkStrip(i);
+  mkStrip(SCOPE.MASTER);
+}
+
+function syncConsoleFader(scope, val) {
+  const pfx = busPrefix(scope);
+  const pct = (Math.max(0, Math.min(255, val)) * 100) / 255;
+  const fill = $(`vfill-${pfx}`);
+  const thumb = $(`vthumb-${pfx}`);
+  if (fill) fill.style.height = `${pct.toFixed(1)}%`;
+  if (thumb) thumb.style.bottom = `${pct.toFixed(1)}%`;
+  const vp = $(`cvpct-${pfx}`);
+  if (vp) vp.textContent = scope < 0 ? `${Math.floor((val * 100 + 127) / 255)}%` : `${Math.floor((val * 100 + 100) / 200)}%`;
+  const vl = $(`cvlbl-${pfx}`);
+  if (vl) vl.textContent = val <= 0 ? '-\u221E' : `${((val / 200) > 1 ? '+' : '')}${(20 * Math.log10(val / 200)).toFixed(1)}dB`;
+}
+
+function syncConsoleStrip(scope) {
+  const isM = scope < 0;
+  const pfx = busPrefix(scope);
+  const el = $(`cstrip-${pfx}`);
+  if (!el) return;
+  el.classList.toggle('selected', state.selectedScope === scope);
+  if (isM) {
+    const m = state.master;
+    syncConsoleFader(SCOPE.MASTER, m.vol);
+    const cp = $('cpan-m');
+    if (cp && draggingKey !== 'mst-pan') { cp.value = m.pan; updateBipolarRange(cp); }
+    $('cmute-m')?.classList.toggle('active', m.mute);
+    $('cdac-m')?.classList.toggle('active', m.dacEnabled);
+    $('cbyp-m')?.classList.toggle('active', m.fxBypass);
+    $('cmon-m')?.classList.toggle('active', monBit === 0);
+    $('cduck-m')?.classList.toggle('hidden', !(m.duckActive && m.duck.src > 0));
+  } else {
+    const c = state.ch[scope];
+    el.classList.toggle('ch-active', c.active);
+    const duckSrcCh = state.master.duck.src > 0 ? ((state.master.duck.src - 1) & 3) : -1;
+    el.classList.toggle('ducked', Boolean(c.active && state.master.duckActive && state.master.duck.src > 0 && scope !== duckSrcCh));
+    const dot = $(`cdot-${scope}`);
+    if (dot) dot.style.background = getChAccent(scope);
+    const al = $(`calias-${scope}`);
+    if (al) {
+      const name = getChAlias(scope);
+      al.textContent = name || (c.active ? 'USB' : 'empty');
+      al.title = `${name || 'Unplugged'} (click to rename / color)`;
+    }
+    const src = $(`csrc-${scope}`);
+    if (src) {
+      src.innerHTML = renderSourceIconHtml(c);
+      src.className = c.active ? 'src-icon live' : 'src-icon empty';
+      src.title = formatSourceTooltip(c);
+    }
+    syncConsoleFader(scope, c.level);
+    const cp = $(`cpan-${scope}`);
+    if (cp && draggingKey !== `pan-${scope}`) { cp.value = c.pan; updateBipolarRange(cp); }
+    $(`cmute-${scope}`)?.classList.toggle('active', c.mute);
+    $(`csolo-${scope}`)?.classList.toggle('active', c.solo);
+    $(`cbyp-${scope}`)?.classList.toggle('active', c.fxBypass);
+    $(`cmon-${scope}`)?.classList.toggle('active', monBit === scope + 1);
+  }
+  const cfx = $(`cfx-${pfx}`);
+  if (cfx) {
+    const arr = getBusFxArray(scope);
+    const order = isM ? DSP_CHAIN_ORDER_MST : DSP_CHAIN_ORDER_CH;
+    const active = order.filter((f) => arr[f][0] > 0);
+    cfx.innerHTML = active.length
+      ? active.slice(0, 6).map((f) => `<span class="c-fx-chip" data-f="${f}">${FX_META[f].tag}</span>`).join('')
+      : '<span class="c-fx-chip off">Dry</span>';
+    cfx.querySelectorAll('[data-f]').forEach((chip) => {
+      chip.onclick = (e) => {
+        e.stopPropagation();
+        selectScope(scope);
+        const f = Number(chip.dataset.f);
+        busOpenFx[busIdx(scope)].add(f);
+        renderBusFxCards(scope);
+      };
+    });
+  }
 }
 
 function buildFxPills(scope, count) {
@@ -953,7 +1307,13 @@ function buildFxPills(scope, count) {
 }
 
 function wireRangeDrag(el, key, onVal, defaultVal = undefined) {
-  el.addEventListener('pointerdown', () => { draggingKey = key; });
+  let dragStartVal = 0;
+  let dragStartX = 0;
+  el.addEventListener('pointerdown', (e) => {
+    draggingKey = key;
+    dragStartVal = Number(el.value);
+    dragStartX = e.clientX;
+  });
   const endDrag = () => {
     if (draggingKey === key) {
       draggingKey = null;
@@ -962,7 +1322,14 @@ function wireRangeDrag(el, key, onVal, defaultVal = undefined) {
   };
   el.addEventListener('pointerup', endDrag);
   el.addEventListener('change', endDrag);
-  el.addEventListener('input', () => onVal(Number(el.value), false));
+  el.addEventListener('input', (e) => {
+    if (e.shiftKey && e.clientX !== undefined) {
+      const span = Number(el.max) - Number(el.min);
+      const stepVal = dragStartVal + ((e.clientX - dragStartX) / 240) * (span * 0.25);
+      el.value = String(Math.max(Number(el.min), Math.min(Number(el.max), Math.round(stepVal))));
+    }
+    onVal(Number(el.value), false);
+  });
   if (defaultVal !== undefined) {
     el.addEventListener('dblclick', () => {
       el.value = String(defaultVal);
@@ -1026,6 +1393,7 @@ function wireChannelControls(ch) {
   wireRangeDrag($(`ch-lvl-${ch}`), `lvl-${ch}`, (val, fin) => {
     c.level = val;
     $(`ch-lvl-val-${ch}`).textContent = `${Math.floor((val * 100 + 100) / 200)}%`;
+    syncConsoleFader(ch, val);
     markDirtyLocal();
     sendParamThrottled(`lvl-${ch}`, ch, PARAM_GROUP.STRIP, 0, P_STRIP.LEVEL, val, fin);
   }, 200);
@@ -1033,6 +1401,8 @@ function wireChannelControls(ch) {
   wireRangeDrag($(`ch-pan-${ch}`), `pan-${ch}`, (val, fin) => {
     c.pan = val;
     $(`ch-pan-val-${ch}`).textContent = formatPan(val);
+    updateBipolarRange($(`ch-pan-${ch}`));
+    if ($(`cpan-${ch}`)) { $(`cpan-${ch}`).value = val; updateBipolarRange($(`cpan-${ch}`)); }
     markDirtyLocal();
     sendParamThrottled(`pan-${ch}`, ch, PARAM_GROUP.STRIP, 0, P_STRIP.PAN, val, fin);
   }, 0);
@@ -1166,10 +1536,17 @@ function wireChannelControls(ch) {
     sendParamThrottled(`eq-hi-${ch}`, ch, PARAM_GROUP.EQ, 0, P_EQ.HI, val, fin);
   }, 0);
 
+  $(`ch-recipe-${ch}`)?.addEventListener('change', (e) => {
+    const rid = e.target.value;
+    if (rid) applyChannelRecipe(ch, rid);
+    e.target.value = '';
+  });
   $(`fx-all-${ch}`).onclick = () => {
     busShowAllFx[ch] = !busShowAllFx[ch];
+    busFxGridOpen[ch] = busShowAllFx[ch];
     $(`fx-all-${ch}`).classList.toggle('active', busShowAllFx[ch]);
-    $(`fx-all-${ch}`).textContent = busShowAllFx[ch] ? 'Active Only' : 'Show All (16)';
+    $(`fx-all-${ch}`).textContent = busShowAllFx[ch] ? 'Chain Only' : 'All 16';
+    $(`fx-row-${ch}`)?.classList.toggle('hidden', !busShowAllFx[ch]);
     renderBusFxCards(ch);
   };
   wireConfirmAction($(`fx-rst-${ch}`), () => {
@@ -1191,6 +1568,7 @@ function wireMasterControls() {
   wireRangeDrag($('mst-vol'), 'mst-vol', (val, fin) => {
     m.vol = val;
     $('mst-vol-val').textContent = `${Math.floor((val * 100 + 127) / 255)}%`;
+    syncConsoleFader(SCOPE.MASTER, val);
     markDirtyLocal();
     sendParamThrottled('mst-vol', SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.LEVEL, val, fin);
   }, 200);
@@ -1198,6 +1576,8 @@ function wireMasterControls() {
   wireRangeDrag($('mst-pan'), 'mst-pan', (val, fin) => {
     m.pan = val;
     $('mst-pan-val').textContent = formatPan(val);
+    updateBipolarRange($('mst-pan'));
+    if ($('cpan-m')) { $('cpan-m').value = val; updateBipolarRange($('cpan-m')); }
     markDirtyLocal();
     sendParamThrottled('mst-pan', SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.PAN, val, fin);
   }, 0);
@@ -1313,8 +1693,10 @@ function wireMasterControls() {
 
   $('fx-all-m').onclick = () => {
     busShowAllFx[4] = !busShowAllFx[4];
+    busFxGridOpen[4] = busShowAllFx[4];
     $('fx-all-m').classList.toggle('active', busShowAllFx[4]);
-    $('fx-all-m').textContent = busShowAllFx[4] ? 'Active Only' : 'Show All (13)';
+    $('fx-all-m').textContent = busShowAllFx[4] ? 'Chain Only' : 'All 13';
+    $('fx-row-mst')?.classList.toggle('hidden', !busShowAllFx[4]);
     renderBusFxCards(SCOPE.MASTER);
   };
   wireConfirmAction($('fx-rst-m'), () => {
@@ -1398,13 +1780,18 @@ function syncChannelBadgesOnly(ch) {
   for (const id of [`ch-dev-${ch}`, `ch-dev-col-${ch}`]) {
     const el = $(id);
     if (!el) continue;
-    if (devName) {
-      el.textContent = devName;
-      el.title = devName;
+    const alias = c.active ? getChAlias(ch) : '';
+    if (alias) {
+      el.textContent = alias;
+      el.title = `${c.name || alias} (click to rename / color)`;
+      el.style.cursor = 'pointer';
+      el.style.borderBottom = `1px solid ${getChAccent(ch)}`;
+      el.onclick = (e) => { e.stopPropagation(); promptChAlias(ch); };
       el.classList.remove('hidden', 'ch-dev-empty');
     } else {
       el.textContent = '';
       el.title = '';
+      el.style.borderBottom = '';
       el.classList.add('hidden');
     }
   }
@@ -1429,10 +1816,12 @@ function syncChannelStripDom(ch) {
 
   const panEl = $(`ch-pan-${ch}`);
   if (panEl && draggingKey !== `pan-${ch}`) panEl.value = c.pan;
+  updateBipolarRange(panEl);
   $(`ch-pan-val-${ch}`).textContent = formatPan(c.pan);
 
   const preEl = $(`ch-pre-${ch}`);
   if (preEl && draggingKey !== `pre-${ch}`) preEl.value = c.preDb;
+  updateBipolarRange(preEl);
   $(`ch-pre-val-${ch}`).textContent = `${c.preDb > 0 ? '+' : ''}${c.preDb}dB`;
 
   $(`ch-inmode-${ch}`).textContent = `Input [IN]: ${IN_MODES[c.inMode] || 'ST'}`;
@@ -1464,17 +1853,22 @@ function syncChannelStripDom(ch) {
 
   const elo = $(`eq-lo-${ch}`);
   if (elo && draggingKey !== `eq-lo-${ch}`) elo.value = c.eq.low;
+  updateBipolarRange(elo);
   $(`eq-lo-val-${ch}`).textContent = `${c.eq.low > 0 ? '+' : ''}${c.eq.low}dB`;
   const emd = $(`eq-md-${ch}`);
   if (emd && draggingKey !== `eq-md-${ch}`) emd.value = c.eq.mid;
+  updateBipolarRange(emd);
   $(`eq-md-val-${ch}`).textContent = `${c.eq.mid > 0 ? '+' : ''}${c.eq.mid}dB`;
   const efq = $(`eq-fq-${ch}`);
   if (efq && draggingKey !== `eq-fq-${ch}`) efq.value = c.eq.frq;
   $(`eq-fq-val-${ch}`).textContent = formatEqFrq(c.eq.frq);
   const ehi = $(`eq-hi-${ch}`);
   if (ehi && draggingKey !== `eq-hi-${ch}`) ehi.value = c.eq.hi;
+  updateBipolarRange(ehi);
   $(`eq-hi-val-${ch}`).textContent = `${c.eq.hi > 0 ? '+' : ''}${c.eq.hi}dB`;
   $(`eq-row-${ch}`)?.classList.toggle('eq-active', c.eq.low !== 0 || c.eq.mid !== 0 || c.eq.hi !== 0);
+  syncConsoleStrip(ch);
+  if (typeof drawEqCanvas === 'function') drawEqCanvas(ch);
 }
 
 function syncMasterBadgesOnly() {
@@ -1502,6 +1896,7 @@ function syncMasterStripDom() {
 
   const panEl = $('mst-pan');
   if (panEl && draggingKey !== 'mst-pan') panEl.value = m.pan;
+  updateBipolarRange(panEl);
   $('mst-pan-val').textContent = formatPan(m.pan);
 
   const trimEl = $('mst-trim');
@@ -1514,17 +1909,22 @@ function syncMasterStripDom() {
 
   const elo = $('eq-lo-m');
   if (elo && draggingKey !== 'eq-lo--1') elo.value = m.eq.low;
+  updateBipolarRange(elo);
   $('eq-lo-val-m').textContent = `${m.eq.low > 0 ? '+' : ''}${m.eq.low}dB`;
   const emd = $('eq-md-m');
   if (emd && draggingKey !== 'eq-md--1') emd.value = m.eq.mid;
+  updateBipolarRange(emd);
   $('eq-md-val-m').textContent = `${m.eq.mid > 0 ? '+' : ''}${m.eq.mid}dB`;
   const efq = $('eq-fq-m');
   if (efq && draggingKey !== 'eq-fq--1') efq.value = m.eq.frq;
   $('eq-fq-val-m').textContent = formatEqFrq(m.eq.frq);
   const ehi = $('eq-hi-m');
   if (ehi && draggingKey !== 'eq-hi--1') ehi.value = m.eq.hi;
+  updateBipolarRange(ehi);
   $('eq-hi-val-m').textContent = `${m.eq.hi > 0 ? '+' : ''}${m.eq.hi}dB`;
   $('eq-row-m')?.classList.toggle('eq-active', m.eq.low !== 0 || m.eq.mid !== 0 || m.eq.hi !== 0);
+  syncConsoleStrip(SCOPE.MASTER);
+  if (typeof drawEqCanvas === 'function') drawEqCanvas(SCOPE.MASTER);
 
   if ($('dk-src')) $('dk-src').value = String(m.duck.src);
   const duckOff = (m.duck.src === 0);
@@ -1551,6 +1951,68 @@ function syncMasterStripDom() {
   syncMonitorButtons();
 }
 
+function renderFxChainRow(scope) {
+  const row = $(`fx-chain-${busPrefix(scope)}`);
+  if (!row) return;
+  const bi = busIdx(scope);
+  const arr = getBusFxArray(scope);
+  const order = scope < 0 ? DSP_CHAIN_ORDER_MST : DSP_CHAIN_ORDER_CH;
+  const active = order.filter((f) => arr[f][0] > 0 || busOpenFx[bi].has(f));
+  const nodes = [];
+  if (scope >= 0) {
+    const c = state.ch[scope];
+    nodes.push(`<span class="fx-node${(c.preDb || c.inMode || c.phaseInv || c.lowCut) ? ' active' : ''}">IN</span>`);
+    nodes.push(`<span class="fx-node${(c.eq.low || c.eq.mid || c.eq.hi) ? ' active' : ''}">EQ</span>`);
+  } else {
+    const m = state.master;
+    nodes.push(`<span class="fx-node${(m.eq.low || m.eq.mid || m.eq.hi) ? ' active' : ''}">EQ</span>`);
+  }
+  for (const f of active) {
+    const isOn = arr[f][0] > 0;
+    nodes.push(`<button class="fx-node${isOn ? ' fx-on' : ''}${busOpenFx[bi].has(f) ? ' fx-open' : ''}" data-cfx="${f}" title="${FX_META[f].fullName} — click to toggle card">${FX_META[f].shortName} [${FX_META[f].tag}]</button>`);
+  }
+  const addBtn = `<span class="fx-add-wrap"><button class="mini-btn" id="fx-add-btn-${busPrefix(scope)}">+ FX</button></span>`;
+  row.innerHTML = nodes.join('<span class="fx-arrow">&rarr;</span>') + `<span class="fx-arrow">&rarr;</span>${addBtn}<span class="fx-arrow">&rarr;</span><span class="fx-node">OUT</span>`;
+  row.querySelectorAll('[data-cfx]').forEach((btn) => {
+    btn.onclick = () => toggleFxCardOpen(scope, Number(btn.dataset.cfx));
+  });
+  const ab = row.querySelector(`#fx-add-btn-${busPrefix(scope)}`);
+  if (ab) {
+    ab.onclick = (e) => {
+      e.stopPropagation();
+      const wrap = ab.parentElement;
+      const existing = wrap.querySelector('.fx-add-menu');
+      if (existing) { existing.remove(); openAddFxMenu.scope = null; return; }
+      document.querySelectorAll('.fx-add-menu').forEach((m) => m.remove());
+      const menu = document.createElement('div');
+      menu.className = 'fx-add-menu';
+      const maxFx = scope < 0 ? 13 : 16;
+      for (let f = 0; f < maxFx; f++) {
+        const b = document.createElement('button');
+        b.textContent = `${FX_META[f].shortName} [${FX_META[f].tag}]`;
+        if (arr[f][0] > 0) b.classList.add('active');
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          if (arr[f][0] === 0) {
+            arr[f][0] = lastNonZeroAmt[bi][f] || 128;
+            transport.sendParam(scope, PARAM_GROUP.FX, f, 0, arr[f][0]);
+            markDirtyLocal();
+          }
+          busOpenFx[bi].add(f);
+          menu.remove();
+          openAddFxMenu.scope = null;
+          syncFxPillsDom(scope);
+          renderBusFxCards(scope);
+          syncConsoleStrip(scope);
+        };
+        menu.appendChild(b);
+      }
+      wrap.appendChild(menu);
+      openAddFxMenu.scope = scope;
+    };
+  }
+}
+
 function syncFxPillsDom(scope) {
   const arr = getBusFxArray(scope);
   const maxFx = scope < 0 ? 13 : 16;
@@ -1572,6 +2034,8 @@ function syncFxPillsDom(scope) {
     cntEl.textContent = `${activeCnt} active`;
     cntEl.className = activeCnt > 0 ? 'pill ok' : 'pill';
   }
+  renderFxChainRow(scope);
+  syncConsoleStrip(scope);
 }
 
 function renderBusFxCards(scope) {
@@ -1995,6 +2459,24 @@ function updateMetersLoop() {
     paint(md.mst.fillL, md.mst.holdL, md.mst.cFillL, dispPeaks.mstL, dispPeaks.mstHoldL);
     paint(md.mst.fillR, md.mst.holdR, md.mst.cFillR, dispPeaks.mstR, dispPeaks.mstHoldR);
 
+    if (layoutMode === 'console') {
+      const paintV = (pfx, l, r, hl, hr) => {
+        const setV = (id, hid, v, hv) => {
+          const el = $(id);
+          if (el) el.style.clipPath = `inset(${(100 - Math.min(100, (v * 100) / 255)).toFixed(1)}% 0 0 0)`;
+          const h = $(hid);
+          if (h) h.style.bottom = `${Math.min(100, (hv * 100) / 255).toFixed(1)}%`;
+        };
+        setV(`vm-${pfx}-l`, `vmh-${pfx}-l`, l, hl);
+        setV(`vm-${pfx}-r`, `vmh-${pfx}-r`, r, hr);
+      };
+      for (let i = 0; i < 4; i++) {
+        paintV(String(i), dispPeaks.chL[i], dispPeaks.chR[i], dispPeaks.chHoldL[i], dispPeaks.chHoldR[i]);
+      }
+      paintV('m', dispPeaks.mstL, dispPeaks.mstR, dispPeaks.mstHoldL, dispPeaks.mstHoldR);
+      $('cclip-m')?.classList.toggle('hidden', !state.master.clip);
+    }
+
     if (viewMode !== 'bbs') {
       renderLcdCanvas($('lcd-canvas'), state, dispPeaks, {
         mode: lcdMode,
@@ -2271,6 +2753,13 @@ function syncMonitorButtons() {
       btn.classList.remove('unavail');
       const label = b === 0 ? 'Master' : `CH${b}`;
       btn.title = `Live monitor ${label} audio in browser (~80 ms Wi-Fi buffer)`;
+    }
+    const cb = $(b === 0 ? 'cmon-m' : `cmon-${b - 1}`);
+    if (cb) {
+      cb.classList.toggle('active', isOn);
+      cb.disabled = btn.disabled;
+      cb.classList.toggle('unavail', btn.classList.contains('unavail'));
+      cb.title = btn.title;
     }
   }
 }
@@ -3065,9 +3554,18 @@ function wireStaticControls() {
     if (recDeckOpen && !recMaskTouched && !recActive) syncSmartRecMask();
     renderRecDeck();
   };
-  document.querySelectorAll('[data-view]').forEach((btn) => {
-    btn.onclick = () => setViewMode(btn.dataset.view);
-  });
+    document.querySelectorAll('[data-layout]').forEach((btn) => {
+      btn.onclick = () => setLayoutMode(btn.dataset.layout);
+    });
+    $('btn-top-menu')?.addEventListener('click', () => {
+      $('topbar')?.classList.toggle('mobile-collapsed');
+    });
+    if (typeof window !== 'undefined' && window.innerWidth <= 780) {
+      $('topbar')?.classList.add('mobile-collapsed');
+    }
+    document.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.onclick = () => setViewMode(btn.dataset.view);
+    });
   $('btn-lcd-clean').onclick = () => {
     if (viewMode !== 'lcd') {
       viewMode = 'lcd';
@@ -3439,6 +3937,10 @@ function wireStaticControls() {
     });
   };
   document.addEventListener('pointerdown', (e) => {
+    if (openAddFxMenu.scope !== null && !e.target.closest('.fx-add-wrap')) {
+      document.querySelectorAll('.fx-add-menu').forEach((m) => m.remove());
+      openAddFxMenu.scope = null;
+    }
     if (tipAnchorBtn && !e.target.closest('#link-tip,#btn-connect-ws.unavail,#btn-connect-midi.unavail,#btn-connect-ble.unavail')) {
       hideLinkTip();
     }

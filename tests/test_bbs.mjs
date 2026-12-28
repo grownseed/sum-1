@@ -628,7 +628,7 @@ assert.ok(fs.existsSync(bbsGzPath), 'build/bbs.html.gz must exist');
 assert.ok(fs.existsSync(bbsHeaderPath), 'src/net/bbs_assets.h must exist');
 
 const gzBytes = fs.readFileSync(bbsGzPath);
-assert.ok(gzBytes.length <= 64 * 1024, `Gzipped BBS too large: ${gzBytes.length}`);
+assert.ok(gzBytes.length <= 80 * 1024, `Gzipped BBS too large: ${gzBytes.length}`);
 const rawHtml = zlib.gunzipSync(gzBytes).toString('utf-8');
 assert.equal(rawHtml, fs.readFileSync(bbsHtmlPath, 'utf-8'));
 

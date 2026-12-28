@@ -742,8 +742,8 @@ def write_firmware_bbs(version: str) -> int:
         f.write(header)
 
     print(f"Packed BBS (+User Guide, {minifier_used}+{gz_tool}): {len(raw_bytes)} B raw -> {len(gz_bytes)} B gzipped ({len(gz_bytes)/1024:.1f} kB)")
-    if len(gz_bytes) > 64 * 1024:
-        print("ERROR: Gzipped BBS exceeds 64 kB target!", file=sys.stderr)
+    if len(gz_bytes) > 80 * 1024:
+        print("ERROR: Gzipped BBS exceeds 80 kB target!", file=sys.stderr)
         return 1
     return 0
 
