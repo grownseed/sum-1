@@ -419,11 +419,19 @@ Open **`DECKS → REC`** over same-origin HTTP (`http://sum1.local`, `http://192
 
 ### Workspace views & Hardware LCD Mirror (`BBS` / `Both` / `LCD`)
 
-Use the **`View`** buttons in the top bar (or press **`L`**) to switch cleanly between three non-overlapping layouts:
+Use the **`View`** buttons in the top bar to switch between **`Desk`** (default vertical 5-bus console with multi-touch faders + selected-bus inspector) and **`Strips`** (full-width horizontal strips), and between three workspace views (**`L`** cycles):
 
-- **`BBS`** (default): full browser mixer strips and USB-MIDI Controller Deck.
-- **`Both`**: side-by-side live hardware **LCD mirror** next to BBS (stacks on mobile/narrow viewports).
+- **`BBS`** (default): full browser mixer (with Active-Chain signal-flow FX view, `+ FX` picker, 1-click channel **Recipes**, clickable aliases/colors, draggable **3-Band EQ Canvas** with live FFT backdrop while monitoring, **`XY`** performance pad, **Scene Bar** with synced `SC 1`/`SC 2`, 6 browser snapshots `B1–B6`, `A/B` compare, and 30-step **Undo/Redo**).
+- **`Both`**: side-by-side interactive live hardware **LCD mirror** next to BBS (click strips/FX/ports, drag or scroll `K1–K4` / MIDI CC cards; stacks on mobile/narrow viewports).
 - **`LCD`**: standalone large hardware screen mirror with BBS hidden (zero overlay) — ideal as a big phone/tablet stage display or OBS Browser Source.
+
+#### Hardware Live Feedback, Quick Map & `BBS QR`
+
+- **Hold-to-confirm bars & soft-takeover gauge:** Holding `REC`, white keys/pads (FX reset), `EDIT`, `SEL`, `F#5`/`KNOB BANK`, or Scene keys displays a live progress bar after 120 ms. On SMK-37, moving an uncaught fader renders a visual target/position gauge with `<<` / `>>` pickup arrows.
+- **Live DSP visuals:** `EQ` mode draws a live mini 3-band frequency-response curve; `MST EDIT 2/2 DUCK` shows the live trigger envelope with `THR` tick and right-to-left gain reduction bar; `COMP` (`CP`) displays a live GR bar.
+- **Scene pills & unsaved dot:** Saved Quick Mix Scenes appear as `S1`/`S2` micro-pills on the Master strip (bright when active/matching), and an amber dot next to `SUM-1` marks unsaved changes.
+- **Auto-peek & idle names:** Newly plugged-in USB devices show their name inline for ~2.5 s, and silent channels with wide meter lanes display a faint device-name hint.
+- **Hold `GLO` (`GLOBE` on SMK-37, `≥ 400 ms`):** Peeks a context-sensitive **Quick Map** overlay (27-key FM-1 or 16-pad SMK-37 legend for `MIXER` / `VOC` / `SEQ`); release to dismiss. Short tap still cycles `GLO` → `USB TECH` → `MIXER`.
 
 Inside the LCD pane:
 - **`AUTO`** (default) follows the hardware screen (`MIXER`, `SEQ` MIDI, `USB TECH`, `GLO`) and `EDIT` pages in real time; tap **`MIXER`**, **`MIDI`**, **`TECH`**, or **`GLO`** to pin a specific screen instead.
@@ -479,6 +487,8 @@ endpoints.
 | **BLE DEV** | `SCAN / PAIR >` / `L:<name>` / `><peer>` | Open **`BLE DEVICES`** to scan, connect/pair directly to external BLE-MIDI controllers (Central mode, Just Works + 6-digit Passkey), switch back to `PERIPHERAL (ADV)`, or manage/forget `LAST` (saved with **SAVE**). |
 | **DAC OUT** | `ON (3.5MM)` / `MUTED` | Master switch for the 3.5 mm output. |
 | **MIDI CLK** | `MASTER (TX)` / `EXT SYNC` / `OFF` | Master 24 PPQN clock out (default), sync BPM/transport to external BLE/USB-Device MIDI clock, or off. |
+| **SCN GLIDE** | `INST` / `0.5S` / `2.0S` | Smooth morph duration when recalling Quick Mix Scenes 1–2 (levels, pan, EQ, and FX). Saved with **SAVE**. |
+| **BBS QR** | `SHOW >` | Displays a scannable QR code for instant phone/tablet pairing (`SEL` toggles between BBS URL and SoftAP Wi-Fi credentials; `HOME` closes). |
 | **PAD LED** *(SMK-37)* | `HIGH` / `MED (50%)` / `LOW (25%)` / `OFF` | RGB pad brightness (reduces battery/charger draw). Saved with **SAVE**. |
 
 The header shows `SUM-1 v<version>` so you can always see which firmware is running. When connected in STA mode, a **4-bar Wi-Fi signal meter** appears next to `RSSI`.
