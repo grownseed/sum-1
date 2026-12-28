@@ -1604,16 +1604,20 @@ function renderXyDeck() {
     : pr;
   const arr = getBusFxArray(sc);
 
-  if (pr.bipolarFilter) {
-    const lpf = arr[0]?.[0] || 0, hpf = arr[1]?.[0] || 0;
-    const res = arr[0]?.[1] || 0, slp = arr[1]?.[1] || 0;
-    if (hpf > lpf && hpf > 0) { xyX = 0.54 + (hpf / 255) * 0.46; xyY = slp / 255; }
-    else if (lpf > 0) { xyX = 0.46 - (lpf / 255) * 0.46; xyY = res / 255; }
-    else { xyX = 0.5; xyY = Math.max(res, slp) / 255; }
-  } else {
-    xyX = (arr[ax.x.fx]?.[ax.x.p] || 0) / 255;
-    xyY = (arr[ax.y.fx]?.[ax.y.p] || 0) / 255;
-  }
+  const computeXyFromState = () => {
+    const cur = getBusFxArray(sc);
+    if (pr.bipolarFilter) {
+      const lpf = cur[0]?.[0] || 0, hpf = cur[1]?.[0] || 0;
+      const res = cur[0]?.[1] || 0, slp = cur[1]?.[1] || 0;
+      if (hpf > lpf && hpf > 0) { xyX = 0.54 + (hpf / 255) * 0.46; xyY = slp / 255; }
+      else if (lpf > 0) { xyX = 0.46 - (lpf / 255) * 0.46; xyY = res / 255; }
+      else { xyX = 0.5; xyY = Math.max(res, slp) / 255; }
+    } else {
+      xyX = (cur[ax.x.fx]?.[ax.x.p] || 0) / 255;
+      xyY = (cur[ax.y.fx]?.[ax.y.p] || 0) / 255;
+    }
+  };
+  computeXyFromState();
 
   const fmtX = (nx) => {
     if (pr.bipolarFilter) {
@@ -1640,8 +1644,6 @@ function renderXyDeck() {
   const mkPOpts = (fx, sel) => FX_META[fx].params
     .map((nm, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${nm}</option>`)
     .join('');
-  const zeroX = pr.bipolarFilter ? 0.5 : 0;
-
   host.innerHTML = `
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px">
       <div class="row" style="gap:6px">
@@ -1652,7 +1654,7 @@ function renderXyDeck() {
       <div class="row" style="gap:6px;flex-wrap:wrap">
         <select id="xy-preset">${presetOpts}</select>
         <button id="xy-mode" class="mini-btn${xyLatch ? ' active' : ''}">${xyLatch ? 'Latch' : 'Momentary'}</button>
-        <button id="xy-zero" class="mini-btn">Zero</button>
+        <button id="xy-zero" class="mini-btn" title="Reset controlled FX to dry defaults">Reset</button>
       </div>
     </div>
     <div class="xy-layout">
@@ -1664,7 +1666,7 @@ function renderXyDeck() {
           <div class="xy-pick"><span class="muted">X:</span><select id="xy-xfx">${mkFxOpts(ax.x.fx)}</select><select id="xy-xp">${mkPOpts(ax.x.fx, ax.x.p)}</select></div>
           <div class="xy-pick"><span class="muted">Y:</span><select id="xy-yfx">${mkFxOpts(ax.y.fx)}</select><select id="xy-yp">${mkPOpts(ax.y.fx, ax.y.p)}</select></div>
         ` : ''}
-        <div class="muted">${xyPinnedScope !== null ? 'Pinned to this bus.' : 'Click MST or CH1\u2013CH4 to retarget.'} ${xyLatch ? 'Latch holds on release.' : `Momentary returns to ${pr.bipolarFilter ? 'dry center' : '0'}.`}</div>
+        <div class="muted">${xyPinnedScope !== null ? 'Pinned to this bus.' : 'Click MST or CH1\u2013CH4 to retarget.'} ${xyLatch ? 'Latch holds on release.' : 'Momentary snaps back to dry/rest on release.'}</div>
       </div>
     </div>
   `;
@@ -1711,6 +1713,7 @@ function renderXyDeck() {
     drawXyCanvas();
   };
 
+  const PAD = 12;
   const drawXyCanvas = () => {
     const cv = $('xy-canvas'); if (!cv) return;
     const ctx = cv.getContext('2d'); if (!ctx) return;
@@ -1724,21 +1727,25 @@ function renderXyDeck() {
       if (ctx.setTransform) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       w = r.width; h = r.height;
     }
+    const px = (nx) => PAD + nx * Math.max(1, w - PAD * 2);
+    const py = (ny) => PAD + (1 - ny) * Math.max(1, h - PAD * 2);
     ctx.fillStyle = '#060b10'; ctx.fillRect(0, 0, w, h);
     if (pr.bipolarFilter) {
       ctx.fillStyle = 'rgba(56,189,248,0.06)';
-      ctx.fillRect(0.46 * w, 0, 0.08 * w, h);
+      ctx.fillRect(px(0.46), 0, px(0.54) - px(0.46), h);
       ctx.strokeStyle = 'rgba(200,230,240,0.28)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(Math.round(0.5 * w) + 0.5, 0); ctx.lineTo(Math.round(0.5 * w) + 0.5, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(Math.round(px(0.5)) + 0.5, 0); ctx.lineTo(Math.round(px(0.5)) + 0.5, h); ctx.stroke();
       ctx.fillStyle = '#557b88'; ctx.font = '10px monospace';
-      ctx.fillText('LPF \u2190 DRY \u2192 HPF', Math.max(6, 0.5 * w - 48), h - 6);
+      ctx.textAlign = 'center';
+      ctx.fillText('LPF \u2190 DRY \u2192 HPF', w / 2, 13);
+      ctx.textAlign = 'left';
     }
     ctx.strokeStyle = '#142a34'; ctx.lineWidth = 1;
     for (let i = 1; i < 4; i++) {
-      ctx.beginPath(); ctx.moveTo((w * i) / 4, 0); ctx.lineTo((w * i) / 4, h); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, (h * i) / 4); ctx.lineTo(w, (h * i) / 4); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px(i / 4), 0); ctx.lineTo(px(i / 4), h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, py(i / 4)); ctx.lineTo(w, py(i / 4)); ctx.stroke();
     }
-    const cx = xyX * w, cy = (1 - xyY) * h;
+    const cx = px(xyX), cy = py(xyY);
     ctx.strokeStyle = 'rgba(56,232,184,0.45)';
     ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,180,0,0.45)';
@@ -1749,14 +1756,69 @@ function renderXyDeck() {
   };
   drawXyCanvasFn = drawXyCanvas;
 
+  const syncXyFromState = () => {
+    computeXyFromState();
+    if ($('xy-xval')) $('xy-xval').textContent = fmtX(xyX);
+    if ($('xy-yval')) $('xy-yval').textContent = fmtY(xyY);
+    drawXyCanvas();
+  };
+  const restoreXyParams = (targets, fin) => {
+    const curArr = getBusFxArray(sc);
+    for (const [tag, fx, p, val] of targets) {
+      if (!curArr[fx]) continue;
+      curArr[fx][p] = val;
+      sendParamThrottled(`xy-${tag}`, sc, PARAM_GROUP.FX, fx, p, val, fin);
+    }
+    syncFxPillsDom(sc);
+    syncXyFromState();
+  };
+  const captureRestSnap = () => {
+    const curArr = getBusFxArray(sc);
+    if (pr.bipolarFilter) {
+      return [
+        ['lpf', 0, 0, 0],
+        ['res', 0, 1, curArr[0]?.[1] ?? FX_META[0].defaults[1]],
+        ['hpf', 1, 0, 0],
+        ['slp', 1, 1, curArr[1]?.[1] ?? FX_META[1].defaults[1]],
+      ];
+    }
+    const out = [];
+    for (const [tag, c] of [['x', ax.x], ['y', ax.y]]) {
+      if (c.amtOn) out.push([`${tag}a`, c.fx, 0, 0]);
+      out.push([tag, c.fx, c.p, c.p === 0 ? 0 : (curArr[c.fx]?.[c.p] ?? FX_META[c.fx].defaults[c.p])]);
+    }
+    return out;
+  };
+  const defaultResetTargets = () => {
+    if (pr.bipolarFilter) {
+      return [
+        ['lpf', 0, 0, 0],
+        ['res', 0, 1, FX_META[0].defaults[1]],
+        ['hpf', 1, 0, 0],
+        ['slp', 1, 1, FX_META[1].defaults[1]],
+      ];
+    }
+    const out = [];
+    for (const [tag, c] of [['x', ax.x], ['y', ax.y]]) {
+      if (c.amtOn) out.push([`${tag}a`, c.fx, 0, 0]);
+      out.push([tag, c.fx, c.p, FX_META[c.fx].defaults[c.p]]);
+    }
+    return out;
+  };
+
   const cv = $('xy-canvas');
   let down = false;
+  let restSnap = null;
   const pt = (e) => {
     const r = cv.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / Math.max(1, r.width), y: 1 - (e.clientY - r.top) / Math.max(1, r.height) };
+    return {
+      x: (e.clientX - r.left - PAD) / Math.max(1, r.width - PAD * 2),
+      y: 1 - (e.clientY - r.top - PAD) / Math.max(1, r.height - PAD * 2),
+    };
   };
   cv.addEventListener('pointerdown', (e) => {
     down = true;
+    restSnap = captureRestSnap();
     pushUndoSnapshot();
     cv.setPointerCapture(e.pointerId);
     const p = pt(e);
@@ -1766,15 +1828,21 @@ function renderXyDeck() {
   const end = (e) => {
     if (!down) return;
     down = false;
-    if (!xyLatch) applyXy(zeroX, 0, true);
-    else { const p = pt(e); applyXy(p.x, p.y, true); }
+    if (!xyLatch) {
+      if (restSnap) restoreXyParams(restSnap, true);
+      restSnap = null;
+    } else {
+      restSnap = null;
+      const p = pt(e);
+      applyXy(p.x, p.y, true);
+    }
   };
   cv.addEventListener('pointerup', end);
   cv.addEventListener('pointercancel', end);
   $('xy-pin').onclick = () => { xyPinnedScope = xyPinnedScope === null ? sc : null; renderXyDeck(); };
   $('xy-preset').onchange = (e) => { xyPreset = e.target.value; renderXyDeck(); };
   $('xy-mode').onclick = () => { xyLatch = !xyLatch; renderXyDeck(); };
-  $('xy-zero').onclick = () => { pushUndoSnapshot(); applyXy(zeroX, 0, true); };
+  $('xy-zero').onclick = () => { pushUndoSnapshot(); restoreXyParams(defaultResetTargets(), true); };
   if (pr.custom) {
     $('xy-xfx').onchange = (e) => { xyCustom.xFx = Number(e.target.value); saveXyCustom(); renderXyDeck(); };
     $('xy-xp').onchange = (e) => { xyCustom.xP = Number(e.target.value); saveXyCustom(); renderXyDeck(); };
