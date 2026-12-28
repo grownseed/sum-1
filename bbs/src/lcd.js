@@ -83,6 +83,7 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
   const top = () => {
     F(0, 0, 240, 21, crd); F(0, 20, 240, 1, brd);
     T(6, 7, 'SUM', fg); T(22, 7, '-1', amb);
+    if (st.saveDirty) F(34, 5, 3, 3, amb);
     if (scr === 3) P(38, 4, 24, 13, cyn, drk, 'MID');
     else if (sc >= 0) P(38, 4, 24, 13, amb, drk, `CH${sc + 1}`);
     else P(38, 4, 24, 13, acc, drk, 'MST');
@@ -145,7 +146,9 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       ['BLE DEV', !sys.bleEnabled ? 'OFF' : 'SCAN / PAIR >', !sys.bleEnabled ? dim : acc],
       ['DAC OUT', m.dacEnabled ? 'ON (3.5MM)' : 'MUTED', m.dacEnabled ? fg : dim],
       ['MIDI CLK', ['OFF', 'MASTER (TX)', 'EXT SYNC'][sys.midiClkMode] || 'OFF', sys.midiClkMode === 2 ? cyn : sys.midiClkMode ? fg : dim],
-    ].forEach((r, i) => { T(19, 75 + i * 13, r[0], dim, 7); T(104, 75 + i * 13, r[1], r[2], 7); });
+      ['SCN GLIDE', ['INST', '0.5S', '2.0S'][sys.sceneGlide || 0] || 'INST', sys.sceneGlide ? acc : fg],
+      ['BBS QR', 'SHOW >', cyn],
+    ].slice(0, 8).forEach((r, i) => { T(19, 75 + i * 13, r[0], dim, 7); T(104, 75 + i * 13, r[1], r[2], 7); });
     T(6, 183, `HUB:${dg ? dg.hubPorts : 4}P CH:${actN} BPM:${m.bpm} ISR:${dg ? dg.isrMaxUs : 0}US`, fg, 7);
     T(6, 195, `RSSI:${sys.wifiRssi}dBm`, dim, 7);
     if (sys.wifiMode === 2 && sys.wifiLink === 2) {
@@ -223,6 +226,13 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     if (m.mono) mB('MNO', cyn, bg, 20);
     if (m.lim > 0) mB('LIM', acc, bg, 20);
     if ((m.eq && (m.eq.low || m.eq.mid || m.eq.hi)) || (eKm === 4 && sc < 0)) mB('EQ', (eKm === 4 && sc < 0) ? amb : acc, bg, 16);
+    if (Array.isArray(st.scenes)) {
+      st.scenes.forEach((scObj, si) => {
+        if (!scObj || !scObj.valid) return;
+        const isAct = st.activeScene === si;
+        mB(`S${si + 1}`, isAct ? amb : '#302610', isAct ? bg : amb, 15);
+      });
+    }
     if (isSmk) mB(`F:${FADER_BANKS[sys.faderBank || 0]}`, sys.faderBank ? amb : '#1c4852', sys.faderBank ? bg : fg, 30);
     const mmx = mbx + 2, mmw = (mrx - 4) - mmx;
     if (mmw >= 16) { M(mmx, 26, mmw, 4, pk.mstL, pk.mstHoldL); M(mmx, 31, mmw, 4, pk.mstR, pk.mstHoldR); }
@@ -267,7 +277,22 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       const nts = (st.vocNotes || []).filter((n) => n > 0).map(nn).join(' ');
       T(234, py + 6, nts || `${VOC_ROOTS[rt]} ${VOC_SCALES[scl]} ${st.vocHold ? 'HLD' : 'MIX'}:${pct(vc.mix)}%`, st.vocHold ? amb : dim, 7, 'right');
     } else if (eKm === 4) {
-      T(234, py + 6, isSmk ? 'KBK:OUT HOLD:RST' : 'F#5:OUT HOLD:RST', dim, 6.5, 'right');
+      const q = sc < 0 ? m.eq : st.ch[sc].eq;
+      B(140, py + 2, 94, 15, '#0c1216', '#2c3e46');
+      F(141, py + 9, 92, 1, '#40565e');
+      const mpos = Math.round(((q.mid_frq ?? q.frq ?? 128) * 19) / 255) + 4;
+      for (let col = 0; col < 92; col++) {
+        const u = Math.round((col * 27) / 91);
+        const wl = u <= 3 ? 256 : (u < 11 ? ((11 - u) * 256) / 8 : 0);
+        const wh = u >= 24 ? 256 : (u > 16 ? ((u - 16) * 256) / 8 : 0);
+        const dm = Math.abs(u - mpos);
+        const wm = dm >= 7 ? 0 : Math.round(((7 - dm) * (7 - dm) * 256) / 49);
+        const db = cl(Math.round((q.low * wl + q.mid * wm + q.hi * wh) / 256), -12, 12);
+        const dy = Math.round((db * 6) / 12);
+        if (dy > 0) { F(141 + col, py + 9 - dy, 1, dy, '#146c56'); F(141 + col, py + 9 - dy, 1, 1, acc); }
+        else if (dy < 0) { F(141 + col, py + 10, 1, -dy, '#165268'); F(141 + col, py + 9 - dy, 1, 1, cyn); }
+        else F(141 + col, py + 9, 1, 1, amb);
+      }
     } else if (eKm === 1 && sc >= 0 && dFx === 13) {
       const tn = st.tuner;
       if (tn && tn.voiced && tn.midi > 0) {
@@ -277,8 +302,16 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
         T(234, py + 10, `${nn(tn.midi)} ${sgn(cv)}c`, tc, 7, 'right');
       } else T(234, py + 6, `TUNER (${LCD_RG[(st.ch[sc].voc.octave + 1) % 3] || 'ALT'})`, dim, 7, 'right');
     } else if (eKm === 2) {
-      T(234, py + 2, isSmk ? 'PARA:PG' : 'EDIT:PG', dim, 6.5, 'right');
-      T(234, py + 10, 'HOLD:RST', dim, 6.5, 'right');
+      if (sc < 0 && ep === 1) {
+        const thrPk = cl(Math.round((16000 - (m.duck.thr * 15000) / 256)), 0, 16000);
+        F(162, py + 3, 72, 5, mBg);
+        F(162 + Math.round((thrPk * 70) / 16000), py + 2, 2, 7, fg);
+        F(162, py + 10, 72, 6, mBg);
+        if (m.duckActive && m.duck.src > 0) F(198, py + 10, 36, 6, amb);
+      } else {
+        T(234, py + 2, isSmk ? 'PARA:PG' : 'EDIT:PG', dim, 6.5, 'right');
+        T(234, py + 10, 'HOLD:RST', dim, 6.5, 'right');
+      }
     } else if (eKm === 0) {
       T(234, py + 2, isSmk ? 'PAD:FX' : 'KEY:FX', dim, 6.5, 'right');
       T(234, py + 10, isSmk ? 'PATCH+P:SC' : 'EDIT:CFG', dim, 6.5, 'right');
@@ -344,4 +377,46 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     }
   }
   ctx.restore();
+}
+
+// Coordinate hit-tester on the 240x240 virtual LCD surface for clickable/draggable mirror control
+export function hitTestLcd(x, y, st, scr = 0) {
+  if (x < 0 || y < 0 || x >= 240 || y >= 240) return null;
+  if (scr === 3) {
+    if (y >= 24 && y <= 38) {
+      const p = Math.floor((x - 2) / 59);
+      if (p >= 0 && p < 4) return { kind: 'midi-port', port: p };
+    }
+    if (y >= 55 && y <= 159) {
+      const col = x < 121 ? 0 : 1;
+      const row = y < 108 ? 0 : 1;
+      return { kind: 'midi-cc', card: row * 2 + col };
+    }
+    return null;
+  }
+  if (scr !== 0) return null;
+  if (y >= 24 && y <= 47) {
+    if (y >= 36) {
+      const fx = Math.floor((x - 12) / 16);
+      if (fx >= 0 && fx < 13) return { kind: 'fx', scope: -1, fx };
+    }
+    return { kind: 'bus', scope: -1 };
+  }
+  if (y >= 49 && y <= 148) {
+    const ch = Math.floor((y - 49) / 25);
+    if (ch >= 0 && ch < 4) {
+      const ry = y - (49 + ch * 25);
+      if (ry >= 12) {
+        const fx = Math.floor((x - 10) / 14);
+        if (fx >= 0 && fx < 16) return { kind: 'fx', scope: ch, fx };
+      }
+      return { kind: 'bus', scope: ch };
+    }
+  }
+  if (y >= 171 && y <= 236) {
+    const col = x < 121 ? 0 : 1;
+    const row = y < 205 ? 0 : 1;
+    return { kind: 'kcard', card: row * 2 + col, scope: st?.selectedScope ?? -1 };
+  }
+  return null;
 }

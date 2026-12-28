@@ -7,10 +7,10 @@ import {
   createDefaultState, formatDuckRel, formatEqFrq, formatFxParam, formatPan,
 } from './protocol.js';
 import { Fm1Transport, getTransportAvailability } from './io.js';
-import { renderLcdCanvas } from './lcd.js';
+import { hitTestLcd, renderLcdCanvas } from './lcd.js';
 import {
   LiveAudioMonitor, REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
-  formatRecStamp, measureMixPeak, measurePcmPeak, parseRecHeader,
+  formatRecStamp, measureMixPeak, measurePcmPeak, parseRecHeader, sanitizeTakePrefix,
 } from './rec.js';
 
 const $ = (id) => document.getElementById(id);
@@ -63,6 +63,15 @@ let recTimer = null;
 let recStatusTimer = null;
 let recError = '';
 let recHeader = null;
+let recPrefix = 'sum1-stems';
+let recSyncClk = false;
+let recWaitingClk = false;
+let recLastDemux = null;
+let lastTake = null; // { filename, blob, secs, tracks, drops, chunks, channels, sr }
+let auditionCtx = null;
+let auditionSrc = null;
+let prevBeatPhase = 0;
+let prevBpmRunning = false;
 let lastWsMetersMs = 0;
 const audioMon = new LiveAudioMonitor();
 let monBit = -1; // 0 = MST, 1..4 = CH1..CH4
@@ -521,6 +530,16 @@ function handleIncomingPacket(pkt) {
     state.master.mono = m.masterMono;
     state.master.duckActive = Boolean(m.duckActive);
     state.master.bpm = m.bpm;
+    if (recWaitingClk && !recActive) {
+      const clkStarted = !prevBpmRunning && m.bpmRunning;
+      const beatWrapped = m.bpmRunning && prevBeatPhase > 200 && m.beatPhase < 50;
+      if (clkStarted || beatWrapped) {
+        recWaitingClk = false;
+        startAudioRecording();
+      }
+    }
+    prevBpmRunning = m.bpmRunning;
+    prevBeatPhase = m.beatPhase;
     state.master.beatPhase = m.beatPhase;
     state.vocCh = m.vocCh;
     state.vocHold = m.vocHold;
@@ -3164,9 +3183,24 @@ function renderRecDeck() {
       `<span class="chm ${isMono ? 'mo' : ''}" data-rec-mono="${b}" title="Toggle Stereo / Mono${autoHint}">${isMono ? 'MO' : 'ST'}</span></button>`;
   }).join('');
 
+  const recGoLbl = recActive ? '&#9632; Stop &amp; Save' : (recWaitingClk ? 'Waiting for CLK...' : '&#9679; Record');
+  const peakDb = (v) => (v <= 0 ? '-\u221E' : `${(20 * Math.log10(v / 255)).toFixed(1)}dB`);
+  const ribbonsHtml = (recActive && recLastDemux)
+    ? `<div class="rec-row">${recLastDemux.trackNames.map((tn, ti) =>
+        `<div class="row" style="gap:4px"><span class="muted">${tn.toUpperCase()}</span><canvas class="rec-ribbon" id="rec-rib-${ti}" width="120" height="20"></canvas><span class="muted" id="rec-pk-${ti}">${peakDb(recLastDemux.trackMaxPeak[ti] || 0)}</span></div>`
+      ).join('')}</div>`
+    : '';
+  const lastTakeHtml = (lastTake && !recActive)
+    ? `<div class="rec-take-bar"><span>Last take: <b>${escHtml(lastTake.filename)}</b> (${lastTake.secs}s · ${lastTake.tracks}t · ${lastTake.drops} drops)</span>` +
+      `<button class="mini-btn" id="btn-take-play">${auditionSrc ? '&#9632; Stop' : '&#9654; Audition'}</button>` +
+      `<button class="mini-btn" id="btn-take-dl">&#11015; Download</button>` +
+      `<button class="mini-btn" id="btn-take-clr">&times;</button></div>`
+    : '';
+
   deck.innerHTML =
     `<div class="rec-row" style="justify-content:space-between">` +
-      `<div class="rec-row"><strong>Lossless Recorder</strong><span class="muted">44.1 kHz / 16-bit WAV</span></div>` +
+      `<div class="rec-row"><strong>Lossless Recorder</strong><span class="muted">44.1 kHz / 16-bit WAV</span>` +
+        `<input id="rec-prefix" type="text" maxlength="32" value="${escHtml(recPrefix)}" placeholder="take-name" style="width:120px;padding:2px 5px;font-size:10px" ${recActive ? 'disabled' : ''}></div>` +
       `<div class="rec-row">` +
         `<span class="pill ${warnSoftAp || warnStaHigh ? 'warn' : ''}">${tracks} track${tracks === 1 ? '' : 's'} · ${kbs} KB/s</span>` +
         (recActive ? `<span id="rec-time" class="pill warn">${st.time}</span><span id="rec-mb" class="pill">${st.mb} MB</span>` : '') +
@@ -3178,9 +3212,10 @@ function renderRecDeck() {
       `<button class="mini-btn" id="btn-rec-all" ${recActive ? 'disabled' : ''}>All Active</button>` +
       `<button class="mini-btn ${recTap === 'post' ? 'active' : ''}" data-rec-tap="post" ${recActive ? 'disabled' : ''}>Post-Fader</button>` +
       `<button class="mini-btn ${recTap === 'pre' ? 'active' : ''}" data-rec-tap="pre" ${recActive ? 'disabled' : ''}>Pre-Fader</button>` +
-      `<button id="btn-rec-go" class="rec-btn ${recActive ? 'active' : ''}" style="margin-left:auto" ${isHttps || tracks === 0 ? 'disabled' : ''}>` +
-        `${recActive ? '&#9632; Stop &amp; Save' : '&#9679; Record'}</button>` +
+      `<button class="mini-btn ${recSyncClk ? 'active' : ''}" id="btn-rec-sync" title="Arm recording to start on next CLK Play or Beat 1" ${recActive ? 'disabled' : ''}>Sync CLK</button>` +
+      `<button id="btn-rec-go" class="rec-btn ${recActive || recWaitingClk ? 'active' : ''}" style="margin-left:auto" ${isHttps || tracks === 0 ? 'disabled' : ''}>${recGoLbl}</button>` +
     `</div>` +
+    ribbonsHtml + lastTakeHtml +
     (warnSoftAp ? `<div class="muted" style="color:#ffd080">Tip: ${kbs} KB/s is near SoftAP peak — switch mono sources to MO (saves 88 KB/s each) or use STA / USB-NCM.</div>` : '') +
     (warnStaHigh ? `<div class="muted" style="color:#ffd080">Tip: ${kbs} KB/s is high for 2.4 GHz Wi-Fi — switch mono sources to MO or drop unused tracks if drops occur.</div>` : '') +
     (isHttps ? `<div class="muted" style="color:#ffd080">Direct recording requires same-origin HTTP on SUM-1: open <a href="http://sum1.local/" style="color:var(--mint)">http://sum1.local</a>, <a href="http://192.168.4.1/" style="color:var(--mint)">http://192.168.4.1</a>, or USB-NCM <a href="http://192.168.8.1/" style="color:var(--mint)">http://192.168.8.1</a>.</div>` : '') +
@@ -3234,11 +3269,100 @@ function renderRecDeck() {
       renderRecDeck();
     };
   });
+  deck.querySelector('#rec-prefix')?.addEventListener('input', (e) => {
+    recPrefix = e.target.value;
+  });
+  deck.querySelector('#btn-rec-sync')?.addEventListener('click', () => {
+    if (recActive) return;
+    recSyncClk = !recSyncClk;
+    if (!recSyncClk) recWaitingClk = false;
+    renderRecDeck();
+  });
+  deck.querySelector('#btn-take-dl')?.addEventListener('click', () => {
+    if (lastTake) triggerDownload(lastTake.blob, lastTake.filename);
+  });
+  deck.querySelector('#btn-take-clr')?.addEventListener('click', () => {
+    if (auditionSrc) { try { auditionSrc.stop(); } catch {} auditionSrc = null; }
+    lastTake = null;
+    renderRecDeck();
+  });
+  deck.querySelector('#btn-take-play')?.addEventListener('click', () => {
+    if (auditionSrc) {
+      try { auditionSrc.stop(); } catch {}
+      auditionSrc = null;
+      renderRecDeck();
+      return;
+    }
+    if (!lastTake || !lastTake.chunks.length) return;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return;
+    if (!auditionCtx) auditionCtx = new Ctor({ sampleRate: lastTake.sr });
+    if (auditionCtx.state === 'suspended') auditionCtx.resume().catch(() => {});
+    const totalFrames = lastTake.totalFrames;
+    const ch = lastTake.channels[0] === 1 ? 1 : 2;
+    const ab = auditionCtx.createBuffer(ch, totalFrames, lastTake.sr);
+    const dL = ab.getChannelData(0);
+    const dR = ch === 2 ? ab.getChannelData(1) : null;
+    let pos = 0;
+    for (const part of lastTake.chunks[0]) {
+      const dv = new DataView(part.buffer, part.byteOffset, part.byteLength);
+      const nf = Math.floor(part.byteLength / (ch * 2));
+      for (let i = 0; i < nf && pos < totalFrames; i++, pos++) {
+        if (ch === 1) dL[pos] = dv.getInt16(i * 2, true) / 32768;
+        else { dL[pos] = dv.getInt16(i * 4, true) / 32768; dR[pos] = dv.getInt16(i * 4 + 2, true) / 32768; }
+      }
+    }
+    const src = auditionCtx.createBufferSource();
+    src.buffer = ab;
+    src.connect(auditionCtx.destination);
+    src.onended = () => { if (auditionSrc === src) { auditionSrc = null; renderRecDeck(); } };
+    auditionSrc = src;
+    src.start();
+    renderRecDeck();
+  });
   deck.querySelector('#btn-rec-go')?.addEventListener('click', () => {
-    if (recActive) stopAudioRecording();
-    else startAudioRecording();
+    if (recActive) {
+      stopAudioRecording();
+    } else if (recWaitingClk) {
+      recWaitingClk = false;
+      renderRecDeck();
+    } else if (recSyncClk) {
+      recWaitingClk = true;
+      showToast('Armed — waiting for CLK edge...');
+      renderRecDeck();
+    } else {
+      startAudioRecording();
+    }
   });
   syncMonitorButtons();
+  drawRecRibbons();
+}
+
+function drawRecRibbons() {
+  if (!recActive || !recLastDemux) return;
+  for (let ti = 0; ti < recLastDemux.numTracks; ti++) {
+    const cv = $(`rec-rib-${ti}`);
+    if (!cv) continue;
+    const ctx = cv.getContext('2d');
+    if (!ctx) continue;
+    const w = cv.width, h = cv.height;
+    ctx.fillStyle = '#090e12';
+    ctx.fillRect(0, 0, w, h);
+    const peaks = recLastDemux.trackPeaks[ti] || [];
+    const bw = w / 90;
+    for (let i = 0; i < peaks.length; i++) {
+      const p = peaks[i];
+      const bh = Math.max(1, Math.round((p / 255) * (h - 2)));
+      ctx.fillStyle = p >= 250 ? '#ff4558' : (p >= 200 ? '#ffb400' : '#38e8b8');
+      ctx.fillRect(Math.floor(i * bw), Math.floor((h - bh) / 2), Math.max(1, Math.ceil(bw) - 1), bh);
+    }
+    const pkEl = $(`rec-pk-${ti}`);
+    if (pkEl) {
+      const mp = recLastDemux.trackMaxPeak[ti] || 0;
+      pkEl.textContent = mp <= 0 ? '-\u221E' : `${(20 * Math.log10(mp / 255)).toFixed(1)}dB`;
+      pkEl.style.color = mp >= 250 ? '#ff5454' : '';
+    }
+  }
 }
 
 function monBtnForBit(bit) {
@@ -3534,6 +3658,8 @@ async function startAudioRecording() {
         }
         recHeader = hdr;
         demux = new RecDemuxer(hdr);
+        recLastDemux = demux;
+        renderRecDeck();
         if (merged.length > REC_HEADER_BYTES) {
           const got = demux.push(merged.subarray(REC_HEADER_BYTES));
           recBytes = demux.totalBytes;
@@ -3553,6 +3679,7 @@ async function startAudioRecording() {
         recBytes = demux.totalBytes;
         if (got > 0) {
           if (recHeader) updateMetersFromRecDemux(demux, recHeader);
+          drawRecRibbons();
           if (monInline && monBit >= 0 && recHeader) {
             const ti = recHeader.trackBits ? recHeader.trackBits.indexOf(monBit) : -1;
             if (ti >= 0) {
@@ -3576,6 +3703,7 @@ async function startAudioRecording() {
     recAbort = null;
     recActive = false;
     recHeader = null;
+    recLastDemux = null;
     recEnv.lastDecayMs = 0;
     if (monInline) {
       monInline = false;
@@ -3594,25 +3722,30 @@ async function startAudioRecording() {
       } catch { /* keep last observed recDrops */ }
       const sr = demux.header.sampleRate || 44100;
       const secs = (demux.totalFrames / sr).toFixed(1);
+      const pfx = sanitizeTakePrefix(recPrefix);
       if (demux.numTracks === 1) {
         const pcmBytes = demux.trackPcmBytes(0);
         const ch = demux.trackChannels[0];
-        const name = `sum1-${demux.trackNames[0]}-${stamp}.wav`;
+        const name = `${pfx}-${demux.trackNames[0]}-${stamp}.wav`;
         const parts = buildWavBlobParts(demux.chunks[0], pcmBytes, sr, ch);
-        triggerDownload(new Blob(parts, { type: 'audio/wav' }), name);
+        const blob = new Blob(parts, { type: 'audio/wav' });
+        lastTake = { filename: name, blob, secs, tracks: 1, drops: recDrops, chunks: [demux.chunks[0]], channels: [ch], sr, totalFrames: demux.totalFrames };
+        triggerDownload(blob, name);
         showToast(`Saved ${name} (${secs}s, ${recDrops} drops)`);
       } else {
         const entries = demux.trackNames.map((tn, idx) => {
           const pcmBytes = demux.trackPcmBytes(idx);
           const ch = demux.trackChannels[idx];
           return {
-            name: `sum1-${tn}-${stamp}.wav`,
+            name: `${pfx}-${tn}-${stamp}.wav`,
             parts: buildWavBlobParts(demux.chunks[idx], pcmBytes, sr, ch),
             size: 44 + pcmBytes,
           };
         });
-        const zipName = `sum1-stems-${stamp}.zip`;
-        triggerDownload(new Blob(buildStoreZipParts(entries), { type: 'application/zip' }), zipName);
+        const zipName = `${pfx}-${stamp}.zip`;
+        const blob = new Blob(buildStoreZipParts(entries), { type: 'application/zip' });
+        lastTake = { filename: zipName, blob, secs, tracks: demux.numTracks, drops: recDrops, chunks: [demux.chunks[0]], channels: [demux.trackChannels[0]], sr, totalFrames: demux.totalFrames };
+        triggerDownload(blob, zipName);
         showToast(`Saved ${zipName} (${demux.numTracks} stems, ${secs}s, ${recDrops} drops)`);
       }
     }
@@ -4106,6 +4239,81 @@ function wireStaticControls() {
       syncViewUi();
     }
   };
+  {
+    const lcv = $('lcd-canvas');
+    let lcdDrag = null;
+    const toLcd = (e) => {
+      const r = lcv.getBoundingClientRect();
+      return { x: ((e.clientX - r.left) / Math.max(1, r.width)) * 240, y: ((e.clientY - r.top) / Math.max(1, r.height)) * 240 };
+    };
+    const nudgeCard = (hit, delta) => {
+      if (hit.kind === 'midi-cc') {
+        const mc = state.midi;
+        const tp = mc.bank === 3 ? mc.ports[hit.card] : mc.ports[mc.activePort];
+        const idx = mc.bank === 3 ? Math.min(11, tp.multiCcIdx || 0) : mc.bank * 4 + hit.card;
+        const nv = Math.max(0, Math.min(127, (tp.ccVal[idx] || 0) + delta));
+        tp.ccVal[idx] = nv;
+        const p = mc.bank === 3 ? hit.card : mc.activePort;
+        transport.sendParam(p, PARAM_GROUP.MIDI, idx, P_MIDI.CC_VAL, nv);
+        if (midiDeckOpen) renderMidiDeck();
+        return;
+      }
+      if (hit.kind === 'kcard') {
+        const sc = hit.scope;
+        if (state.kMode === 1) {
+          const arr = getBusFxArray(sc);
+          const f = sc < 0 && state.focusedFx >= 13 ? 0 : state.focusedFx;
+          const nv = Math.max(0, Math.min(255, (arr[f][hit.card] || 0) + delta * 2));
+          arr[f][hit.card] = nv;
+          transport.sendParam(sc, PARAM_GROUP.FX, f, hit.card, nv);
+          syncFxPillsDom(sc); renderBusFxCards(sc);
+        } else {
+          const ch = hit.card;
+          const nv = Math.max(0, Math.min(255, (state.ch[ch].level || 0) + delta * 2));
+          state.ch[ch].level = nv;
+          transport.sendParam(ch, PARAM_GROUP.STRIP, 0, P_STRIP.LEVEL, nv);
+          syncChannelStripDom(ch);
+        }
+      }
+    };
+    lcv.addEventListener('pointerdown', (e) => {
+      if (lcdClean) return;
+      const scr = lcdMode === 'auto' ? (state.sys.uiScreen || 0) : Number(lcdMode);
+      const pt = toLcd(e);
+      const hit = hitTestLcd(pt.x, pt.y, state, scr);
+      if (!hit) return;
+      if (hit.kind === 'bus') selectScope(hit.scope);
+      else if (hit.kind === 'fx') toggleFxCardOpen(hit.scope, hit.fx);
+      else if (hit.kind === 'midi-port') {
+        state.midi.activePort = hit.port;
+        transport.sendParam(SCOPE.SYS, PARAM_GROUP.MIDI, 0, P_MIDI.ACTIVE_PORT, hit.port);
+        if (midiDeckOpen) renderMidiDeck();
+      } else if (hit.kind === 'kcard' || hit.kind === 'midi-cc') {
+        lcdDrag = { hit, lastY: e.clientY };
+        lcv.setPointerCapture(e.pointerId);
+      }
+    });
+    lcv.addEventListener('pointermove', (e) => {
+      if (!lcdDrag) return;
+      const dy = lcdDrag.lastY - e.clientY;
+      if (Math.abs(dy) >= 2) {
+        nudgeCard(lcdDrag.hit, Math.round(dy));
+        lcdDrag.lastY = e.clientY;
+      }
+    });
+    lcv.addEventListener('pointerup', () => { lcdDrag = null; });
+    lcv.addEventListener('pointercancel', () => { lcdDrag = null; });
+    lcv.addEventListener('wheel', (e) => {
+      if (lcdClean) return;
+      const scr = lcdMode === 'auto' ? (state.sys.uiScreen || 0) : Number(lcdMode);
+      const pt = toLcd(e);
+      const hit = hitTestLcd(pt.x, pt.y, state, scr);
+      if (hit && (hit.kind === 'kcard' || hit.kind === 'midi-cc')) {
+        e.preventDefault();
+        nudgeCard(hit, e.deltaY < 0 ? 4 : -4);
+      }
+    }, { passive: false });
+  }
   document.querySelectorAll('#lcd-pane [data-lcd]').forEach((btn) => {
     btn.onclick = () => {
       lcdMode = btn.dataset.lcd === 'auto' ? 'auto' : Number(btn.dataset.lcd);

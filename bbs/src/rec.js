@@ -55,6 +55,11 @@ export function parseRecHeader(bytes) {
   return { sampleRate, mask, monoMask, numTracks, tap, frameBytes, trackNames, trackChannels, trackBits };
 }
 
+export function sanitizeTakePrefix(raw, fallback = 'sum1-stems') {
+  const s = String(raw || '').trim().replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+  return s || fallback;
+}
+
 export class RecDemuxer {
   constructor(header) {
     this.header = header;
@@ -64,6 +69,8 @@ export class RecDemuxer {
     this.trackChannels = header.trackChannels || Array.from({ length: this.numTracks }, () => 2);
     this.trackBytes = this.trackChannels.map((c) => c * 2);
     this.chunks = Array.from({ length: this.numTracks }, () => []);
+    this.trackPeaks = Array.from({ length: this.numTracks }, () => []);
+    this.trackMaxPeak = new Array(this.numTracks).fill(0);
     this.carry = new Uint8Array(0);
     this.totalFrames = 0;
     this.totalBytes = 0;
@@ -110,6 +117,15 @@ export class RecDemuxer {
         for (let t = 0; t < this.numTracks; t++) {
           this.chunks[t].push(out[t]);
         }
+      }
+      for (let t = 0; t < this.numTracks; t++) {
+        const last = this.chunks[t][this.chunks[t].length - 1];
+        const pk = measurePcmPeak(last, this.trackChannels[t]);
+        const v = Math.max(pk.l, pk.r);
+        if (v > this.trackMaxPeak[t]) this.trackMaxPeak[t] = v;
+        const arr = this.trackPeaks[t];
+        arr.push(v);
+        if (arr.length > 90) arr.shift();
       }
       this.totalFrames += frames;
       this.totalBytes += used;

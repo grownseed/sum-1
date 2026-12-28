@@ -39,10 +39,10 @@ import {
   verifyPacketCrc,
 } from '../bbs/src/protocol.js';
 import { Fm1Transport, bleMidiDecodePacket, bleMidiEncodeSysex, getTransportAvailability } from '../bbs/src/io.js';
-import { renderLcdCanvas } from '../bbs/src/lcd.js';
+import { hitTestLcd, renderLcdCanvas } from '../bbs/src/lcd.js';
 import {
   LiveAudioMonitor, REC_HEADER_BYTES, RecDemuxer, buildStoreZipParts, buildWavBlobParts,
-  crc32Update, formatRecStamp, levelToGainQ15, measureMixPeak, measurePcmPeak, parseRecHeader,
+  crc32Update, formatRecStamp, levelToGainQ15, measureMixPeak, measurePcmPeak, parseRecHeader, sanitizeTakePrefix,
 } from '../bbs/src/rec.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -771,7 +771,7 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
         assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === '+4dB' && o[4] === '#38ffc4'));
         assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === '-3dB' && o[4] === '#60e8ff'));
       }
-      assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === (boardId > 0 ? 'KBK:OUT HOLD:RST' : 'F#5:OUT HOLD:RST')));
+      assert.ok(ops.some((o) => o[0] === 'fill' && o[1] === 140 && o[2] === 151 && o[3] === 94 && o[4] === 15));
       for (const ep of [0, 1]) {
         st.kMode = 2;
         st.sys.editPage = ep;
@@ -1039,6 +1039,33 @@ assert.ok(swSrc.includes('./index.html'), 'Service worker must precache ./index.
   assert.equal(p80.vol, 180);
   assert.equal(p80.activeScene, -1);
   assert.equal(p80.blePeerName, '');
+}
+
+// Phase 6: hitTestLcd, sanitizeTakePrefix, RecDemuxer peak history, LiveAudioMonitor.getSpectrum
+{
+  const st = createDefaultState();
+  assert.deepEqual(hitTestLcd(50, 30, st, 0), { kind: 'bus', scope: -1 });
+  assert.deepEqual(hitTestLcd(20, 40, st, 0), { kind: 'fx', scope: -1, fx: 0 });
+  assert.deepEqual(hitTestLcd(50, 60, st, 0), { kind: 'bus', scope: 0 });
+  assert.deepEqual(hitTestLcd(25, 65, st, 0), { kind: 'fx', scope: 0, fx: 1 });
+  assert.deepEqual(hitTestLcd(20, 185, st, 0), { kind: 'kcard', card: 0, scope: -1 });
+  assert.deepEqual(hitTestLcd(150, 220, st, 0), { kind: 'kcard', card: 3, scope: -1 });
+  assert.deepEqual(hitTestLcd(10, 30, st, 3), { kind: 'midi-port', port: 0 });
+  assert.deepEqual(hitTestLcd(150, 70, st, 3), { kind: 'midi-cc', card: 1 });
+
+  assert.equal(sanitizeTakePrefix('  Set 1 / Dub!!  '), 'Set-1-Dub');
+  assert.equal(sanitizeTakePrefix('///'), 'sum1-stems');
+
+  const hdr = { sampleRate: 44100, mask: 1, monoMask: 0, numTracks: 1, tap: 'post', frameBytes: 4, trackNames: ['mst'], trackChannels: [2], trackBits: [0] };
+  const dm = new RecDemuxer(hdr);
+  const pcm = new Uint8Array(8);
+  new DataView(pcm.buffer).setInt16(0, 16384, true); // 128
+  dm.push(pcm);
+  assert.equal(dm.trackMaxPeak[0], 128);
+  assert.deepEqual(dm.trackPeaks[0], [128]);
+
+  const mon = new LiveAudioMonitor({ AudioContextCtor: null });
+  assert.equal(mon.getSpectrum(), null);
 }
 
 console.log(`PASS: SUM-1 BBS & protocol tests (gzip=${(gzBytes.length / 1024).toFixed(1)} kB)`);
