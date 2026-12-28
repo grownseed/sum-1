@@ -600,6 +600,7 @@ function handleIncomingPacket(pkt) {
       renderBusFxCards(SCOPE.MASTER);
       renderHeaderState();
       syncGloModalControls();
+      renderSceneBar();
       syncBusCollapseDom(SCOPE.MASTER);
       if (state.vocCh >= 0) renderChannelVocoder(state.vocCh);
       if (recDeckOpen) renderRecDeck();
@@ -848,11 +849,14 @@ function buildChannelStrips() {
         </div>
       </div>
 
-      <div class="bus-eq-row" id="eq-row-m">
-        <div class="in-cell"><label for="eq-lo-m">EQ Low <b id="eq-lo-val-m">0dB</b></label><input id="eq-lo-m" type="range" min="-12" max="12" value="0"></div>
-        <div class="in-cell"><label for="eq-md-m">EQ Mid <b id="eq-md-val-m">0dB</b></label><input id="eq-md-m" type="range" min="-12" max="12" value="0"></div>
-        <div class="in-cell"><label for="eq-fq-m">Mid Frq <b id="eq-fq-val-m">1.1K</b></label><input id="eq-fq-m" type="range" min="0" max="255" value="128"></div>
-        <div class="in-cell"><label for="eq-hi-m">EQ High <b id="eq-hi-val-m">0dB</b></label><input id="eq-hi-m" type="range" min="-12" max="12" value="0"></div>
+      <div class="eq-wrap">
+        <canvas id="eq-canvas-m" class="eq-canvas" width="600" height="112" title="Drag LO / MD / HI nodes · Double-click node to reset"></canvas>
+        <div class="bus-eq-row" id="eq-row-m">
+          <div class="in-cell"><label for="eq-lo-m">EQ Low <b id="eq-lo-val-m">0dB</b></label><input id="eq-lo-m" type="range" min="-12" max="12" value="0"></div>
+          <div class="in-cell"><label for="eq-md-m">EQ Mid <b id="eq-md-val-m">0dB</b></label><input id="eq-md-m" type="range" min="-12" max="12" value="0"></div>
+          <div class="in-cell"><label for="eq-fq-m">Mid Frq <b id="eq-fq-val-m">1.1K</b></label><input id="eq-fq-m" type="range" min="0" max="255" value="128"></div>
+          <div class="in-cell"><label for="eq-hi-m">EQ High <b id="eq-hi-val-m">0dB</b></label><input id="eq-hi-m" type="range" min="-12" max="12" value="0"></div>
+        </div>
       </div>
 
       <div class="bus-eq-row duck-row" id="mst-duck-row">
@@ -977,11 +981,14 @@ function buildChannelStrips() {
 
         <div id="voc-slot-${i}" class="bus-voc-slot hidden"></div>
 
-        <div class="bus-eq-row" id="eq-row-${i}">
-          <div class="in-cell"><label for="eq-lo-${i}">EQ Low <b id="eq-lo-val-${i}">0dB</b></label><input id="eq-lo-${i}" type="range" min="-12" max="12" value="0"></div>
-          <div class="in-cell"><label for="eq-md-${i}">EQ Mid <b id="eq-md-val-${i}">0dB</b></label><input id="eq-md-${i}" type="range" min="-12" max="12" value="0"></div>
-          <div class="in-cell"><label for="eq-fq-${i}">Mid Frq <b id="eq-fq-val-${i}">1.1K</b></label><input id="eq-fq-${i}" type="range" min="0" max="255" value="128"></div>
-          <div class="in-cell"><label for="eq-hi-${i}">EQ High <b id="eq-hi-val-${i}">0dB</b></label><input id="eq-hi-${i}" type="range" min="-12" max="12" value="0"></div>
+        <div class="eq-wrap">
+          <canvas id="eq-canvas-${i}" class="eq-canvas" width="600" height="112" title="Drag LO / MD / HI nodes · Double-click node to reset"></canvas>
+          <div class="bus-eq-row" id="eq-row-${i}">
+            <div class="in-cell"><label for="eq-lo-${i}">EQ Low <b id="eq-lo-val-${i}">0dB</b></label><input id="eq-lo-${i}" type="range" min="-12" max="12" value="0"></div>
+            <div class="in-cell"><label for="eq-md-${i}">EQ Mid <b id="eq-md-val-${i}">0dB</b></label><input id="eq-md-${i}" type="range" min="-12" max="12" value="0"></div>
+            <div class="in-cell"><label for="eq-fq-${i}">Mid Frq <b id="eq-fq-val-${i}">1.1K</b></label><input id="eq-fq-${i}" type="range" min="0" max="255" value="128"></div>
+            <div class="in-cell"><label for="eq-hi-${i}">EQ High <b id="eq-hi-val-${i}">0dB</b></label><input id="eq-hi-${i}" type="range" min="-12" max="12" value="0"></div>
+          </div>
         </div>
 
         <div class="bus-fx-section" id="fx-sec-${i}">
@@ -1046,7 +1053,499 @@ function buildChannelStrips() {
   };
 
   buildConsoleDeck();
+  wireEqCanvases();
+  renderSceneBar();
   syncAllBusCollapse();
+}
+
+// ---- Draggable 3-Band EQ Canvas (with live AnalyserNode FFT backdrop) ----
+const EQ_LOG_MIN = Math.log10(20);
+const EQ_LOG_MAX = Math.log10(20000);
+function freqToX(f, w) { return ((Math.log10(Math.max(20, Math.min(20000, f))) - EQ_LOG_MIN) / (EQ_LOG_MAX - EQ_LOG_MIN)) * w; }
+function xToFreq(x, w) { return Math.pow(10, EQ_LOG_MIN + Math.max(0, Math.min(1, x / Math.max(1, w))) * (EQ_LOG_MAX - EQ_LOG_MIN)); }
+function eqFrqByteToHz(b) { return 250 * Math.pow(16, Math.max(0, Math.min(255, b)) / 255); }
+function hzToEqFrqByte(hz) { return Math.max(0, Math.min(255, Math.round((Math.log(Math.max(250, Math.min(4000, hz)) / 250) / Math.log(16)) * 255))); }
+function eqMagDb(eq, f) {
+  const wl = 1 / (1 + Math.pow(f / 160, 2));
+  const wh = 1 / (1 + Math.pow(3500 / f, 2));
+  const mc = eqFrqByteToHz(eq.frq);
+  const oct = Math.log2(f / mc);
+  const wm = Math.exp(-oct * oct * 1.8);
+  return Math.max(-15, Math.min(15, eq.low * wl + eq.mid * wm + eq.hi * wh));
+}
+
+function drawEqCanvas(scope) {
+  const cv = $(`eq-canvas-${busPrefix(scope)}`);
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  const w = cv.width, h = cv.height, padY = 12, midY = h / 2, span = midY - padY;
+  const eq = scope < 0 ? state.master.eq : state.ch[scope].eq;
+  const dbY = (db) => midY - (db / 12) * span;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#070d12';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle log frequency grid
+  ctx.strokeStyle = '#132628';
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#4e7378';
+  ctx.font = '10px monospace';
+  for (const f of [50, 100, 250, 500, 1000, 2000, 4000, 8000, 16000]) {
+    const x = Math.round(freqToX(f, w)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    ctx.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x + 3, h - 4);
+  }
+  ctx.strokeStyle = '#1e3a3d';
+  ctx.beginPath(); ctx.moveTo(0, midY + 0.5); ctx.lineTo(w, midY + 0.5); ctx.stroke();
+  for (const db of [-12, -6, 6, 12]) {
+    const y = Math.round(dbY(db)) + 0.5;
+    ctx.strokeStyle = '#112224';
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  // Live Web Audio FFT backdrop when monitoring this bus
+  const targetBit = scope < 0 ? 0 : scope + 1;
+  const bins = (monBit === targetBit) ? audioMon.getSpectrum() : null;
+  if (bins && bins.length > 0) {
+    const sr = audioMon.sampleRate || 44100;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (let i = 1; i < bins.length; i++) {
+      const f = (i * sr) / (bins.length * 2);
+      if (f < 20 || f > 20000) continue;
+      const x = freqToX(f, w);
+      const y = h - (bins[i] / 255) * (h - 6);
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(56,232,184,0.13)';
+    ctx.fill();
+  }
+
+  // Response curve
+  ctx.beginPath();
+  for (let x = 0; x <= w; x += 4) {
+    const y = dbY(eqMagDb(eq, xToFreq(x, w)));
+    if (x === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = (eq.low || eq.mid || eq.hi) ? '#38e8b8' : '#4a7a78';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Fill to 0 dB
+  ctx.lineTo(w, midY);
+  ctx.lineTo(0, midY);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(56,232,184,0.12)';
+  ctx.fill();
+
+  // 3 draggable nodes: LO (120 Hz), MD (eq.frq), HI (4500 Hz)
+  const nodes = [
+    { lbl: 'L', x: freqToX(120, w), y: dbY(eq.low), col: eq.low > 0 ? '#38e8b8' : (eq.low < 0 ? '#38bdf8' : '#9bb6b1') },
+    { lbl: 'M', x: freqToX(eqFrqByteToHz(eq.frq), w), y: dbY(eq.mid), col: eq.mid > 0 ? '#38e8b8' : (eq.mid < 0 ? '#38bdf8' : '#ffb400') },
+    { lbl: 'H', x: freqToX(4500, w), y: dbY(eq.hi), col: eq.hi > 0 ? '#38e8b8' : (eq.hi < 0 ? '#38bdf8' : '#9bb6b1') },
+  ];
+  for (const n of nodes) {
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#0a141a';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = n.col;
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(n.lbl, n.x, n.y);
+  }
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+}
+
+function wireEqCanvases() {
+  for (const scope of [SCOPE.MASTER, 0, 1, 2, 3]) {
+    const cv = $(`eq-canvas-${busPrefix(scope)}`);
+    if (!cv) continue;
+    let dragBand = null;
+    const getPt = (e) => {
+      const r = cv.getBoundingClientRect();
+      return { x: ((e.clientX - r.left) / Math.max(1, r.width)) * cv.width, y: ((e.clientY - r.top) / Math.max(1, r.height)) * cv.height };
+    };
+    const eqObj = () => (scope < 0 ? state.master.eq : state.ch[scope].eq);
+    const applyBand = (band, pt, fin) => {
+      const eq = eqObj();
+      const midY = cv.height / 2, span = midY - 12;
+      const db = Math.max(-12, Math.min(12, Math.round(((midY - pt.y) / span) * 12)));
+      if (band === 'L') {
+        eq.low = db;
+        sendParamThrottled(`eq-lo-${scope}`, scope, PARAM_GROUP.EQ, 0, P_EQ.LOW, db, fin);
+      } else if (band === 'H') {
+        eq.hi = db;
+        sendParamThrottled(`eq-hi-${scope}`, scope, PARAM_GROUP.EQ, 0, P_EQ.HI, db, fin);
+      } else if (band === 'M') {
+        const fq = hzToEqFrqByte(xToFreq(pt.x, cv.width));
+        eq.mid = db; eq.frq = fq;
+        sendParamThrottled(`eq-md-${scope}`, scope, PARAM_GROUP.EQ, 0, P_EQ.MID, db, fin);
+        sendParamThrottled(`eq-fq-${scope}`, scope, PARAM_GROUP.EQ, 0, P_EQ.FRQ, fq, fin);
+      }
+      markDirtyLocal();
+      if (scope < 0) syncMasterStripDom(); else syncChannelStripDom(scope);
+    };
+    cv.addEventListener('pointerdown', (e) => {
+      const pt = getPt(e);
+      const eq = eqObj();
+      const midY = cv.height / 2, span = midY - 12;
+      const pts = [
+        ['L', freqToX(120, cv.width), midY - (eq.low / 12) * span],
+        ['M', freqToX(eqFrqByteToHz(eq.frq), cv.width), midY - (eq.mid / 12) * span],
+        ['H', freqToX(4500, cv.width), midY - (eq.hi / 12) * span],
+      ];
+      pts.sort((a, b) => Math.hypot(a[1] - pt.x, a[2] - pt.y) - Math.hypot(b[1] - pt.x, b[2] - pt.y));
+      dragBand = pts[0][0];
+      pushUndoSnapshot();
+      cv.setPointerCapture(e.pointerId);
+      applyBand(dragBand, pt, false);
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!dragBand) return;
+      applyBand(dragBand, getPt(e), false);
+    });
+    const end = (e) => {
+      if (!dragBand) return;
+      applyBand(dragBand, getPt(e), true);
+      dragBand = null;
+    };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+    cv.addEventListener('dblclick', (e) => {
+      const pt = getPt(e);
+      const eq = eqObj();
+      const dL = Math.abs(pt.x - freqToX(120, cv.width));
+      const dM = Math.abs(pt.x - freqToX(eqFrqByteToHz(eq.frq), cv.width));
+      const dH = Math.abs(pt.x - freqToX(4500, cv.width));
+      pushUndoSnapshot();
+      if (dL <= dM && dL <= dH) {
+        eq.low = 0; transport.sendParam(scope, PARAM_GROUP.EQ, 0, P_EQ.LOW, 0);
+      } else if (dH <= dM) {
+        eq.hi = 0; transport.sendParam(scope, PARAM_GROUP.EQ, 0, P_EQ.HI, 0);
+      } else {
+        eq.mid = 0; eq.frq = 128;
+        transport.sendParam(scope, PARAM_GROUP.EQ, 0, P_EQ.MID, 0);
+        transport.sendParam(scope, PARAM_GROUP.EQ, 0, P_EQ.FRQ, 128);
+      }
+      markDirtyLocal();
+      if (scope < 0) syncMasterStripDom(); else syncChannelStripDom(scope);
+    });
+    drawEqCanvas(scope);
+  }
+}
+
+// ---- Undo/Redo, A/B Compare & Hardware/Browser Scene Bar ----
+const undoStack = [];
+const redoStack = [];
+let lastUndoPushMs = 0;
+let abSlot = null;
+let abActive = false;
+let brScenes = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem('sum1_br_scenes') || 'null');
+    if (Array.isArray(raw) && raw.length === 6) return raw;
+  } catch {}
+  return Array.from({ length: 6 }, (_, i) => ({ name: `B${i + 1}`, data: null }));
+})();
+
+function saveBrScenes() { try { localStorage.setItem('sum1_br_scenes', JSON.stringify(brScenes)); } catch {} }
+function captureMixSnapshot() {
+  return JSON.parse(JSON.stringify({
+    master: {
+      trim: state.master.trim, pan: state.master.pan, mute: state.master.mute,
+      lim: state.master.lim, mono: state.master.mono, fxBypass: state.master.fxBypass,
+      songRoot: state.master.songRoot, songScale: state.master.songScale,
+      eq: state.master.eq, duck: state.master.duck, fx: state.master.fx,
+    },
+    ch: state.ch.map((c) => ({
+      level: c.level, pan: c.pan, mute: c.mute, solo: c.solo, fxBypass: c.fxBypass,
+      preDb: c.preDb, inMode: c.inMode, phaseInv: c.phaseInv, lowCut: c.lowCut,
+      eq: c.eq, fx: c.fx,
+    })),
+  }));
+}
+
+function applyMixSnapshot(snap, send = true) {
+  if (!snap || !snap.master || !Array.isArray(snap.ch)) return;
+  const sm = snap.master, m = state.master;
+  Object.assign(m, {
+    trim: sm.trim ?? m.trim, pan: sm.pan ?? m.pan, mute: Boolean(sm.mute),
+    lim: sm.lim ?? m.lim, mono: Boolean(sm.mono), fxBypass: Boolean(sm.fxBypass),
+    songRoot: sm.songRoot ?? m.songRoot, songScale: sm.songScale ?? m.songScale,
+    eq: sm.eq ? { ...sm.eq } : m.eq, duck: sm.duck ? { ...sm.duck } : m.duck,
+    fx: sm.fx ? sm.fx.map((r) => [...r]) : m.fx,
+  });
+  if (send) {
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MST_TRIM, m.trim);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.PAN, m.pan);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MUTE, m.mute ? 1 : 0);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MST_LIM, m.lim);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MST_MONO, m.mono ? 1 : 0);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.FX_BYP, m.fxBypass ? 1 : 0);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MST_ROOT, m.songRoot);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MST_SCALE, m.songScale);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.EQ, 0, P_EQ.LOW, m.eq.low);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.EQ, 0, P_EQ.MID, m.eq.mid);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.EQ, 0, P_EQ.FRQ, m.eq.frq);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.EQ, 0, P_EQ.HI, m.eq.hi);
+    m.fx.forEach((row, f) => row.forEach((v, p) => transport.sendParam(SCOPE.MASTER, PARAM_GROUP.FX, f, p, v)));
+  }
+  for (let i = 0; i < 4; i++) {
+    const sc = snap.ch[i]; if (!sc) continue;
+    const c = state.ch[i];
+    Object.assign(c, {
+      level: sc.level ?? c.level, pan: sc.pan ?? c.pan, mute: Boolean(sc.mute), solo: Boolean(sc.solo),
+      fxBypass: Boolean(sc.fxBypass), preDb: sc.preDb ?? c.preDb, inMode: sc.inMode ?? c.inMode,
+      phaseInv: Boolean(sc.phaseInv), lowCut: sc.lowCut ?? c.lowCut,
+      eq: sc.eq ? { ...sc.eq } : c.eq, fx: sc.fx ? sc.fx.map((r) => [...r]) : c.fx,
+    });
+    if (send) {
+      transport.sendParam(i, PARAM_GROUP.STRIP, 0, P_STRIP.LEVEL, c.level);
+      transport.sendParam(i, PARAM_GROUP.STRIP, 0, P_STRIP.PAN, c.pan);
+      transport.sendParam(i, PARAM_GROUP.STRIP, 0, P_STRIP.MUTE, c.mute ? 1 : 0);
+      transport.sendParam(i, PARAM_GROUP.STRIP, 0, P_STRIP.SOLO, c.solo ? 1 : 0);
+      transport.sendParam(i, PARAM_GROUP.STRIP, 0, P_STRIP.FX_BYP, c.fxBypass ? 1 : 0);
+      transport.sendParam(i, PARAM_GROUP.EQ, 0, P_EQ.LOW, c.eq.low);
+      transport.sendParam(i, PARAM_GROUP.EQ, 0, P_EQ.MID, c.eq.mid);
+      transport.sendParam(i, PARAM_GROUP.EQ, 0, P_EQ.FRQ, c.eq.frq);
+      transport.sendParam(i, PARAM_GROUP.EQ, 0, P_EQ.HI, c.eq.hi);
+      c.fx.forEach((row, f) => row.forEach((v, p) => transport.sendParam(i, PARAM_GROUP.FX, f, p, v)));
+    }
+    syncChannelStripDom(i); syncFxPillsDom(i); renderBusFxCards(i);
+  }
+  syncMasterStripDom(); syncFxPillsDom(SCOPE.MASTER); renderBusFxCards(SCOPE.MASTER); renderHeaderState();
+  markDirtyLocal();
+}
+
+function pushUndoSnapshot() {
+  const now = Date.now();
+  if (now - lastUndoPushMs < 350) return;
+  lastUndoPushMs = now;
+  undoStack.push(captureMixSnapshot());
+  if (undoStack.length > 30) undoStack.shift();
+  redoStack.length = 0;
+  renderSceneBar();
+}
+
+function doUndo() {
+  if (!undoStack.length) return;
+  redoStack.push(captureMixSnapshot());
+  applyMixSnapshot(undoStack.pop(), true);
+  renderSceneBar();
+  showToast('Undo');
+}
+
+function doRedo() {
+  if (!redoStack.length) return;
+  undoStack.push(captureMixSnapshot());
+  applyMixSnapshot(redoStack.pop(), true);
+  renderSceneBar();
+  showToast('Redo');
+}
+
+function renderSceneBar() {
+  const bar = $('scene-bar');
+  if (!bar) return;
+  const scs = state.scenes || [{ valid: false }, { valid: false }];
+  bar.innerHTML = `
+    <span class="grp-lbl" style="color:var(--amber)">HW</span>
+    ${[0, 1].map((s) => {
+      const v = Boolean(scs[s]?.valid);
+      const act = state.activeScene === s;
+      return `<button class="sc-btn${v ? ' saved' : ''}${act ? ' active' : ''}" id="hw-sc-${s}" title="Click: recall · Shift+Click / Hold: save · Alt+Click: clear">SC ${s + 1}${v ? '' : ' \u00B7'}</button>`;
+    }).join('')}
+    <span class="grp-sep"></span>
+    <span class="grp-lbl" style="color:var(--cyan)">Local</span>
+    ${brScenes.map((b, i) => `<button class="sc-btn${b.data ? ' br-saved' : ''}" id="br-sc-${i}" title="Click: recall · Shift+Click: save · Dbl-click: rename">${b.name}</button>`).join('')}
+    <span class="grp-sep"></span>
+    <button class="sc-btn${abActive ? ' ab-on' : ''}" id="btn-ab" title="A/B Compare current mix vs saved slot">${abSlot ? (abActive ? 'A/B: B' : 'A/B: A') : 'A/B Set'}</button>
+    <button class="sc-btn" id="btn-undo" ${undoStack.length ? '' : 'disabled'} title="Undo [Ctrl+Z]">&#8630;</button>
+    <button class="sc-btn" id="btn-redo" ${redoStack.length ? '' : 'disabled'} title="Redo [Ctrl+Y]">&#8631;</button>
+  `;
+  [0, 1].forEach((s) => {
+    const btn = $(`hw-sc-${s}`);
+    if (!btn) return;
+    let holdT = null, held = false;
+    btn.addEventListener('pointerdown', () => {
+      held = false;
+      holdT = setTimeout(() => {
+        held = true;
+        pushUndoSnapshot();
+        transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 1);
+        showToast(`Stored HW Scene ${s + 1}`);
+      }, 500);
+    });
+    const clr = () => { clearTimeout(holdT); holdT = null; };
+    btn.addEventListener('pointerup', clr);
+    btn.addEventListener('pointerleave', clr);
+    btn.onclick = (e) => {
+      if (held) { held = false; return; }
+      if (e.altKey) {
+        transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 2);
+        showToast(`Cleared HW Scene ${s + 1}`);
+      } else if (e.shiftKey) {
+        transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 1);
+        showToast(`Stored HW Scene ${s + 1}`);
+      } else if (scs[s]?.valid) {
+        pushUndoSnapshot();
+        transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 0);
+        showToast(`Recalled HW Scene ${s + 1}`);
+      } else {
+        transport.sendParam(SCOPE.MASTER, PARAM_GROUP.ACTION, s, P_ACT.SCENE, 1);
+        showToast(`Stored HW Scene ${s + 1}`);
+      }
+    };
+  });
+  brScenes.forEach((b, i) => {
+    const btn = $(`br-sc-${i}`);
+    if (!btn) return;
+    btn.onclick = (e) => {
+      if (e.shiftKey || !b.data) {
+        b.data = captureMixSnapshot();
+        saveBrScenes();
+        renderSceneBar();
+        showToast(`Saved ${b.name}`);
+      } else {
+        pushUndoSnapshot();
+        applyMixSnapshot(b.data, true);
+        showToast(`Recalled ${b.name}`);
+      }
+    };
+    btn.ondblclick = (e) => {
+      e.preventDefault();
+      const nm = window.prompt('Rename browser scene:', b.name);
+      if (nm === null) return;
+      b.name = nm.trim().slice(0, 10) || `B${i + 1}`;
+      saveBrScenes();
+      renderSceneBar();
+    };
+  });
+  $('btn-ab').onclick = () => {
+    const cur = captureMixSnapshot();
+    if (!abSlot) {
+      abSlot = cur; abActive = false; showToast('A/B snapshot stored');
+    } else {
+      const target = abSlot; abSlot = cur; abActive = !abActive;
+      applyMixSnapshot(target, true);
+      showToast(abActive ? 'A/B: B' : 'A/B: A');
+    }
+    renderSceneBar();
+  };
+  $('btn-undo').onclick = doUndo;
+  $('btn-redo').onclick = doRedo;
+}
+
+// ---- Performance X/Y Pad Deck ----
+let xyDeckOpen = false;
+let xyLatch = false;
+let xyX = 0, xyY = 0;
+let xyPreset = 'mst-flt';
+const XY_PRESETS = {
+  'mst-flt': { label: 'Master LPF \u2194 HPF', x: { sc: -1, fx: 0, p: 0, name: 'MST LPF AMT' }, y: { sc: -1, fx: 1, p: 0, name: 'MST HPF AMT' } },
+  'mst-echo': { label: 'Master Echo Snd \u00D7 Fbk', x: { sc: -1, fx: 8, p: 0, name: 'MST ECHO SND' }, y: { sc: -1, fx: 8, p: 2, name: 'MST ECHO FBK' } },
+  'mst-rev': { label: 'Master Reverb Snd \u00D7 Dec', x: { sc: -1, fx: 9, p: 0, name: 'MST REV SND' }, y: { sc: -1, fx: 9, p: 1, name: 'MST REV DEC' } },
+  'mst-stut': { label: 'Master Stutter Div \u00D7 Pit', x: { sc: -1, fx: 12, p: 1, name: 'MST STUT DIV', amtOn: true }, y: { sc: -1, fx: 12, p: 2, name: 'MST STUT PIT', amtOn: true } },
+  'ch-drv': { label: 'Selected Ch Drive \u00D7 LPF', x: { sc: 'sel', fx: 3, p: 0, name: 'CH DRIVE AMT' }, y: { sc: 'sel', fx: 0, p: 0, name: 'CH LPF AMT' } },
+};
+
+function renderXyDeck() {
+  const host = $('xy-deck');
+  if (!host) return;
+  host.classList.toggle('hidden', !xyDeckOpen);
+  $('btn-xy-deck')?.classList.toggle('active', xyDeckOpen);
+  if (!xyDeckOpen) return;
+  const pr = XY_PRESETS[xyPreset] || XY_PRESETS['mst-flt'];
+  host.innerHTML = `
+    <div class="row" style="justify-content:space-between">
+      <strong style="color:var(--cyan)">Performance X/Y Pad</strong>
+      <div class="row">
+        <select id="xy-preset">${Object.entries(XY_PRESETS).map(([k, v]) => `<option value="${k}"${k === xyPreset ? ' selected' : ''}>${v.label}</option>`).join('')}</select>
+        <button id="xy-mode" class="mini-btn${xyLatch ? ' active' : ''}">${xyLatch ? 'Latch' : 'Momentary'}</button>
+        <button id="xy-zero" class="mini-btn">Zero</button>
+      </div>
+    </div>
+    <div class="xy-layout">
+      <canvas id="xy-canvas" width="520" height="180"></canvas>
+      <div class="xy-side">
+        <div class="muted">X: <b id="xy-xlbl" style="color:var(--mint)">${pr.x.name}</b> <span id="xy-xval">0%</span></div>
+        <div class="muted">Y: <b id="xy-ylbl" style="color:var(--amber)">${pr.y.name}</b> <span id="xy-yval">0%</span></div>
+        <div class="muted">Drag anywhere on the pad. Momentary springs back to 0 on release.</div>
+      </div>
+    </div>
+  `;
+  const applyXy = (nx, ny, fin) => {
+    xyX = Math.max(0, Math.min(1, nx));
+    xyY = Math.max(0, Math.min(1, ny));
+    const vx = Math.round(xyX * 255), vy = Math.round(xyY * 255);
+    const resolveSc = (s) => (s === 'sel' ? state.selectedScope : s);
+    const sx = resolveSc(pr.x.sc), sy = resolveSc(pr.y.sc);
+    const sendOne = (tag, sc, cfg, v) => {
+      const arr = getBusFxArray(sc);
+      if (!arr[cfg.fx]) return;
+      if (cfg.amtOn) {
+        arr[cfg.fx][0] = (v > 0 || (xyX + xyY) > 0.04) ? Math.max(arr[cfg.fx][0], 200) : 0;
+        transport.sendParam(sc, PARAM_GROUP.FX, cfg.fx, 0, arr[cfg.fx][0]);
+      }
+      arr[cfg.fx][cfg.p] = v;
+      sendParamThrottled(`xy-${tag}`, sc, PARAM_GROUP.FX, cfg.fx, cfg.p, v, fin);
+      syncFxPillsDom(sc);
+    };
+    sendOne('x', sx, pr.x, vx);
+    sendOne('y', sy, pr.y, vy);
+    if ($('xy-xval')) $('xy-xval').textContent = `${Math.round(xyX * 100)}%`;
+    if ($('xy-yval')) $('xy-yval').textContent = `${Math.round(xyY * 100)}%`;
+    drawXyCanvas();
+  };
+  const drawXyCanvas = () => {
+    const cv = $('xy-canvas'); if (!cv) return;
+    const ctx = cv.getContext('2d'); if (!ctx) return;
+    const w = cv.width, h = cv.height;
+    ctx.fillStyle = '#060b10'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#142a34'; ctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      ctx.beginPath(); ctx.moveTo((w * i) / 4, 0); ctx.lineTo((w * i) / 4, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, (h * i) / 4); ctx.lineTo(w, (h * i) / 4); ctx.stroke();
+    }
+    const cx = xyX * w, cy = (1 - xyY) * h;
+    ctx.strokeStyle = 'rgba(56,232,184,0.45)';
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,180,0,0.45)';
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(56,189,248,0.28)'; ctx.fill();
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.stroke();
+  };
+  const cv = $('xy-canvas');
+  let down = false;
+  const pt = (e) => {
+    const r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / Math.max(1, r.width), y: 1 - (e.clientY - r.top) / Math.max(1, r.height) };
+  };
+  cv.addEventListener('pointerdown', (e) => { down = true; cv.setPointerCapture(e.pointerId); const p = pt(e); applyXy(p.x, p.y, false); });
+  cv.addEventListener('pointermove', (e) => { if (!down) return; const p = pt(e); applyXy(p.x, p.y, false); });
+  const end = (e) => {
+    if (!down) return;
+    down = false;
+    if (!xyLatch) applyXy(0, 0, true);
+    else { const p = pt(e); applyXy(p.x, p.y, true); }
+  };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+  $('xy-preset').onchange = (e) => { xyPreset = e.target.value; renderXyDeck(); };
+  $('xy-mode').onclick = () => { xyLatch = !xyLatch; renderXyDeck(); };
+  $('xy-zero').onclick = () => applyXy(0, 0, true);
+  drawXyCanvas();
 }
 
 const DSP_CHAIN_ORDER_CH = [15, 13, 14, 0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 8, 9];
@@ -1313,6 +1812,7 @@ function wireRangeDrag(el, key, onVal, defaultVal = undefined) {
     draggingKey = key;
     dragStartVal = Number(el.value);
     dragStartX = e.clientX;
+    if (typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
   });
   const endDrag = () => {
     if (draggingKey === key) {
@@ -2340,6 +2840,18 @@ function syncGloModalControls() {
   if ($('glo-ble-en')) $('glo-ble-en').classList.toggle('active', state.sys.bleEnabled);
   if ($('glo-midi-clk')) $('glo-midi-clk').value = String(state.sys.midiClkMode ?? (state.sys.midiClkOn ? 1 : 0));
   if ($('glo-dac-out')) $('glo-dac-out').classList.toggle('active', state.master.dacEnabled);
+  if ($('glo-scn-glide')) $('glo-scn-glide').value = String(state.sys.sceneGlide || 0);
+  if ($('glo-pad-led')) $('glo-pad-led').value = String(state.sys.padLedLevel || 0);
+  const plw = $('glo-pad-led-wrap');
+  if (plw) plw.classList.toggle('hidden', state.sys.boardId === 0);
+  const bp = $('glo-ble-peer');
+  if (bp) {
+    if (state.sys.bleIsCentral && state.sys.bleConnected) bp.textContent = `${state.sys.blePeerName || 'Connected'} (CTR)`;
+    else if (state.sys.bleHasLast && state.sys.blePeerName) bp.textContent = `Last: ${state.sys.blePeerName}`;
+    else bp.textContent = state.sys.bleConnected ? 'Peripheral' : 'None';
+  }
+  const bf = $('glo-ble-forget');
+  if (bf) bf.disabled = !state.sys.bleHasLast;
 }
 
 function renderSysDiagTable() {
@@ -2477,6 +2989,9 @@ function updateMetersLoop() {
       $('cclip-m')?.classList.toggle('hidden', !state.master.clip);
     }
 
+    if (monBit >= 0) {
+      drawEqCanvas(monBit === 0 ? SCOPE.MASTER : monBit - 1);
+    }
     if (viewMode !== 'bbs') {
       renderLcdCanvas($('lcd-canvas'), state, dispPeaks, {
         mode: lcdMode,
@@ -3549,6 +4064,10 @@ function wireStaticControls() {
     if (!midiDeckOpen) releaseAllMidiNotes();
     renderMidiDeck();
   };
+  $('btn-xy-deck')?.addEventListener('click', () => {
+    xyDeckOpen = !xyDeckOpen;
+    renderXyDeck();
+  });
   $('btn-rec-deck').onclick = () => {
     recDeckOpen = !recDeckOpen;
     if (recDeckOpen && !recMaskTouched && !recActive) syncSmartRecMask();
@@ -3702,6 +4221,26 @@ function wireStaticControls() {
     syncMasterBadgesOnly();
     transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MST_DAC, state.master.dacEnabled ? 1 : 0);
   };
+  $('glo-scn-glide')?.addEventListener('change', (e) => {
+    const v = Math.max(0, Math.min(2, Number(e.target.value) | 0));
+    state.sys.sceneGlide = v;
+    markDirtyLocal();
+    transport.sendParam(SCOPE.SYS, PARAM_GROUP.GLO, 0, P_GLO.SCN_GLIDE, v);
+  });
+  $('glo-pad-led')?.addEventListener('change', (e) => {
+    const v = Math.max(0, Math.min(3, Number(e.target.value) | 0));
+    state.sys.padLedLevel = v;
+    markDirtyLocal();
+    transport.sendParam(SCOPE.SYS, PARAM_GROUP.GLO, 0, P_GLO.PAD_LED, v);
+  });
+  $('glo-ble-forget')?.addEventListener('click', () => {
+    state.sys.bleHasLast = false;
+    state.sys.bleSelLast = false;
+    state.sys.blePeerName = '';
+    syncGloModalControls();
+    transport.sendParam(SCOPE.SYS, PARAM_GROUP.GLO, 0, P_GLO.BLE_FORGET, 1);
+    showToast('Cleared remembered BLE controller');
+  });
 
   // Snapshot Export / Import JSON (Mixer + Quick Scenes/Master + 4-port MIDI profiles)
   $('btn-snap-export').onclick = () => {
@@ -3958,6 +4497,16 @@ function wireStaticControls() {
       $('btn-save')?.click();
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.matches('input,select,textarea')) {
+      e.preventDefault();
+      if (e.shiftKey) doRedo(); else doUndo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !e.target.matches('input,select,textarea')) {
+      e.preventDefault();
+      doRedo();
+      return;
+    }
     if (e.key === 'Escape') {
       if (lcdClean) {
         lcdClean = false;
@@ -3974,11 +4523,18 @@ function wireStaticControls() {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.shiftKey && ['!', '@', '#', '$'].includes(e.key)) {
+      const ci = ['!', '@', '#', '$'].indexOf(e.key);
+      $(`ch-mute-${ci}`)?.click();
+      return;
+    }
     if (e.code === 'Space') {
       e.preventDefault();
       $('btn-clk-play')?.click();
       return;
     }
+    if (e.key === '[') { setBpm(state.master.bpm - 1); return; }
+    if (e.key === ']') { setBpm(state.master.bpm + 1); return; }
     if (state.vocCh >= 0 && !hasOpenModal() && !e.repeat) {
       const vk = VOC_QWERTY[e.key.toLowerCase()];
       if (vk !== undefined) {
@@ -3987,11 +4543,24 @@ function wireStaticControls() {
         return;
       }
     }
-    if (state.vocCh < 0 && e.key.toLowerCase() === 't') {
+    const lk = e.key.toLowerCase();
+    if (lk === 'm') {
+      $(state.selectedScope < 0 ? 'mst-mute' : `ch-mute-${state.selectedScope}`)?.click();
+      return;
+    }
+    if (lk === 's' && state.selectedScope >= 0) {
+      $(`ch-solo-${state.selectedScope}`)?.click();
+      return;
+    }
+    if (lk === 'b') {
+      $(state.selectedScope < 0 ? 'mst-fxbyp' : `ch-fxbyp-${state.selectedScope}`)?.click();
+      return;
+    }
+    if (state.vocCh < 0 && lk === 't') {
       $('btn-tap')?.click();
       return;
     }
-    if (e.key.toLowerCase() === 'l') {
+    if (lk === 'l') {
       const order = ['bbs', 'both', 'lcd'];
       setViewMode(order[(order.indexOf(viewMode) + 1) % order.length]);
       return;
@@ -4011,6 +4580,20 @@ function boot() {
   buildChannelStrips();
   wireStaticControls();
   renderHeaderState();
+  const docsBody = $('docs-body');
+  if (docsBody && !docsBody.querySelector('#bbs-kbd-tbl')) {
+    const s = document.createElement('section');
+    s.id = 'bbs-kbd-tbl';
+    s.innerHTML = '<h2>BBS Keyboard Shortcuts</h2><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>'
+      + '<tr><td><code>0</code>–<code>4</code></td><td>Select Master / CH1–CH4</td></tr>'
+      + '<tr><td><code>Shift+1</code>–<code>4</code></td><td>Direct mute CH1–CH4</td></tr>'
+      + '<tr><td><code>M</code> / <code>S</code> / <code>B</code></td><td>Mute / Solo / FX Bypass selected bus</td></tr>'
+      + '<tr><td><code>Space</code> / <code>T</code> / <code>[</code> <code>]</code></td><td>Clock Play/Stop / Tap Tempo / BPM &minus;1/+1</td></tr>'
+      + '<tr><td><code>Ctrl+Z</code> / <code>Ctrl+Y</code> / <code>Ctrl+S</code></td><td>Undo / Redo / Save to flash</td></tr>'
+      + '<tr><td><code>L</code> / <code>?</code> / <code>Esc</code></td><td>Cycle BBS/Both/LCD / Guide / Close</td></tr>'
+      + '</tbody></table>';
+    docsBody.prepend(s);
+  }
   const qp = new URLSearchParams(location.search);
   const qScr = { mixer: 0, tech: 1, glo: 2, midi: 3 }[String(qp.get('screen') || '').toLowerCase()];
   if (qScr !== undefined) lcdMode = qScr;

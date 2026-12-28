@@ -323,6 +323,8 @@ export class LiveAudioMonitor {
     this.minChunkFrames = opts.minChunkFrames ?? 1024;
     this.AudioContextCtor = opts.AudioContextCtor || null;
     this.ctx = null;
+    this.analyser = null;
+    this.fftBins = null;
     this.sampleRate = 44100;
     this.channels = 2;
     this.active = false;
@@ -337,8 +339,21 @@ export class LiveAudioMonitor {
         || (typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null);
       if (!Ctor) return null;
       this.ctx = new Ctor({ sampleRate });
+      if (typeof this.ctx.createAnalyser === 'function') {
+        this.analyser = this.ctx.createAnalyser();
+        this.analyser.fftSize = 512;
+        this.analyser.smoothingTimeConstant = 0.72;
+        this.analyser.connect(this.ctx.destination);
+        this.fftBins = new Uint8Array(this.analyser.frequencyBinCount);
+      }
     }
     return this.ctx;
+  }
+
+  getSpectrum() {
+    if (!this.active || !this.analyser || !this.fftBins) return null;
+    this.analyser.getByteFrequencyData(this.fftBins);
+    return this.fftBins;
   }
 
   start(sampleRate = 44100, channels = 2) {
@@ -417,7 +432,7 @@ export class LiveAudioMonitor {
     }
     const src = this.ctx.createBufferSource();
     src.buffer = abuf;
-    src.connect(this.ctx.destination);
+    src.connect(this.analyser || this.ctx.destination);
     src.onended = () => {
       this.sources.delete(src);
       try { src.disconnect(); } catch { /* noop */ }
