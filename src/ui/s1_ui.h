@@ -376,6 +376,14 @@ typedef struct {
     uint8_t        seq_held;
     uint8_t        seq_used_for_midi;
     uint32_t       seq_down_ms;
+
+    /* Visual soft-takeover gauge & hot-plug auto-peek */
+    int8_t         takeover_ch;
+    uint8_t        takeover_target;
+    uint8_t        takeover_phys;
+    uint32_t       takeover_until_ms;
+    uint8_t        prev_active_mask;
+    uint32_t       auto_peek_until_ms[S1_MAX_CH];
 } s1_ui_t;
 
 void       s1_ui_init(s1_ui_t *ui);

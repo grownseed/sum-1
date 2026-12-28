@@ -477,10 +477,15 @@ static void ui_process_faders(s1_ui_t *ui, const s1_input_t *in, s1_mixer_t *mix
             int dist = (int)fv - (int)cur8;
             if (crossed || (dist >= -8 && dist <= 8)) {
                 ui->fader_caught[c] = 1u;
+                if (ui->takeover_ch == (int8_t)c) ui->takeover_ch = -1;
             }
         }
         ui->fader_last[c] = fv;
         if (!ui->fader_caught[c]) {
+            ui->takeover_ch       = (int8_t)c;
+            ui->takeover_target   = cur8;
+            ui->takeover_phys     = fv;
+            ui->takeover_until_ms = now_ms + 1500u;
             s1_ui_hudf(ui, now_ms, "CH%u %s: MOVE %s",
                      (unsigned)(c + 1u), k_bank_names[ui->fader_bank],
                      (fv < cur8) ? "UP" : "DN");
@@ -565,6 +570,7 @@ void s1_ui_init(s1_ui_t *ui) {
     ui->octm_scope    = -1;
     ui->active_scene  = -1;
     ui->sc_held       = -1;
+    ui->takeover_ch   = -1;
     ui->focused_fx    = S1_FX_LPF;
     ui->k_mode         = S1_KMODE_LEVELS;
     ui->env_prev_mode  = S1_KMODE_LEVELS;
@@ -785,6 +791,20 @@ void s1_ui_process_input(s1_ui_t *ui,
     ui->prev_pads     = in->pads;
     ui->prev_keys     = k_down;
     ui->ext_prev_keys = ext_k_down;
+
+    /* Detect USB channel hot-plug rising edges to auto-peek device names for 2.5 s */
+    {
+        uint8_t act_mask = 0u;
+        for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+            if (mix->ch[ch].active) {
+                act_mask |= (uint8_t)(1u << ch);
+                if (!(ui->prev_active_mask & (1u << ch))) {
+                    ui->auto_peek_until_ms[ch] = now_ms + 2500u;
+                }
+            }
+        }
+        ui->prev_active_mask = act_mask;
+    }
 
     ui->midi_conn_mask = s1_midi_connected_mask(sys->midi_ports);
     s1_midi_ctrl_sync_ports(&ui->midi, sys->midi_ports);
@@ -2727,7 +2747,7 @@ static void render_top_status_bar(const s1_ui_t *ui, uint16_t *fb, const s1_mixe
     s1_text(fb, 4, 7, "SUM", fg, 1);
     s1_text(fb, 22, 7, "-1", col_amber, 1);
     if (ui->save_dirty) {
-        s1_fill(fb, 35, 6, 2, 2, col_amber);
+        s1_fill(fb, 34, 5, 3, 3, col_amber);
     }
 
     /* Active scope pill (MID, MST, or CH1..4) */
@@ -2887,6 +2907,185 @@ static const char *ch_dev_name(const s1_sched_t *sched, const s1_sys_status_t *s
     return "USB AUDIO";
 }
 
+static void draw_eq_mini_curve(uint16_t *fb, int x, int y, int w, int h,
+                               const s1_eq_cfg_t *eq) {
+    if (!eq || w < 24 || h < 9) return;
+    uint16_t c_bg   = s1_rgb(12, 18, 22);
+    uint16_t c_brd  = s1_rgb(44, 62, 70);
+    uint16_t c_zero = s1_rgb(64, 86, 94);
+    uint16_t c_acc  = s1_rgb(56, 255, 196);
+    uint16_t c_cyn  = s1_rgb(96, 232, 255);
+    uint16_t c_amb  = s1_rgb(255, 208, 64);
+
+    s1_fill(fb, x, y, w, h, c_bg);
+    s1_rect(fb, x, y, w, h, c_brd);
+    int mid_y = y + h / 2;
+    s1_fill(fb, x + 1, mid_y, w - 2, 1, c_zero);
+
+    int iw = w - 2;
+    int max_off = (h - 3) / 2;
+    if (max_off < 2) max_off = 2;
+    int mpos = ((int)eq->mid_frq * 19 + 127) / 255 + 4; /* column 4..23 in 28-step space */
+
+    for (int col = 0; col < iw; col++) {
+        int u = (col * 27) / (iw > 1 ? (iw - 1) : 1); /* 0..27 log-ish freq index */
+        /* Low shelf weight: 256 at left -> 0 by ~u=11 */
+        int wl = (u <= 3) ? 256 : (u < 11 ? ((11 - u) * 256) / 8 : 0);
+        /* High shelf weight: 0 until ~u=16 -> 256 at right */
+        int wh = (u >= 24) ? 256 : (u > 16 ? ((u - 16) * 256) / 8 : 0);
+        /* Mid bell weight: triangular^2 approx around mpos */
+        int dm = u - mpos;
+        if (dm < 0) dm = -dm;
+        int wm = (dm >= 7) ? 0 : ((7 - dm) * (7 - dm) * 256) / 49;
+
+        int db_q8 = (int)eq->low_db * wl + (int)eq->mid_db * wm + (int)eq->hi_db * wh;
+        if (db_q8 > 12 * 256) db_q8 = 12 * 256;
+        if (db_q8 < -12 * 256) db_q8 = -12 * 256;
+        int dy = (db_q8 * max_off) / (12 * 256);
+        if (dy > 0) {
+            s1_fill(fb, x + 1 + col, mid_y - dy, 1, dy, s1_rgb(20, 108, 86));
+            s1_fill(fb, x + 1 + col, mid_y - dy, 1, 1, c_acc);
+        } else if (dy < 0) {
+            s1_fill(fb, x + 1 + col, mid_y + 1, 1, -dy, s1_rgb(22, 82, 104));
+            s1_fill(fb, x + 1 + col, mid_y - dy, 1, 1, c_cyn);
+        } else {
+            s1_fill(fb, x + 1 + col, mid_y, 1, 1, c_amb);
+        }
+    }
+}
+
+static void draw_duck_mini_meter(uint16_t *fb, int x, int y, int w,
+                                 const s1_mixer_t *mix) {
+    uint16_t c_bg  = s1_rgb(18, 24, 30);
+    uint16_t c_acc = s1_rgb(56, 255, 196);
+    uint16_t c_amb = s1_rgb(255, 208, 64);
+    uint16_t c_fg  = s1_rgb(255, 255, 255);
+    /* Top bar: trigger envelope + vertical threshold tick */
+    int env = clamp_i(mix->duck_env, 0, 16000);
+    int ew = (env * w) / 16000;
+    s1_fill(fb, x, y, w, 5, c_bg);
+    if (ew > 0) s1_fill(fb, x, y, ew, 5, mix->duck_active ? c_amb : c_acc);
+    int thr_env = 16000 - ((int)mix->duck.thresh * 15000) / 256;
+    thr_env = clamp_i(thr_env, 0, 16000);
+    int tx = x + (thr_env * (w - 2)) / 16000;
+    s1_fill(fb, tx, y - 1, 2, 7, c_fg);
+
+    /* Bottom bar: right-to-left gain reduction */
+    int gr = clamp_i(32768 - mix->duck_gain_q15, 0, 32768);
+    int gw = (gr * w) / 32768;
+    s1_fill(fb, x, y + 7, w, 6, c_bg);
+    if (gw > 0) {
+        s1_fill(fb, x + w - gw, y + 7, gw, 6, c_amb);
+    }
+    if (mix->duck_active && gr > 1024) {
+        char db[8];
+        int approx_db = (gr * 24) / 32768;
+        if (approx_db < 1) approx_db = 1;
+        snprintf(db, sizeof(db), "-%d", approx_db);
+        s1_text(fb, x - 20, y + 6, db, c_amb, 1);
+    }
+}
+
+static void draw_gr_mini_bar(uint16_t *fb, int x, int y, int w, int h, int32_t gain_q15) {
+    uint16_t c_bg  = s1_rgb(18, 24, 30);
+    uint16_t c_amb = s1_rgb(255, 208, 64);
+    uint16_t c_dim = s1_rgb(176, 198, 210);
+    int gr = clamp_i(32768 - gain_q15, 0, 32768);
+    int gw = (gr * w) / 32768;
+    s1_text(fb, x - 16, y, "GR", (gw > 0) ? c_amb : c_dim, 1);
+    s1_fill(fb, x, y + 1, w, h, c_bg);
+    if (gw > 0) s1_fill(fb, x + w - gw, y + 1, gw, h, c_amb);
+}
+
+static bool render_hold_progress(const s1_ui_t *ui, uint16_t *fb,
+                                 const s1_mixer_t *mix, uint32_t now_ms) {
+    const char *label = NULL;
+    char lbuf[28];
+    uint32_t elapsed = 0u;
+    uint32_t target  = S1_LONG_PRESS_MS;
+    bool danger = false;
+
+    if (ui->rec_held && !ui->rec_reset_fired) {
+        elapsed = (uint32_t)(now_ms - ui->rec_down_ms);
+        danger = true;
+        if (ui->screen == S1_SCR_MIDI) {
+            label = "HOLD: MIDI PANIC";
+        } else {
+            int8_t sc = s1_ui_active_scope(ui);
+            if (sc < 0) label = "HOLD: RESET MST";
+            else { snprintf(lbuf, sizeof(lbuf), "HOLD: RESET CH%d", (int)sc + 1); label = lbuf; }
+        }
+    } else if (ui->screen == S1_SCR_MIXER && ui->wk_held >= 0 && !ui->wk_reset_fired) {
+        elapsed = (uint32_t)(now_ms - ui->wk_down_ms);
+        snprintf(lbuf, sizeof(lbuf), "HOLD: RST %s", s1_fx_name((uint8_t)ui->wk_held));
+        label = lbuf;
+    } else if (ui->screen == S1_SCR_MIXER && ui->sc_held >= 0 && !ui->sc_store_fired) {
+        elapsed = (uint32_t)(now_ms - ui->sc_down_ms);
+        snprintf(lbuf, sizeof(lbuf), "HOLD: SAVE SC%d", (int)ui->sc_held + 1);
+        label = lbuf;
+    } else if (ui->screen == S1_SCR_MIXER && ui->eq_held && !ui->eq_reset_fired) {
+        elapsed = (uint32_t)(now_ms - ui->eq_down_ms);
+        label = "HOLD: FLAT EQ";
+    } else if ((ui->screen == S1_SCR_MIXER || ui->screen == S1_SCR_MIDI) &&
+               ui->edit_held && !ui->edit_reset_fired) {
+        elapsed = (uint32_t)(now_ms - ui->edit_down_ms);
+        label = "HOLD: RST PAGE";
+    } else if (ui->screen == S1_SCR_MIXER && ui->sel_held && !ui->sel_clear_fired) {
+        elapsed = (uint32_t)(now_ms - ui->sel_down_ms);
+        label = "HOLD: CLR SOLOS";
+    } else if (ui->screen == S1_SCR_MIDI && ui->midi_sel_held && !ui->midi_sel_lyr_fired) {
+        elapsed = (uint32_t)(now_ms - ui->midi_sel_down_ms);
+        target  = 450u;
+        label = ui->midi.layer_all ? "HOLD: LAYER ONE" : "HOLD: LAYER ALL";
+    }
+    (void)mix;
+
+    if (!label || elapsed < 120u || target <= 120u) return false;
+    uint32_t num = elapsed - 120u;
+    uint32_t den = target - 120u;
+    if (num > den) num = den;
+
+    int py = (ui->screen == S1_SCR_MIDI) ? 209 : 151;
+    uint16_t brd = danger ? s1_rgb(255, 84, 84) : s1_rgb(255, 208, 64);
+    uint16_t fill = s1_rgb(14, 18, 24);
+    s1_fill(fb, 4, py, 232, 16, fill);
+    s1_rect(fb, 4, py, 232, 16, brd);
+    s1_text(fb, 10, py + 4, label, brd, 1);
+
+    int bx = 128, bw = 102;
+    s1_fill(fb, bx, py + 4, bw, 8, s1_rgb(26, 34, 40));
+    int fw = (int)((num * (uint32_t)bw) / den);
+    if (fw > 0) s1_fill(fb, bx, py + 4, fw, 8, brd);
+    return true;
+}
+
+static void render_takeover_gauge(const s1_ui_t *ui, uint16_t *fb, int py) {
+    static const char *const k_ft[4] = { "LVL", "PAN", "ECH", "RVB" };
+    int c = (int)ui->takeover_ch;
+    if (c < 0 || c >= (int)S1_MAX_CH) return;
+    uint16_t bg   = s1_rgb(10, 14, 18);
+    uint16_t trk  = s1_rgb(24, 34, 42);
+    uint16_t acc  = s1_rgb(56, 255, 196);
+    uint16_t amb  = s1_rgb(255, 208, 64);
+    uint16_t cyn  = s1_rgb(96, 232, 255);
+    uint16_t fg   = s1_rgb(255, 255, 255);
+
+    s1_fill(fb, 4, py + 1, 232, 17, bg);
+    char lbl[20];
+    snprintf(lbl, sizeof(lbl), "F%d %s %s", c + 1, k_ft[ui->fader_bank & 3u],
+             (ui->takeover_phys < ui->takeover_target) ? ">>" : "<<");
+    s1_text(fb, 6, py + 5, lbl, amb, 1);
+
+    int tx = 84, tw = 148, ty = py + 6;
+    s1_fill(fb, tx, ty, tw, 6, trk);
+    int px = tx + ((int)ui->takeover_phys * (tw - 4)) / 255;
+    int rx = tx + ((int)ui->takeover_target * (tw - 2)) / 255;
+    if (px < rx) s1_fill(fb, px, ty + 1, rx - px, 4, s1_rgb(38, 92, 108));
+    else if (rx < px) s1_fill(fb, rx, ty + 1, px - rx, 4, s1_rgb(38, 92, 108));
+    s1_fill(fb, px, ty - 1, 4, 8, cyn);
+    s1_fill(fb, rx, ty - 2, 2, 10, (ui->takeover_phys == ui->takeover_target) ? acc : fg);
+}
+
 static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t *mix,
                                 const s1_sched_t *sched, const s1_sys_status_t *sys,
                                 uint32_t now_ms) {
@@ -2971,10 +3170,13 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
             draw_pill(fb, &mbx, my, mbmax, 15, "EQ",
                       (km == S1_KMODE_EQ && mst_scope) ? amber : acc, bg);
         }
-        if (ui->active_scene >= 0 && ui->active_scene < (int8_t)S1_SCENE_COUNT &&
-            s1_scene_matches(&ui->scenes[ui->active_scene], mix)) {
-            char stag[3] = { 'S', (char)('1' + ui->active_scene), '\0' };
-            draw_pill(fb, &mbx, my, mbmax, 15, stag, amber, bg);
+        for (uint8_t s = 0u; s < S1_SCENE_COUNT; s++) {
+            if (!ui->scenes[s].valid) continue;
+            bool act = (ui->active_scene == (int8_t)s && s1_scene_matches(&ui->scenes[s], mix));
+            char stag[3] = { 'S', (char)('1' + s), '\0' };
+            draw_pill(fb, &mbx, my, mbmax, 15, stag,
+                      act ? amber : s1_rgb(48, 38, 16),
+                      act ? bg : amber);
         }
         if (ui->fader_init_mask != 0u) {
             static const char *const k_ftag[4] = { "F:LVL", "F:PAN", "F:ECH", "F:RVB" };
@@ -3050,7 +3252,8 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         if (rx < 176) rx = 176;
         s1_text(fb, rx, cy + 3, rbuf, sel ? amber : (solo_dimmed ? dim : fg), 1);
 
-        if (ui->home_held) {
+        bool auto_peek = ((int32_t)(ui->auto_peek_until_ms[ch] - now_ms) > 0);
+        if (ui->home_held || auto_peek) {
             s1_text(fb, 38, cy + 3, ch_dev_name(sched, sys, ch),
                     sel ? amber : (solo_dimmed ? dim : cyan), 1);
         } else {
@@ -3080,9 +3283,24 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                 draw_pill(fb, &bx, cy, bmax, 15, "IN", cyan, bg);
             }
 
-            draw_inline_meters(fb, bx + 2, cy + 2, (rx - 4) - (bx + 2),
+            int mx = bx + 2;
+            int mw = (rx - 4) - mx;
+            draw_inline_meters(fb, mx, cy + 2, mw,
                                mc->peak_l, mc->peak_hold_l,
                                mc->peak_r, mc->peak_hold_r, m_bg);
+            if (mw >= 54 && mc->peak_l < 96u && mc->peak_r < 96u &&
+                mc->peak_hold_l < 96u && mc->peak_hold_r < 96u) {
+                const char *dn = ch_dev_name(sched, sys, ch);
+                int maxc = mw / 6;
+                if (maxc > 12) maxc = 12;
+                char hint[14];
+                int k = 0;
+                while (k < maxc && dn[k] != '\0') { hint[k] = dn[k]; k++; }
+                hint[k] = '\0';
+                if (k > 0) {
+                    s1_text(fb, mx + 2, cy + 3, hint, s1_rgb(92, 118, 128), 1);
+                }
+            }
         }
 
         /* 16-FX enabled row underneath inline header */
@@ -3105,7 +3323,11 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         int8_t vch = (mix->voc_ch >= 0 && mix->voc_ch < (int8_t)S1_MAX_CH) ? mix->voc_ch : 0;
         uint8_t disp_fx = (scope < 0 && fx_is_ch_only(ui->focused_fx))
                               ? (uint8_t)S1_FX_LPF : ui->focused_fx;
-        if (hud_on) {
+        if (render_hold_progress(ui, fb, mix, now_ms)) {
+            /* Hold-to-confirm bar occupies panel header */
+        } else if (ui->takeover_ch >= 0 && (int32_t)(ui->takeover_until_ms - now_ms) > 0) {
+            render_takeover_gauge(ui, fb, py);
+        } else if (hud_on) {
             draw_centered_hud(fb, py + 3, py + 6, ui->hud_msg, fg);
         } else {
             char title[24];
@@ -3197,11 +3419,18 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                 snprintf(cinfo, sizeof(cinfo), "%s %s %s", rname, sname, vname);
                 draw_rtext(fb, py + 6, cinfo, (mc->fx[S1_FX_CHOIR].p[0] > 0u) ? acc : dim);
             } else if (km == S1_KMODE_EQ) {
-                draw_rtext(fb, py + 6,
-                           (S1_KNOB_LABEL_BASE > 1u) ? "KBK:OUT HOLD:RST" : "F#5:OUT HOLD:RST", dim);
+                const s1_eq_cfg_t *eq = (scope >= 0) ? &mix->ch[scope].eq : &mix->master_eq;
+                draw_eq_mini_curve(fb, 140, py + 2, 94, 15, eq);
             } else if (km == S1_KMODE_EDIT) {
-                draw_rtext(fb, py + 2, (S1_KNOB_LABEL_BASE > 1u) ? "PARA:PG" : "EDIT:PG", dim);
-                draw_rtext(fb, py + 10, "HOLD:RST", dim);
+                if (scope < 0 && (ui->edit_page & 1u) == 1u) {
+                    draw_duck_mini_meter(fb, 162, py + 3, 72, mix);
+                } else {
+                    draw_rtext(fb, py + 2, (S1_KNOB_LABEL_BASE > 1u) ? "PARA:PG" : "EDIT:PG", dim);
+                    draw_rtext(fb, py + 10, "HOLD:RST", dim);
+                }
+            } else if (km == S1_KMODE_FX && disp_fx == S1_FX_COMP) {
+                int32_t cg = (scope >= 0) ? mix->ch[scope].dsp.comp_gain : mix->master_dsp.comp_gain;
+                draw_gr_mini_bar(fb, 158, py + 6, 76, 6, cg);
             } else if (km == S1_KMODE_LEVELS) {
                 if (!(ui->env_held && ui->k_mode != S1_KMODE_LEVELS)) {
                     draw_rtext(fb, py + 2, (S1_KNOB_LABEL_BASE > 1u) ? "PAD:FX" : "KEY:FX", dim);
@@ -3941,7 +4170,9 @@ static void render_midi_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t
         uint16_t sbrd = mc->edit_open ? amber : cyan;
         draw_card(fb, 2, py, 236, 32, card, sbrd);
 
-        if (hud_on) {
+        if (render_hold_progress(ui, fb, mix, now_ms)) {
+            /* Hold-to-confirm bar overlays top of bottom strip */
+        } else if (hud_on) {
             draw_centered_hud(fb, py + 9, py + 12, ui->hud_msg, fg);
         } else {
             char title[24];

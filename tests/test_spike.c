@@ -6905,6 +6905,96 @@ static void test_ble_ctrl_and_persistence(void) {
     assert(ui.screen == S1_SCR_GLO && ui.ble_devs_open == 0u);
 }
 
+static void test_ui_phase1_tactile_and_visuals(void) {
+    s1_mixer_t mix;
+    s1_sched_t sched;
+    s1_sys_status_t sys;
+    s1_ui_t ui;
+    s1_input_t in;
+    s1_ui_actions_t act;
+    static uint16_t fb[S1_FB_W * S1_FB_H];
+
+    s1_mixer_init(&mix);
+    s1_sched_init(&sched, S1_POLL_BULK_EMU);
+    memset(&sys, 0, sizeof(sys));
+    sys.usb_in_host = 1u;
+    sys.battery_pct = 85u;
+    s1_ui_init(&ui);
+    assert(ui.takeover_ch == -1);
+
+    /* 1. Hot-plug auto-peek triggers on active rising edge */
+    s1_mixer_set_channel_source(&mix, 0u, true, 48000u);
+    sched.occupied[0] = 1u;
+    sched.cfg[0].channels = 2u;
+    strncpy(sched.cfg[0].name, "TestMic", sizeof(sched.cfg[0].name) - 1u);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1000u, &act);
+    assert(ui.prev_active_mask == 1u);
+    assert(ui.auto_peek_until_ms[0] == 3500u);
+
+    /* 2. Soft-takeover gauge tracks unmatched fader movement and clears on catch */
+    mix.ch[0].level = 200u;
+    memset(&in, 0, sizeof(in));
+    in.ext_keys_valid   = 1u;
+    in.fader_valid_mask = 1u;
+    in.faders[0]        = 40u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1100u, &act);
+    assert(ui.takeover_ch == -1); /* init tick only */
+    in.faders[0] = 80u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1150u, &act);
+    assert(ui.takeover_ch == 0 && ui.takeover_phys == 80u && ui.takeover_target == 200u);
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 1160u);
+    in.faders[0] = 200u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1200u, &act);
+    assert(ui.takeover_ch == -1);
+
+    /* 3. Hold-progress bar renders during REC hold >= 120ms */
+    memset(&in, 0, sizeof(in));
+    in.buttons = (1u << S1_BTN_REC);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1300u, &act);
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 1600u);
+    /* Progress card border at y=151 should be red (255,84,84) */
+    assert(fb[151 * S1_FB_W + 10] == s1_rgb(255, 84, 84));
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1620u, &act);
+
+    /* 4. Live EQ mini-curve, Ducker trigger/GR bar, and Compressor GR bar render cleanly */
+    ui.hud_msg[0] = '\0';
+    ui.k_mode = S1_KMODE_EQ;
+    mix.master_eq.low_db = 6;
+    mix.master_eq.mid_db = -6;
+    mix.master_eq.hi_db  = 4;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 3000u);
+    /* Curve box border drawn at x=140, y=151 */
+    assert(fb[151 * S1_FB_W + 140] == s1_rgb(44, 62, 70));
+
+    ui.k_mode = S1_KMODE_EDIT;
+    ui.selected_ch = -1;
+    ui.edit_page = 1u;
+    mix.duck.src = 1u;
+    mix.duck_env = 12000;
+    mix.duck_gain_q15 = 16384;
+    mix.duck_active = 1u;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 3010u);
+
+    ui.k_mode = S1_KMODE_FX;
+    ui.focused_fx = S1_FX_COMP;
+    mix.master_dsp.comp_gain = 18000;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 3020u);
+
+    /* 5. Unsaved dirty dot in top bar & S1/S2 scene pills in Master strip */
+    ui.save_dirty = 1u;
+    ui.scenes[0].valid = 1u;
+    ui.scenes[1].valid = 1u;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 3030u);
+    assert(fb[5 * S1_FB_W + 34] == s1_rgb(255, 208, 64));
+
+    /* 6. Idle silent channel hint renders inside wide meter lane */
+    mix.ch[0].peak_l = 0u; mix.ch[0].peak_r = 0u;
+    mix.ch[0].peak_hold_l = 0u; mix.ch[0].peak_hold_r = 0u;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 4000u);
+}
+
 int main(void) {
     test_fm1_descriptor();
     test_scheduler_round_robin();
@@ -6941,6 +7031,7 @@ int main(void) {
     test_midi_in();
     test_mixer_rec_and_http();
     test_ble_ctrl_and_persistence();
+    test_ui_phase1_tactile_and_visuals();
     printf("PASS: SUM-1 host tests (UAC1, scheduler, peaks, budget, stats, text, Wi-Fi cfg/mDNS, diag/capture, RPC/OTA, SMK-37 split-OTA/Tier2, 4-ch mixer/FX, UI/GLO/LEDs, flash persistence, vocoder, autotune, choir, boot splash, s1_proto, mini_tcp, usb_ncm, rec)\n");
     return 0;
 }
