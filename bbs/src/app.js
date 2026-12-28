@@ -732,6 +732,7 @@ function selectScope(scope) {
   const cmst = $('cstrip-m');
   if (cmst) cmst.classList.toggle('selected', scope === SCOPE.MASTER);
   if (typeof drawEqCanvas === 'function') drawEqCanvas(scope);
+  if (xyDeckOpen && xyPinnedScope === null && typeof renderXyDeck === 'function') renderXyDeck();
 }
 
 function toggleBusCollapse(scope) {
@@ -1278,6 +1279,7 @@ function wireEqCanvases() {
   }
   window.addEventListener('resize', () => {
     for (const sc of [SCOPE.MASTER, 0, 1, 2, 3]) drawEqCanvas(sc);
+    if (xyDeckOpen && drawXyCanvasFn) drawXyCanvasFn();
   });
 }
 
@@ -1559,14 +1561,28 @@ function renderSceneBar() {
 // ---- Performance X/Y Pad Deck ----
 let xyDeckOpen = false;
 let xyLatch = false;
-let xyX = 0, xyY = 0;
-let xyPreset = 'mst-flt';
+let xyX = 0.5, xyY = 0;
+let xyPreset = 'dj-flt';
+let xyPinnedScope = null;
+let drawXyCanvasFn = null;
+let xyCustom = (() => {
+  try {
+    const r = JSON.parse(localStorage.getItem('sum1_xy_custom') || 'null');
+    if (r && Number.isInteger(r.xFx) && Number.isInteger(r.xP) && Number.isInteger(r.yFx) && Number.isInteger(r.yP)) return r;
+  } catch {}
+  return { xFx: 0, xP: 0, yFx: 8, yP: 0 };
+})();
+const saveXyCustom = () => { try { localStorage.setItem('sum1_xy_custom', JSON.stringify(xyCustom)); } catch {} };
+const getXyScope = () => (xyPinnedScope !== null ? xyPinnedScope : state.selectedScope);
 const XY_PRESETS = {
-  'mst-flt': { label: 'Master LPF \u2194 HPF', x: { sc: -1, fx: 0, p: 0, name: 'MST LPF AMT' }, y: { sc: -1, fx: 1, p: 0, name: 'MST HPF AMT' } },
-  'mst-echo': { label: 'Master Echo Snd \u00D7 Fbk', x: { sc: -1, fx: 8, p: 0, name: 'MST ECHO SND' }, y: { sc: -1, fx: 8, p: 2, name: 'MST ECHO FBK' } },
-  'mst-rev': { label: 'Master Reverb Snd \u00D7 Dec', x: { sc: -1, fx: 9, p: 0, name: 'MST REV SND' }, y: { sc: -1, fx: 9, p: 1, name: 'MST REV DEC' } },
-  'mst-stut': { label: 'Master Stutter Div \u00D7 Pit', x: { sc: -1, fx: 12, p: 1, name: 'MST STUT DIV', amtOn: true }, y: { sc: -1, fx: 12, p: 2, name: 'MST STUT PIT', amtOn: true } },
-  'ch-drv': { label: 'Selected Ch Drive \u00D7 LPF', x: { sc: 'sel', fx: 3, p: 0, name: 'CH DRIVE AMT' }, y: { sc: 'sel', fx: 0, p: 0, name: 'CH LPF AMT' } },
+  'dj-flt': { label: 'DJ Filter (LPF \u2194 HPF \u00D7 Res)', bipolarFilter: true },
+  'echo': { label: 'Echo (Snd \u00D7 Fbk)', x: { fx: 8, p: 0 }, y: { fx: 8, p: 2 } },
+  'rev': { label: 'Reverb (Snd \u00D7 Dec)', x: { fx: 9, p: 0 }, y: { fx: 9, p: 1 } },
+  'stut': { label: 'Stutter (Div \u00D7 Pit)', x: { fx: 12, p: 1, amtOn: true }, y: { fx: 12, p: 2, amtOn: true } },
+  'drv-lpf': { label: 'Drive \u00D7 LPF', x: { fx: 3, p: 0 }, y: { fx: 0, p: 0 } },
+  'crush': { label: 'Crush (Bit \u00D7 Dec)', x: { fx: 2, p: 1, amtOn: true }, y: { fx: 2, p: 2, amtOn: true } },
+  'choir': { label: 'Choir (Spr \u00D7 Mod)', x: { fx: 14, p: 2, amtOn: true }, y: { fx: 14, p: 3, amtOn: true }, chOnly: true },
+  'custom': { label: 'Custom X / Y\u2026', custom: true },
 };
 
 function renderXyDeck() {
@@ -1574,54 +1590,149 @@ function renderXyDeck() {
   if (!host) return;
   host.classList.toggle('hidden', !xyDeckOpen);
   $('btn-xy-deck')?.classList.toggle('active', xyDeckOpen);
-  if (!xyDeckOpen) return;
-  const pr = XY_PRESETS[xyPreset] || XY_PRESETS['mst-flt'];
+  if (!xyDeckOpen) { drawXyCanvasFn = null; return; }
+
+  const sc = getXyScope();
+  const isM = sc < 0;
+  if (isM && XY_PRESETS[xyPreset]?.chOnly) xyPreset = 'dj-flt';
+  const pr = XY_PRESETS[xyPreset] || XY_PRESETS['dj-flt'];
+  const maxFx = isM ? 12 : 15;
+  const clampFx = (fx) => (fx >= 0 && fx <= maxFx ? fx : 0);
+  const clampP = (p) => Math.max(0, Math.min(3, p | 0));
+  const ax = pr.custom
+    ? { x: { fx: clampFx(xyCustom.xFx), p: clampP(xyCustom.xP) }, y: { fx: clampFx(xyCustom.yFx), p: clampP(xyCustom.yP) } }
+    : pr;
+  const arr = getBusFxArray(sc);
+
+  if (pr.bipolarFilter) {
+    const lpf = arr[0]?.[0] || 0, hpf = arr[1]?.[0] || 0;
+    const res = arr[0]?.[1] || 0, slp = arr[1]?.[1] || 0;
+    if (hpf > lpf && hpf > 0) { xyX = 0.54 + (hpf / 255) * 0.46; xyY = slp / 255; }
+    else if (lpf > 0) { xyX = 0.46 - (lpf / 255) * 0.46; xyY = res / 255; }
+    else { xyX = 0.5; xyY = Math.max(res, slp) / 255; }
+  } else {
+    xyX = (arr[ax.x.fx]?.[ax.x.p] || 0) / 255;
+    xyY = (arr[ax.y.fx]?.[ax.y.p] || 0) / 255;
+  }
+
+  const fmtX = (nx) => {
+    if (pr.bipolarFilter) {
+      if (nx < 0.46) return `LPF ${Math.round(((0.46 - nx) / 0.46) * 100)}%`;
+      if (nx > 0.54) return `HPF ${Math.round(((nx - 0.54) / 0.46) * 100)}%`;
+      return 'DRY';
+    }
+    return formatFxParam(ax.x.fx, ax.x.p, Math.round(nx * 255));
+  };
+  const fmtY = (ny) => (pr.bipolarFilter ? `${Math.round(ny * 100)}%` : formatFxParam(ax.y.fx, ax.y.p, Math.round(ny * 255)));
+  const axisLabel = (c) => `${FX_META[c.fx].name} ${FX_META[c.fx].params[c.p]}`;
+  const xLbl = pr.bipolarFilter ? 'LPF \u2194 HPF' : axisLabel(ax.x);
+  const yLbl = pr.bipolarFilter ? 'RES / SLP' : axisLabel(ax.y);
+  const alias = !isM ? getChAlias(sc) : '';
+  const busLbl = isM ? 'MST' : `CH${sc + 1}${alias ? ` \u00B7 ${escHtml(alias)}` : ''}`;
+  const presetOpts = Object.entries(XY_PRESETS)
+    .filter(([, v]) => !(isM && v.chOnly))
+    .map(([k, v]) => `<option value="${k}"${k === xyPreset ? ' selected' : ''}>${v.label}</option>`)
+    .join('');
+  const mkFxOpts = (sel) => FX_META
+    .filter((f) => !(isM && f.chOnly))
+    .map((f) => `<option value="${f.id}"${f.id === sel ? ' selected' : ''}>${f.tag} ${f.name}</option>`)
+    .join('');
+  const mkPOpts = (fx, sel) => FX_META[fx].params
+    .map((nm, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${nm}</option>`)
+    .join('');
+  const zeroX = pr.bipolarFilter ? 0.5 : 0;
+
   host.innerHTML = `
-    <div class="row" style="justify-content:space-between">
-      <strong style="color:var(--cyan)">Performance X/Y Pad</strong>
-      <div class="row">
-        <select id="xy-preset">${Object.entries(XY_PRESETS).map(([k, v]) => `<option value="${k}"${k === xyPreset ? ' selected' : ''}>${v.label}</option>`).join('')}</select>
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px">
+      <div class="row" style="gap:6px">
+        <strong style="color:var(--cyan)">Performance X/Y Pad</strong>
+        <span class="xy-tgt${isM ? '' : ' ch'}">${busLbl}</span>
+        <button id="xy-pin" class="mini-btn${xyPinnedScope !== null ? ' active' : ''}" title="${xyPinnedScope !== null ? 'Unpin to follow selected channel' : 'Lock pad to this bus'}">${xyPinnedScope !== null ? 'Pinned' : 'Pin'}</button>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <select id="xy-preset">${presetOpts}</select>
         <button id="xy-mode" class="mini-btn${xyLatch ? ' active' : ''}">${xyLatch ? 'Latch' : 'Momentary'}</button>
         <button id="xy-zero" class="mini-btn">Zero</button>
       </div>
     </div>
     <div class="xy-layout">
-      <canvas id="xy-canvas" width="520" height="180"></canvas>
+      <canvas id="xy-canvas" width="560" height="190"></canvas>
       <div class="xy-side">
-        <div class="muted">X: <b id="xy-xlbl" style="color:var(--mint)">${pr.x.name}</b> <span id="xy-xval">0%</span></div>
-        <div class="muted">Y: <b id="xy-ylbl" style="color:var(--amber)">${pr.y.name}</b> <span id="xy-yval">0%</span></div>
-        <div class="muted">Drag anywhere on the pad. Momentary springs back to 0 on release.</div>
+        <div class="muted">X: <b style="color:var(--mint)">${xLbl}</b> <span id="xy-xval">${fmtX(xyX)}</span></div>
+        <div class="muted">Y: <b style="color:var(--amber)">${yLbl}</b> <span id="xy-yval">${fmtY(xyY)}</span></div>
+        ${pr.custom ? `
+          <div class="xy-pick"><span class="muted">X:</span><select id="xy-xfx">${mkFxOpts(ax.x.fx)}</select><select id="xy-xp">${mkPOpts(ax.x.fx, ax.x.p)}</select></div>
+          <div class="xy-pick"><span class="muted">Y:</span><select id="xy-yfx">${mkFxOpts(ax.y.fx)}</select><select id="xy-yp">${mkPOpts(ax.y.fx, ax.y.p)}</select></div>
+        ` : ''}
+        <div class="muted">${xyPinnedScope !== null ? 'Pinned to this bus.' : 'Click MST or CH1\u2013CH4 to retarget.'} ${xyLatch ? 'Latch holds on release.' : `Momentary returns to ${pr.bipolarFilter ? 'dry center' : '0'}.`}</div>
       </div>
     </div>
   `;
+
   const applyXy = (nx, ny, fin) => {
     xyX = Math.max(0, Math.min(1, nx));
     xyY = Math.max(0, Math.min(1, ny));
-    const vx = Math.round(xyX * 255), vy = Math.round(xyY * 255);
-    const resolveSc = (s) => (s === 'sel' ? state.selectedScope : s);
-    const sx = resolveSc(pr.x.sc), sy = resolveSc(pr.y.sc);
-    const sendOne = (tag, sc, cfg, v) => {
-      const arr = getBusFxArray(sc);
-      if (!arr[cfg.fx]) return;
-      if (cfg.amtOn) {
-        arr[cfg.fx][0] = (v > 0 || (xyX + xyY) > 0.04) ? Math.max(arr[cfg.fx][0], 200) : 0;
-        transport.sendParam(sc, PARAM_GROUP.FX, cfg.fx, 0, arr[cfg.fx][0]);
+    const curArr = getBusFxArray(sc);
+    if (pr.bipolarFilter) {
+      const lpf = xyX < 0.46 ? Math.round(((0.46 - xyX) / 0.46) * 255) : 0;
+      const hpf = xyX > 0.54 ? Math.round(((xyX - 0.54) / 0.46) * 255) : 0;
+      const res = Math.round(xyY * 255);
+      if (curArr[0]) {
+        curArr[0][0] = lpf; curArr[0][1] = res;
+        sendParamThrottled('xy-lpf', sc, PARAM_GROUP.FX, 0, 0, lpf, fin);
+        sendParamThrottled('xy-res', sc, PARAM_GROUP.FX, 0, 1, res, fin);
       }
-      arr[cfg.fx][cfg.p] = v;
-      sendParamThrottled(`xy-${tag}`, sc, PARAM_GROUP.FX, cfg.fx, cfg.p, v, fin);
+      if (curArr[1]) {
+        curArr[1][0] = hpf; curArr[1][1] = res;
+        sendParamThrottled('xy-hpf', sc, PARAM_GROUP.FX, 1, 0, hpf, fin);
+        sendParamThrottled('xy-slp', sc, PARAM_GROUP.FX, 1, 1, res, fin);
+      }
       syncFxPillsDom(sc);
-    };
-    sendOne('x', sx, pr.x, vx);
-    sendOne('y', sy, pr.y, vy);
-    if ($('xy-xval')) $('xy-xval').textContent = `${Math.round(xyX * 100)}%`;
-    if ($('xy-yval')) $('xy-yval').textContent = `${Math.round(xyY * 100)}%`;
+    } else {
+      const vx = Math.round(xyX * 255), vy = Math.round(xyY * 255);
+      const sendOne = (tag, cfg, v) => {
+        if (!curArr[cfg.fx]) return;
+        if (cfg.amtOn) {
+          const nextAmt = (v > 0 || (xyX + xyY) > 0.04) ? Math.max(curArr[cfg.fx][0], 200) : 0;
+          if (nextAmt !== curArr[cfg.fx][0] || fin) {
+            curArr[cfg.fx][0] = nextAmt;
+            sendParamThrottled(`xy-${tag}a`, sc, PARAM_GROUP.FX, cfg.fx, 0, nextAmt, fin);
+          }
+        }
+        curArr[cfg.fx][cfg.p] = v;
+        sendParamThrottled(`xy-${tag}`, sc, PARAM_GROUP.FX, cfg.fx, cfg.p, v, fin);
+      };
+      sendOne('x', ax.x, vx);
+      sendOne('y', ax.y, vy);
+      syncFxPillsDom(sc);
+    }
+    if ($('xy-xval')) $('xy-xval').textContent = fmtX(xyX);
+    if ($('xy-yval')) $('xy-yval').textContent = fmtY(xyY);
     drawXyCanvas();
   };
+
   const drawXyCanvas = () => {
     const cv = $('xy-canvas'); if (!cv) return;
     const ctx = cv.getContext('2d'); if (!ctx) return;
-    const w = cv.width, h = cv.height;
+    const r = cv.getBoundingClientRect ? cv.getBoundingClientRect() : { width: 0, height: 0 };
+    let w = 560, h = 190;
+    if (r.width >= 16 && r.height >= 16) {
+      const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+      const bw = Math.round(r.width * dpr), bh = Math.round(r.height * dpr);
+      if (cv.width !== bw) cv.width = bw;
+      if (cv.height !== bh) cv.height = bh;
+      if (ctx.setTransform) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      w = r.width; h = r.height;
+    }
     ctx.fillStyle = '#060b10'; ctx.fillRect(0, 0, w, h);
+    if (pr.bipolarFilter) {
+      ctx.fillStyle = 'rgba(56,189,248,0.06)';
+      ctx.fillRect(0.46 * w, 0, 0.08 * w, h);
+      ctx.strokeStyle = 'rgba(200,230,240,0.28)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.round(0.5 * w) + 0.5, 0); ctx.lineTo(Math.round(0.5 * w) + 0.5, h); ctx.stroke();
+      ctx.fillStyle = '#557b88'; ctx.font = '10px monospace';
+      ctx.fillText('LPF \u2190 DRY \u2192 HPF', Math.max(6, 0.5 * w - 48), h - 6);
+    }
     ctx.strokeStyle = '#142a34'; ctx.lineWidth = 1;
     for (let i = 1; i < 4; i++) {
       ctx.beginPath(); ctx.moveTo((w * i) / 4, 0); ctx.lineTo((w * i) / 4, h); ctx.stroke();
@@ -1636,25 +1747,40 @@ function renderXyDeck() {
     ctx.fillStyle = 'rgba(56,189,248,0.28)'; ctx.fill();
     ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.stroke();
   };
+  drawXyCanvasFn = drawXyCanvas;
+
   const cv = $('xy-canvas');
   let down = false;
   const pt = (e) => {
     const r = cv.getBoundingClientRect();
     return { x: (e.clientX - r.left) / Math.max(1, r.width), y: 1 - (e.clientY - r.top) / Math.max(1, r.height) };
   };
-  cv.addEventListener('pointerdown', (e) => { down = true; cv.setPointerCapture(e.pointerId); const p = pt(e); applyXy(p.x, p.y, false); });
+  cv.addEventListener('pointerdown', (e) => {
+    down = true;
+    pushUndoSnapshot();
+    cv.setPointerCapture(e.pointerId);
+    const p = pt(e);
+    applyXy(p.x, p.y, false);
+  });
   cv.addEventListener('pointermove', (e) => { if (!down) return; const p = pt(e); applyXy(p.x, p.y, false); });
   const end = (e) => {
     if (!down) return;
     down = false;
-    if (!xyLatch) applyXy(0, 0, true);
+    if (!xyLatch) applyXy(zeroX, 0, true);
     else { const p = pt(e); applyXy(p.x, p.y, true); }
   };
   cv.addEventListener('pointerup', end);
   cv.addEventListener('pointercancel', end);
+  $('xy-pin').onclick = () => { xyPinnedScope = xyPinnedScope === null ? sc : null; renderXyDeck(); };
   $('xy-preset').onchange = (e) => { xyPreset = e.target.value; renderXyDeck(); };
   $('xy-mode').onclick = () => { xyLatch = !xyLatch; renderXyDeck(); };
-  $('xy-zero').onclick = () => applyXy(0, 0, true);
+  $('xy-zero').onclick = () => { pushUndoSnapshot(); applyXy(zeroX, 0, true); };
+  if (pr.custom) {
+    $('xy-xfx').onchange = (e) => { xyCustom.xFx = Number(e.target.value); saveXyCustom(); renderXyDeck(); };
+    $('xy-xp').onchange = (e) => { xyCustom.xP = Number(e.target.value); saveXyCustom(); renderXyDeck(); };
+    $('xy-yfx').onchange = (e) => { xyCustom.yFx = Number(e.target.value); saveXyCustom(); renderXyDeck(); };
+    $('xy-yp').onchange = (e) => { xyCustom.yP = Number(e.target.value); saveXyCustom(); renderXyDeck(); };
+  }
   drawXyCanvas();
 }
 

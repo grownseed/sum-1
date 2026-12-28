@@ -390,9 +390,13 @@ input[type=range].bipolar::-moz-range-thumb{width:12px;height:12px;border-radius
 
 /* Performance X/Y Pad */
 #xy-deck{margin:8px 14px 0;padding:9px 11px;background:#0b131b;border:1px solid #2b4a5e;border-radius:7px;display:flex;flex-direction:column;gap:8px}
-#xy-canvas{width:100%;max-width:520px;height:180px;display:block;background:#060b10;border:1px solid #26485c;border-radius:6px;touch-action:none;cursor:crosshair}
+#xy-canvas{width:100%;max-width:560px;height:190px;display:block;background:#060b10;border:1px solid #26485c;border-radius:6px;touch-action:none;cursor:crosshair}
 .xy-layout{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
-.xy-side{display:flex;flex-direction:column;gap:6px;min-width:210px;flex:1}
+.xy-side{display:flex;flex-direction:column;gap:6px;min-width:220px;flex:1}
+.xy-tgt{padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;border:1px solid var(--mint);background:#0f2624;color:var(--mint)}
+.xy-tgt.ch{border-color:var(--amber);background:#2b1f09;color:var(--amber)}
+.xy-pick{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11px}
+.xy-pick select{padding:2px 5px;font-size:11px}
 
 /* REC Scrolling Peak Ribbon & Audition */
 .rec-ribbon{width:120px;height:20px;background:#090e12;border:1px solid #2e1d24;border-radius:3px;display:block}
