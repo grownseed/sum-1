@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 #include "s1_ui.h"
 #include "s1_text.h"
+#include "s1_qr.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
@@ -309,11 +310,87 @@ void s1_ui_voc_sync_ext(const s1_ui_t *ui, s1_mixer_t *mix) {
     voc_sync_notes(ui, mix, ui->prev_keys, ui->ext_prev_keys != 0ULL, ui->ext_prev_keys);
 }
 
+static inline uint8_t lerp_u8(uint8_t a, uint8_t b, int32_t t_q8) {
+    return (uint8_t)((int32_t)a + (((int32_t)b - (int32_t)a) * t_q8) / 256);
+}
+
+static inline int8_t lerp_i8(int8_t a, int8_t b, int32_t t_q8) {
+    return (int8_t)((int32_t)a + (((int32_t)b - (int32_t)a) * t_q8) / 256);
+}
+
+void s1_ui_glide_tick(s1_ui_t *ui, s1_mixer_t *mix, uint32_t now_ms) {
+    if (!ui || !mix || !ui->glide_active) return;
+    if (ui->glide_target >= S1_SCENE_COUNT || !ui->scenes[ui->glide_target].valid) {
+        ui->glide_active = 0u;
+        return;
+    }
+    const s1_scene_t *a = &ui->glide_from;
+    const s1_scene_t *b = &ui->scenes[ui->glide_target];
+    uint32_t el = (uint32_t)(now_ms - ui->glide_start_ms);
+    if (ui->glide_dur_ms == 0u || el >= (uint32_t)ui->glide_dur_ms) {
+        s1_scene_recall(b, mix);
+        ui->glide_active = 0u;
+        return;
+    }
+    int32_t t_q8 = (int32_t)((el * 256u) / (uint32_t)ui->glide_dur_ms);
+    mix->master_trim       = lerp_u8(a->master_trim, b->master_trim, t_q8);
+    mix->master_pan        = lerp_i8(a->master_pan, b->master_pan, t_q8);
+    mix->master_lim        = lerp_u8(a->master_lim, b->master_lim, t_q8);
+    mix->master_eq.low_db  = lerp_i8(a->low_db, b->low_db, t_q8);
+    mix->master_eq.mid_db  = lerp_i8(a->mid_db, b->mid_db, t_q8);
+    mix->master_eq.hi_db   = lerp_i8(a->hi_db, b->hi_db, t_q8);
+    mix->master_eq.mid_frq = lerp_u8(a->mid_frq, b->mid_frq, t_q8);
+    for (uint8_t fx = 0u; fx < S1_FX_MASTER_COUNT; fx++) {
+        for (uint8_t p = 0u; p < S1_FX_PARAMS; p++) {
+            mix->master_fx[fx].p[p] = lerp_u8(a->master_fx[fx][p], b->master_fx[fx][p], t_q8);
+        }
+    }
+    for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+        s1_mix_ch_t *mc = &mix->ch[ch];
+        const s1_scene_ch_t *sa = &a->ch[ch];
+        const s1_scene_ch_t *sb = &b->ch[ch];
+        mc->level      = lerp_u8(sa->level, sb->level, t_q8);
+        mc->pan        = lerp_i8(sa->pan, sb->pan, t_q8);
+        mc->eq.low_db  = lerp_i8(sa->low_db, sb->low_db, t_q8);
+        mc->eq.mid_db  = lerp_i8(sa->mid_db, sb->mid_db, t_q8);
+        mc->eq.hi_db   = lerp_i8(sa->hi_db, sb->hi_db, t_q8);
+        mc->eq.mid_frq = lerp_u8(sa->mid_frq, sb->mid_frq, t_q8);
+        for (uint8_t fx = 0u; fx < S1_SCENE_CH_FX_CNT; fx++) {
+            for (uint8_t p = 0u; p < S1_FX_PARAMS; p++) {
+                mc->fx[fx].p[p] = lerp_u8(sa->fx[fx][p], sb->fx[fx][p], t_q8);
+            }
+        }
+    }
+}
+
 bool s1_ui_recall_scene(s1_ui_t *ui, s1_mixer_t *mix, uint8_t idx, uint32_t now_ms) {
     if (!ui || !mix || idx >= S1_SCENE_COUNT || !ui->scenes[idx].valid) return false;
-    s1_scene_recall(&ui->scenes[idx], mix);
-    ui->active_scene = (int8_t)idx;
-    s1_ui_hudf(ui, now_ms, "SCENE %u RECALLED", (unsigned)(idx + 1u));
+    uint8_t gl = ui->scene_glide;
+    if (gl == 0u) {
+        ui->glide_active = 0u;
+        s1_scene_recall(&ui->scenes[idx], mix);
+        ui->active_scene = (int8_t)idx;
+        s1_ui_hudf(ui, now_ms, "SCENE %u RECALLED", (unsigned)(idx + 1u));
+        return true;
+    }
+    const s1_scene_t *sc = &ui->scenes[idx];
+    s1_scene_capture(&ui->glide_from, mix);
+    /* Apply discrete state immediately, glide continuous params smoothly */
+    mix->master_mute = sc->master_mute;
+    mix->master_mono = sc->master_mono;
+    mix->song_root   = sc->song_root;
+    mix->song_scale  = sc->song_scale;
+    for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+        mix->ch[ch].mute = sc->ch[ch].mute;
+        mix->ch[ch].solo = sc->ch[ch].solo;
+    }
+    ui->glide_active   = 1u;
+    ui->glide_target   = idx;
+    ui->glide_start_ms = now_ms;
+    ui->glide_dur_ms   = (gl == 1u) ? 500u : 2000u;
+    ui->active_scene   = (int8_t)idx;
+    s1_ui_hudf(ui, now_ms, "SCENE %u GLIDE %s", (unsigned)(idx + 1u),
+               (gl == 1u) ? "0.5S" : "2.0S");
     return true;
 }
 
@@ -753,6 +830,21 @@ static void glo_activate_item(s1_ui_t *ui, s1_mixer_t *mix, const s1_sched_t *sc
         s1_ui_hud(ui, cn, now_ms);
         break;
     }
+    case S1_GLO_SCN_GLIDE: {
+        int cur = (sys->scene_glide <= 2u) ? (int)sys->scene_glide : (int)(ui->scene_glide <= 2u ? ui->scene_glide : 0u);
+        int nxt = (cur + (dir >= 0 ? 1 : 2)) % 3;
+        ui->scene_glide      = (uint8_t)nxt;
+        act->set_scene_glide = 1u;
+        act->new_scene_glide = (uint8_t)nxt;
+        static const char *const k_sg_hud[3] = {
+            "SCN GLIDE: INST", "SCN GLIDE: 0.5S", "SCN GLIDE: 2.0S"
+        };
+        s1_ui_hud(ui, k_sg_hud[nxt], now_ms);
+        break;
+    }
+    case S1_GLO_BBS_QR:
+        ui->qr_open = 1u;
+        break;
     case S1_GLO_PAD_LED: {
         int cur = (int)(sys->pad_led_level & 3u);
         int nxt = (cur + (dir >= 0 ? 1 : 3)) % 4;
@@ -809,6 +901,15 @@ void s1_ui_process_input(s1_ui_t *ui,
     ui->midi_conn_mask = s1_midi_connected_mask(sys->midi_ports);
     s1_midi_ctrl_sync_ports(&ui->midi, sys->midi_ports);
     s1_midi_ctrl_tick(&ui->midi, now_ms, &act->midi_out);
+
+    /* Keep UI scene_glide in sync with sys status if provided and run active glide */
+    if (sys->scene_glide <= 2u) ui->scene_glide = sys->scene_glide;
+    s1_ui_glide_tick(ui, mix, now_ms);
+    if (ui->glide_active && (in->enc[S1_ENC_K1] || in->enc[S1_ENC_K2] ||
+                             in->enc[S1_ENC_K3] || in->enc[S1_ENC_K4] ||
+                             in->enc[S1_ENC_SELECT] || in->enc[S1_ENC_ALGO])) {
+        ui->glide_active = 0u;
+    }
 
     /* Tier-2 physical faders 1..4 (with FADER BANK + soft takeover) & global wheels + pedal */
     ui_process_faders(ui, in, mix, now_ms);
@@ -878,6 +979,10 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->seq_used_for_midi = 0u;
             ui->screen         = S1_SCR_MIXER;
             s1_ui_hud(ui, "MIXER", now_ms);
+        } else if (ui->screen == S1_SCR_GLO && ui->qr_open) {
+            ui->qr_open = 0u;
+            ui->home_used_for_scene = 0u;
+            return;
         } else if (ui->screen == S1_SCR_GLO && ui->ble_devs_open) {
             ui->home_held           = 0u;
             ui->home_used_for_scene = 0u;
@@ -919,40 +1024,57 @@ void s1_ui_process_input(s1_ui_t *ui,
             ui->home_used_for_scene = 0u;
         }
     } else if (pressed & (1u << S1_BTN_GLO)) {
-        ui->home_held           = 0u;
-        ui->home_used_for_scene = 0u;
-        ui->seq_held            = 0u;
-        ui->seq_used_for_midi   = 0u;
-        if (ui->screen == S1_SCR_MIDI) {
-            s1_midi_ctrl_release_live(&ui->midi, &act->midi_out);
-            ui->midi.edit_open = 0u;
-            ui->midi_sel_held  = 0u;
-            ui->arp_held       = 0u;
-            ui->midi_chd_held  = 0u;
-            ui->midi_arp_held  = 0u;
-            ui->midi_lfo_held  = 0u;
-        } else if (ui->screen == S1_SCR_MIXER && in->ext_keys_valid) {
-            s1_midi_ctrl_release_live(&ui->midi, &act->midi_out);
+        ui->glo_held       = 1u;
+        ui->glo_down_ms    = now_ms;
+        ui->quick_map_open = 0u;
+        return;
+    } else if (ui->glo_held) {
+        if (!ui->quick_map_open && (uint32_t)(now_ms - ui->glo_down_ms) >= 400u) {
+            ui->quick_map_open = 1u;
         }
-        if (ui->screen == S1_SCR_MIXER || ui->screen == S1_SCR_MIDI) {
-            ui->screen = S1_SCR_GLO;
-        } else if (ui->screen == S1_SCR_GLO) {
-            ui->ble_devs_open = 0u;
-            ui->screen = S1_SCR_USB_TECH;
-        } else {
-            ui->screen = S1_SCR_MIXER;
+        if (!(in->buttons & (1u << S1_BTN_GLO))) {
+            ui->glo_held = 0u;
+            if (ui->quick_map_open) {
+                ui->quick_map_open = 0u;
+                return;
+            }
+            ui->home_held           = 0u;
+            ui->home_used_for_scene = 0u;
+            ui->seq_held            = 0u;
+            ui->seq_used_for_midi   = 0u;
+            if (ui->screen == S1_SCR_MIDI) {
+                s1_midi_ctrl_release_live(&ui->midi, &act->midi_out);
+                ui->midi.edit_open = 0u;
+                ui->midi_sel_held  = 0u;
+                ui->arp_held       = 0u;
+                ui->midi_chd_held  = 0u;
+                ui->midi_arp_held  = 0u;
+                ui->midi_lfo_held  = 0u;
+            } else if (ui->screen == S1_SCR_MIXER && in->ext_keys_valid) {
+                s1_midi_ctrl_release_live(&ui->midi, &act->midi_out);
+            }
+            if (ui->screen == S1_SCR_MIXER || ui->screen == S1_SCR_MIDI) {
+                ui->screen = S1_SCR_GLO;
+            } else if (ui->screen == S1_SCR_GLO) {
+                ui->ble_devs_open = 0u;
+                ui->qr_open       = 0u;
+                ui->screen = S1_SCR_USB_TECH;
+            } else {
+                ui->screen = S1_SCR_MIXER;
+            }
+            ui->env_held          = 0u;
+            ui->edit_held         = 0u;
+            ui->edit_just_entered = 0u;
+            ui->eq_held           = 0u;
+            ui->eq_was_focused    = 0u;
+            ui->eq_reset_fired    = 0u;
+            ui->rec_held          = 0u;
+            ui->sel_held          = 0u;
+            ui->octm_held         = 0u;
+            ui->sc_held           = -1;
+            ui->sc_store_fired    = 0u;
         }
-        ui->env_held          = 0u;
-        ui->edit_held         = 0u;
-        ui->edit_just_entered = 0u;
-        ui->eq_held           = 0u;
-        ui->eq_was_focused    = 0u;
-        ui->eq_reset_fired    = 0u;
-        ui->rec_held          = 0u;
-        ui->sel_held          = 0u;
-        ui->octm_held         = 0u;
-        ui->sc_held           = -1;
-        ui->sc_store_fired    = 0u;
+        return;
     } else if (pressed & (1u << S1_BTN_SEQ)) {
         ui->home_held           = 0u;
         ui->home_used_for_scene = 0u;
@@ -1032,6 +1154,19 @@ void s1_ui_process_input(s1_ui_t *ui,
 
     /* ---- GLO Settings Screen Navigation (PRE/K1:NAV, SEL/OCT:SET) ---- */
     if (ui->screen == S1_SCR_GLO) {
+        if (ui->qr_open) {
+            bool flip = ((pressed & (1u << S1_BTN_SEL)) != 0u) ||
+                        ((pressed & (1u << S1_BTN_OCT_P)) != 0u) ||
+                        ((pressed & (1u << S1_BTN_OCT_M)) != 0u) ||
+                        (in->enc[S1_ENC_SELECT] != 0) ||
+                        (in->enc[S1_ENC_K2] != 0) ||
+                        (in->enc[S1_ENC_PRESETS] != 0) ||
+                        (ext_pressed & ((1u << S1_EXT_BTN_PREV) | (1u << S1_EXT_BTN_NEXT)));
+            if (flip) {
+                ui->qr_open = (ui->qr_open == 1u) ? 2u : 1u;
+            }
+            return;
+        }
         if (ui->ble_devs_open) {
             if (!sys->ble_enabled) {
                 ui->ble_devs_open = 0u;
@@ -3789,23 +3924,30 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
     const char *dac_val  = mix->dac_enabled ? "ON (3.5MM)" : "MUTED";
     const char *mclk_val = (sys->midi_clk_on == S1_MCLK_MASTER) ? "MASTER (TX)" :
                            (sys->midi_clk_on == S1_MCLK_EXT)    ? "EXT SYNC" : "OFF";
+    static const char *const k_sg_vals[3]  = { "INST", "0.5S", "2.0S" };
+    const char *sg_val   = k_sg_vals[(sys->scene_glide <= 2u) ? sys->scene_glide : (ui->scene_glide <= 2u ? ui->scene_glide : 0u)];
     static const char *const k_pad_vals[4] = { "HIGH", "MED (50%)", "LOW (25%)", "OFF" };
     const char *pad_val  = k_pad_vals[sys->pad_led_level & 3u];
 
     const char *labels[S1_GLO_COUNT] = {
-        "USB ROLE", "USB POLL", "USB RESCAN", "WIFI", "BLE MIDI", "BLE DEV", "DAC OUT", "MIDI CLK", "PAD LED"
+        "USB ROLE", "USB POLL", "USB RESCAN", "WIFI", "BLE MIDI", "BLE DEV",
+        "DAC OUT", "MIDI CLK", "SCN GLIDE", "BBS QR", "PAD LED"
     };
     const char *vals[S1_GLO_COUNT] = {
-        role_val, poll_val, "PRESS SEL >", wifi_val, ble_val, ble_dev_buf, dac_val, mclk_val, pad_val
+        role_val, poll_val, "PRESS SEL >", wifi_val, ble_val, ble_dev_buf,
+        dac_val, mclk_val, sg_val, "SHOW >", pad_val
     };
 
     uint8_t nrows = glo_row_count(sys);
-    int step = (nrows > 8u) ? 12 : ((nrows > 7u) ? 13 : 15);
-    int rh   = step - 1;
+    uint8_t vis   = (nrows > 8u) ? 8u : nrows;
+    uint8_t top   = (ui->glo_sel >= vis) ? (uint8_t)(ui->glo_sel - vis + 1u) : 0u;
+    int step = 13;
+    int rh   = 12;
     int ty   = 2;
-    int ry0  = (nrows > 8u) ? 73 : 74;
-    for (uint8_t i = 0; i < nrows; i++) {
-        int ry = ry0 + (int)i * step;
+    int ry0  = 74;
+    for (uint8_t v = 0; v < vis; v++) {
+        uint8_t i = (uint8_t)(top + v);
+        int ry = ry0 + (int)v * step;
         bool is_sel = (i == ui->glo_sel);
         if (is_sel) {
             s1_fill(fb, 4, ry, 232, rh, selbg);
@@ -3827,6 +3969,10 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
                  (sys->ble_cen_phase == S1_BLEC_FAILED) ? red : acc;
         } else if (!is_sel && i == S1_GLO_MIDI_CLK && sys->midi_clk_on == S1_MCLK_EXT) {
             vc = cyan;
+        } else if (!is_sel && i == S1_GLO_SCN_GLIDE && (sys->scene_glide > 0u || ui->scene_glide > 0u)) {
+            vc = acc;
+        } else if (!is_sel && i == S1_GLO_BBS_QR) {
+            vc = cyan;
         } else if (!is_sel && ((i == S1_GLO_WIFI && sys->wifi_mode == S1_WIFI_OFF) ||
                                (i == S1_GLO_DAC_OUT && !mix->dac_enabled) ||
                                (i == S1_GLO_MIDI_CLK && sys->midi_clk_on == S1_MCLK_OFF) ||
@@ -3835,6 +3981,8 @@ static void render_glo_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t 
         }
         s1_text(fb, 104, ry + ty, vals[i], vc, 1);
     }
+    if (top > 0u) s1_text(fb, 224, 73, "^", acc, 1);
+    if ((uint8_t)(top + vis) < nrows) s1_text(fb, 224, 169, "v", acc, 1);
 
     /* ---- Live Diagnostic Footer ---- */
     snprintf(line, sizeof(line), "HUB:%uP CH:%u BPM:%u ISR:%uUS",
@@ -4307,6 +4455,162 @@ static void render_ble_devices_screen(const s1_ui_t *ui, uint16_t *fb,
     }
 }
 
+static void render_qr_screen(const s1_ui_t *ui, uint16_t *fb, const s1_sys_status_t *sys) {
+    uint16_t bg    = s1_rgb(0, 0, 0);
+    uint16_t fg    = s1_rgb(255, 255, 255);
+    uint16_t acc   = s1_rgb(56, 255, 196);
+    uint16_t amber = s1_rgb(255, 208, 64);
+    uint16_t cyan  = s1_rgb(96, 232, 255);
+    uint16_t dim   = s1_rgb(176, 198, 210);
+
+    s1_fill(fb, 0, 0, S1_FB_W, S1_FB_H, bg);
+    s1_rect(fb, 2, 2, 236, 236, acc);
+    s1_fill(fb, 2, 2, 236, 20, s1_rgb(20, 68, 62));
+    s1_text(fb, 10, 8, "SUM", fg, 1);
+    s1_text(fb, 28, 8, "-1", amber, 1);
+    bool wifi_qr = (ui->qr_open == 2u);
+    s1_text(fb, 48, 8, wifi_qr ? "SOFTAP WIFI QR" : "BBS QUICK CONNECT", cyan, 1);
+
+    char payload[56];
+    char caption[40];
+    if (wifi_qr) {
+        snprintf(payload, sizeof(payload), "WIFI:T:WPA;S:SUM-1;P:SUM1DEBUG;;");
+        snprintf(caption, sizeof(caption), "SSID: SUM-1  PW: SUM1DEBUG");
+    } else {
+        const char *ip = (sys->wifi_ip_str && sys->wifi_ip_str[0]) ? sys->wifi_ip_str : "192.168.4.1";
+        snprintf(payload, sizeof(payload), "http://%.36s", ip);
+        snprintf(caption, sizeof(caption), "http://%.28s", ip);
+    }
+
+    uint8_t mod[S1_QR_MAX_CELLS];
+    uint8_t sz = s1_qr_encode(payload, mod, sizeof(mod));
+    if (sz > 0u) {
+        int mpx = (sz <= 25u) ? 6 : 5;
+        int qpx = (int)sz * mpx;
+        int pad = 6;
+        int box = qpx + pad * 2;
+        int bx  = (S1_FB_W - box) / 2;
+        int by  = 28;
+        s1_fill(fb, bx, by, box, box, fg);
+        for (int y = 0; y < (int)sz; y++) {
+            for (int x = 0; x < (int)sz; x++) {
+                if (mod[y * sz + x]) {
+                    s1_fill(fb, bx + pad + x * mpx, by + pad + y * mpx, mpx, mpx, bg);
+                }
+            }
+        }
+    } else {
+        s1_text(fb, 66, 108, "QR ENCODE ERR", amber, 1);
+    }
+
+    int clen = (int)strlen(caption);
+    int cx = 120 - clen * 3;
+    if (cx < 6) cx = 6;
+    s1_text(fb, cx, 198, caption, fg, 1);
+    s1_text(fb, 54, 208, wifi_qr ? "SCAN TO JOIN HOTSPOT" : "SCAN TO OPEN BBS", dim, 1);
+
+    s1_fill(fb, 3, 219, 234, 18, s1_rgb(16, 46, 44));
+    s1_text(fb, 34, 224, "SEL:URL/WIFI  HOME:BACK", acc, 1);
+}
+
+static void render_quick_map_overlay(const s1_ui_t *ui, uint16_t *fb) {
+    uint16_t bg    = s1_rgb(6, 10, 14);
+    uint16_t card  = s1_rgb(12, 18, 24);
+    uint16_t fg    = s1_rgb(255, 255, 255);
+    uint16_t acc   = s1_rgb(56, 255, 196);
+    uint16_t amb   = s1_rgb(255, 208, 64);
+    uint16_t cyn   = s1_rgb(96, 232, 255);
+    uint16_t mag   = s1_rgb(232, 148, 255);
+    uint16_t red   = s1_rgb(255, 84, 84);
+    uint16_t dim   = s1_rgb(176, 198, 210);
+    bool is_smk = (S1_KNOB_LABEL_BASE > 1u);
+    bool in_seq = (ui->screen == S1_SCR_MIDI);
+    bool in_voc = (ui->screen == S1_SCR_MIXER && ui->k_mode == S1_KMODE_VOC);
+
+    s1_fill(fb, 8, 24, 224, 196, bg);
+    s1_rect(fb, 8, 24, 224, 196, acc);
+    s1_rect(fb, 9, 25, 222, 194, acc);
+    s1_fill(fb, 10, 26, 220, 18, s1_rgb(16, 48, 46));
+    const char *title = in_seq ? "QUICK MAP: SEQ" : (in_voc ? "QUICK MAP: VOC" : "QUICK MAP: MIXER");
+    s1_text(fb, 16, 31, title, acc, 1);
+    s1_text(fb, 168, 31, is_smk ? "SMK-37" : "FM-1", amb, 1);
+
+    if (is_smk) {
+        /* 2x8 RGB pad grid diagram */
+        int gx = 16, gy = 54, pw = 25, ph = 24;
+        for (int p = 0; p < 16; p++) {
+            int col = p & 7;
+            int row = p >> 3;
+            int x = gx + col * (pw + 1);
+            int y = gy + row * (ph + 4);
+            uint16_t fill = card;
+            uint16_t brd  = dim;
+            const char *lbl = "";
+            if (in_seq) {
+                if (row == 0 && col < 4) { fill = s1_rgb(14, 52, 68); brd = cyn; static const char *const t[4]={"P1","P2","P3","P4"}; lbl = t[col]; }
+                else if (row == 0) { static const char *const t[4]={"HLD","LYR","CLK","PNC"}; fill = s1_rgb(42, 22, 58); brd = mag; lbl = t[col-4]; }
+                else if (col < 4) { static const char *const t[4]={"B1","B2","B3","B4"}; fill = s1_rgb(18, 48, 38); brd = acc; lbl = t[col]; }
+                else { static const char *const t[4]={"M1","M2","M3","M4"}; fill = s1_rgb(56, 24, 14); brd = amb; lbl = t[col-4]; }
+            } else {
+                if (row == 0) { fill = s1_rgb(12, 48, 42); brd = acc; static const char *const t[8]={"F1","F2","F3","F4","F5","F6","F7","F8"}; lbl = t[col]; }
+                else if (col < 4) { fill = s1_rgb(16, 40, 74); brd = cyn; static const char *const t[4]={"C1","C2","C3","C4"}; lbl = t[col]; }
+                else { fill = s1_rgb(56, 26, 12); brd = amb; static const char *const t[4]={"M1","M2","M3","M4"}; lbl = t[col-4]; }
+            }
+            s1_fill(fb, x, y, pw, ph, fill);
+            s1_rect(fb, x, y, pw, ph, brd);
+            s1_text(fb, x + (pw - (int)strlen(lbl) * 6) / 2, y + 8, lbl, fg, 1);
+        }
+        if (in_seq) {
+            s1_text(fb, 16, 118, "CHD/ARP: ON/OFF (HOLD:EDIT)", cyn, 1);
+            s1_text(fb, 16, 131, "NOTE REP: TAP/CLK  PARA:PG", fg, 1);
+            s1_text(fb, 16, 144, "K5-8:CC  K2:VOL  K3:PGM", dim, 1);
+            s1_text(fb, 16, 157, "HOLD REC: MIDI PANIC", red, 1);
+        } else {
+            s1_text(fb, 16, 118, "</>: FX 1-8 / 9-16  KBK:EQ", acc, 1);
+            s1_text(fb, 16, 131, "PATCH+P9/10: SCENES 1/2", mag, 1);
+            s1_text(fb, 16, 144, "SEQ+TOP PADS: MIDI TARGETS", cyn, 1);
+            s1_text(fb, 16, 157, "HOLD PATCH: USB NAMES", fg, 1);
+            s1_text(fb, 16, 170, "HOLD REC: RST  FBK:FADERS", amb, 1);
+        }
+    } else {
+        /* Mini 27-key FM-1 keyboard legend */
+        int kx = 16, ky = 54;
+        for (int w = 0; w < 16; w++) {
+            uint16_t wc = (w >= 13 && !in_voc) ? s1_rgb(48, 34, 62) : s1_rgb(206, 218, 224);
+            s1_fill(fb, kx + w * 13, ky, 12, 34, wc);
+        }
+        static const uint8_t k_bp[11] = { 0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14 };
+        for (int b = 0; b < 11; b++) {
+            uint16_t bc = (b < 4) ? cyn : (b < 8) ? red : (b < 10) ? mag : amb;
+            s1_fill(fb, kx + (int)k_bp[b] * 13 + 8, ky, 8, 20, bc);
+        }
+        s1_text(fb, 16, 94,  "BK1-4:CH", cyn, 1);
+        s1_text(fb, 70, 94,  "BK5-8:MUTE", red, 1);
+        s1_text(fb, 136, 94, "9-10:SC", mag, 1);
+        s1_text(fb, 184, 94, "11:EQ", amb, 1);
+
+        if (in_seq) {
+            s1_text(fb, 16, 114, "SEL:PORT  HOLD SEL:LYR ALL", cyn, 1);
+            s1_text(fb, 16, 127, "FX:CC BNK  PLAY:HOLD LATCH", acc, 1);
+            s1_text(fb, 16, 140, "ENV/ARP:ON (HOLD:EDIT 2/3)", fg, 1);
+            s1_text(fb, 16, 153, "LFO:TAP/CLK  HOLD REC:PNC", amb, 1);
+        } else if (in_voc) {
+            s1_text(fb, 16, 114, "WKEYS:PLAY  BK11:HOLD", mag, 1);
+            s1_text(fb, 16, 127, "K1:CAR K2:FMT K3:REL K4:CH", fg, 1);
+            s1_text(fb, 16, 140, "OCT-/+:OCTAVE  SEL:MIX", cyn, 1);
+            s1_text(fb, 16, 153, "LFO / HOME: EXIT VOCODER", dim, 1);
+        } else {
+            s1_text(fb, 16, 114, "W1-13:LP..ST  14-16:TN/CH/FB", acc, 1);
+            s1_text(fb, 16, 127, "OCT-:FX BYP   OCT+:M FADE", cyn, 1);
+            s1_text(fb, 16, 140, "ARP:TAP/CLK   ENV:LVLS/FX", fg, 1);
+            s1_text(fb, 16, 153, "HOLD HOME: USB NAMES", fg, 1);
+            s1_text(fb, 16, 166, "HOLD REC: RST  EDIT: 1/2 PG", amb, 1);
+        }
+    }
+    s1_fill(fb, 10, 194, 220, 24, s1_rgb(16, 46, 44));
+    s1_text(fb, 54, 202, is_smk ? "RELEASE GLOBE TO CLOSE" : "RELEASE GLO TO CLOSE", acc, 1);
+}
+
 static void render_passkey_overlay(uint16_t *fb, uint32_t passkey) {
     uint16_t bg    = s1_rgb(12, 18, 24);
     uint16_t amber = s1_rgb(255, 208, 64);
@@ -4328,7 +4632,9 @@ void s1_ui_render(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t *mix,
                   const s1_sched_t *sched, const s1_sys_status_t *sys, uint32_t now_ms) {
     if (!ui || !fb || !mix || !sched || !sys) return;
     if (ui->screen == S1_SCR_GLO) {
-        if (ui->ble_devs_open) {
+        if (ui->qr_open) {
+            render_qr_screen(ui, fb, sys);
+        } else if (ui->ble_devs_open) {
             render_ble_devices_screen(ui, fb, sys, now_ms);
         } else {
             render_glo_screen(ui, fb, mix, sched, sys, now_ms);
@@ -4339,6 +4645,9 @@ void s1_ui_render(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_t *mix,
         render_midi_screen(ui, fb, mix, sched, sys, now_ms);
     } else {
         render_mixer_screen(ui, fb, mix, sched, sys, now_ms);
+    }
+    if (ui->quick_map_open) {
+        render_quick_map_overlay(ui, fb);
     }
     if (sys->ble_passkey_valid) {
         render_passkey_overlay(fb, sys->ble_passkey);

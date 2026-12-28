@@ -119,8 +119,10 @@ enum {
     S1_GLO_BLE_DEV    = 5,
     S1_GLO_DAC_OUT    = 6,
     S1_GLO_MIDI_CLK   = 7,
-    S1_GLO_PAD_LED    = 8,
-    S1_GLO_COUNT      = 9
+    S1_GLO_SCN_GLIDE  = 8,
+    S1_GLO_BBS_QR     = 9,
+    S1_GLO_PAD_LED    = 10,
+    S1_GLO_COUNT      = 11
 };
 
 typedef enum {
@@ -167,6 +169,7 @@ typedef struct {
     char           ble_status_msg[32];
     s1_ble_peer_item_t ble_scan_list[S1_BLE_SCAN_MAX];
     uint8_t        pad_led_level;    /* 0=HIGH, 1=MED, 2=LOW, 3=OFF (SMK-37 pads) */
+    uint8_t        scene_glide;      /* 0=INST, 1=0.5s, 2=2.0s */
     const char    *ble_name;         /* e.g. "SUM-1 A1B2" */
 
     uint8_t        battery_pct;      /* 0..100 */
@@ -230,6 +233,8 @@ typedef struct {
     uint8_t        ble_pick_idx;
     uint8_t        set_pad_led;
     uint8_t        new_pad_led;
+    uint8_t        set_scene_glide;
+    uint8_t        new_scene_glide;
     uint8_t        midi_transport;   /* 0=none, 1=START (0xFA), 2=STOP (0xFC) */
     uint8_t        trigger_save;     /* 1 = manual flash save requested (SAVE button) */
     uint8_t        set_midi_clk_mask;
@@ -251,6 +256,10 @@ typedef struct {
     uint8_t     glo_sel;             /* 0..S1_GLO_COUNT-1 */
     uint8_t     ble_devs_open;       /* 1 = BLE DEVICES submenu open under GLO */
     uint8_t     ble_dev_sel;         /* selected row in BLE DEVICES submenu */
+    uint8_t     qr_open;             /* 0=closed, 1=BBS URL QR, 2=Wi-Fi SoftAP QR */
+    uint8_t     glo_held;
+    uint32_t    glo_down_ms;
+    uint8_t     quick_map_open;      /* 1 = Hold-GLO Quick Map overlay visible */
 
     /* Hybrid Black Key selection:
      * - selected_ch: latched channel (-1 = Master, 0..3 = CH1..4)
@@ -316,13 +325,19 @@ typedef struct {
     uint8_t     octm_prev_byp;
     int8_t      octm_scope;
 
-    /* Quick Mix/FX Scenes (flash-persisted snapshots on black keys 9..10) */
+    /* Quick Mix/FX Scenes (flash-persisted snapshots on black keys 9..10) + glide */
     s1_scene_t  scenes[S1_SCENE_COUNT];
     int8_t      active_scene;
     int8_t      sc_held;
     uint32_t    sc_down_ms;
     uint8_t     sc_store_fired;
     uint8_t     scenes_dirty;
+    uint8_t     scene_glide;         /* 0=INST, 1=0.5s, 2=2.0s */
+    s1_scene_t  glide_from;
+    uint8_t     glide_active;
+    uint8_t     glide_target;
+    uint32_t    glide_start_ms;
+    uint16_t    glide_dur_ms;
 
     uint16_t    prev_buttons;
     uint32_t    prev_keys;
@@ -392,6 +407,7 @@ s1_kmode_t s1_ui_active_kmode(const s1_ui_t *ui);
 void       s1_ui_hud(s1_ui_t *ui, const char *msg, uint32_t now_ms);
 void       s1_ui_tap_tempo(s1_ui_t *ui, s1_mixer_t *mix, uint32_t now_ms);
 bool       s1_ui_recall_scene(s1_ui_t *ui, s1_mixer_t *mix, uint8_t idx, uint32_t now_ms);
+void       s1_ui_glide_tick(s1_ui_t *ui, s1_mixer_t *mix, uint32_t now_ms);
 void       s1_ui_voc_sync_ext(const s1_ui_t *ui, s1_mixer_t *mix);
 
 void s1_ui_process_input(s1_ui_t *ui,

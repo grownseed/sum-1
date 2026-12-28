@@ -364,6 +364,7 @@ void s1_store_init(s1_store_t *st, const s1_store_io_t *io) {
     st->master.master_flags    = 0x80u;
     st->ble_enabled            = 1u;
     st->pad_led_level          = 0u;
+    st->scene_glide            = 0u;
 }
 
 bool s1_store_load(s1_store_t *st) {
@@ -438,6 +439,7 @@ bool s1_store_load(s1_store_t *st) {
         st->profile_lru_clock = 0u;
         st->ble_enabled       = 1u;
         st->pad_led_level     = 0u;
+        st->scene_glide       = 0u;
         return false;
     }
 
@@ -446,6 +448,10 @@ bool s1_store_load(s1_store_t *st) {
     st->active_slot   = best_slot;
     st->ble_enabled   = ((st->master.master_flags & 0x80u) && (st->master.master_flags & 0x02u)) ? 0u : 1u;
     st->pad_led_level = (st->master.master_flags & 0x80u) ? (uint8_t)((st->master.master_flags >> 2) & 3u) : 0u;
+    {
+        uint8_t sg = (st->master.master_flags & 0x80u) ? (uint8_t)((st->master.master_flags >> 4) & 3u) : 0u;
+        st->scene_glide = (sg <= 2u) ? sg : 0u;
+    }
 
     uint32_t max_lru = 0u;
     for (uint8_t i = 0; i < S1_STORE_MAX_PROFILES; i++) {
@@ -786,7 +792,8 @@ static void s1_store_capture_master(s1_store_t *st, const s1_mixer_t *m) {
     st->master.song_root_scale = (uint8_t)((m->song_root & 0x0Fu) | ((m->song_scale & 0x0Fu) << 4));
     st->master.master_flags    = (uint8_t)(0x80u | (m->master_mono ? 0x01u : 0x00u) |
                                            (st->ble_enabled ? 0x00u : 0x02u) |
-                                           ((st->pad_led_level & 3u) << 2));
+                                           ((st->pad_led_level & 3u) << 2) |
+                                           ((st->scene_glide <= 2u ? st->scene_glide : 0u) << 4));
     st->master.master_lim      = m->master_lim;
     for (uint8_t f = 0; f < S1_FX_COUNT; f++) {
         for (uint8_t k = 0; k < S1_FX_PARAMS; k++) {
@@ -832,11 +839,13 @@ static uint32_t s1_store_live_sig(const s1_store_t *st, const s1_mixer_t *m, con
     uint8_t pdirty = st ? st->profile_dirty : 0u;
     uint8_t ble_en  = st ? (st->ble_enabled ? 1u : 0u) : 1u;
     uint8_t pad_led = st ? (st->pad_led_level & 3u) : 0u;
+    uint8_t sc_gld  = st ? ((st->scene_glide <= 2u) ? st->scene_glide : 0u) : 0u;
     crc = s1_store_crc32_cont(crc, &bpm, sizeof(bpm));
     crc = s1_store_crc32_cont(crc, mhdr, sizeof(mhdr));
     crc = s1_store_crc32_cont(crc, &pdirty, 1u);
     crc = s1_store_crc32_cont(crc, &ble_en, 1u);
     crc = s1_store_crc32_cont(crc, &pad_led, 1u);
+    crc = s1_store_crc32_cont(crc, &sc_gld, 1u);
     if (st) crc = s1_store_crc32_cont(crc, st->ble_dev_raw, S1_BLE_STORE_SIZE);
     for (uint8_t f = 0; f < S1_FX_COUNT; f++) {
         uint8_t fp[S1_FX_PARAMS];

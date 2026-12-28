@@ -810,6 +810,11 @@ static void s1_exec_ui_actions(const s1_ui_actions_t *act, uint32_t now) {
         g_s1_store.pad_led_level = act->new_pad_led & 3u;
         s1_board_set_pad_brightness(g_s1_store.pad_led_level);
     }
+    if (act->set_scene_glide) {
+        uint8_t sg = (act->new_scene_glide <= 2u) ? act->new_scene_glide : 0u;
+        g_s1_store.scene_glide = sg;
+        g_s1_ui.scene_glide    = sg;
+    }
     if (s1h.midi_clk_on == S1_MCLK_MASTER && (act->midi_transport == 1u || act->midi_transport == 2u)) {
         uint8_t rt = (act->midi_transport == 1u) ? 0xFAu : 0xFCu;
         s1h_midi_queue_rt(rt);
@@ -1642,6 +1647,7 @@ static void s1_fill_sys_status(s1_sys_status_t *sys) {
     memcpy(sys->ble_status_msg, g_ble_ctrl.status_msg, sizeof(sys->ble_status_msg));
     memcpy(sys->ble_scan_list, g_ble_ctrl.visible, sizeof(sys->ble_scan_list));
     sys->pad_led_level     = g_s1_store.pad_led_level;
+    sys->scene_glide       = g_s1_store.scene_glide;
     sys->ble_name          = s1_ble_name();
 
     sys->battery_pct  = s1_board_battery_pct();
@@ -1733,6 +1739,7 @@ static void s1_main(void) {
     s1_store_init(&g_s1_store, &k_store_io);
     if (g_flash_ok && s1_store_load(&g_s1_store)) {
         s1_store_apply_master(&g_s1_store, &g_s1_mixer);
+        g_s1_ui.scene_glide = g_s1_store.scene_glide;
         s1_board_set_pad_brightness(g_s1_store.pad_led_level);
     }
     if (g_flash_ok) {

@@ -15,6 +15,7 @@
 #include "ui/s1_text.h"
 #include "ui/s1_splash.h"
 #include "ui/s1_ui.h"
+#include "ui/s1_qr.h"
 #include "midi/s1_midi_in.h"
 #include "midi/s1_ble_ctrl.h"
 #include "debug/s1_wifi_cfg.h"
@@ -1460,10 +1461,12 @@ static void test_ui_controls_leds_and_screens(void) {
         ui.k_mode = S1_KMODE_LEVELS;
     }
 
-    /* 7. Enter GLO screen, cycle BLE MIDI & MIDI CLK, return HOME */
+    /* 7. Enter GLO screen (tap < 400ms), cycle BLE MIDI & MIDI CLK, return HOME */
     memset(&in, 0, sizeof(in));
     in.buttons = (1u << S1_BTN_GLO);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1500u, &act);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1510u, &act);
     assert(ui.screen == S1_SCR_GLO && ui.glo_sel == S1_GLO_USB_ROLE);
 
     memset(&in, 0, sizeof(in));
@@ -1494,10 +1497,10 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1550u, &act);
     assert(ui.glo_sel == S1_GLO_MIDI_CLK);
 
-    /* FM-1 (board_id == 0) wraps GLO at 8 rows; SMK-37 (board_id == 2) exposes PAD LED row 8 */
+    /* FM-1 (board_id == 0) wraps GLO at 10 rows; SMK-37 (board_id == 2) exposes PAD LED row 10 */
     sys.board_id = 0u;
     memset(&in, 0, sizeof(in));
-    in.enc[S1_ENC_PRESETS] = +1;
+    in.enc[S1_ENC_PRESETS] = +3;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1552u, &act);
     assert(ui.glo_sel == S1_GLO_USB_ROLE);
 
@@ -1518,7 +1521,7 @@ static void test_ui_controls_leds_and_screens(void) {
     }
     sys.board_id = 0u;
     memset(&in, 0, sizeof(in));
-    in.enc[S1_ENC_PRESETS] = -1;
+    in.enc[S1_ENC_PRESETS] = -3;
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1575u, &act);
     assert(ui.glo_sel == S1_GLO_MIDI_CLK);
 
@@ -1677,41 +1680,51 @@ static void test_ui_controls_leds_and_screens(void) {
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1784u, &act);
     assert(mix.master_fade_out == 0u);
 
-    /* GLO cycles: MIXER -> GLO -> USB_TECH -> MIXER; HOME exits from USB_TECH directly */
+    /* GLO cycles (tap < 400ms): MIXER -> GLO -> USB_TECH -> MIXER; HOME exits from USB_TECH directly */
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1785u, &act);
     in.buttons = (1u << S1_BTN_GLO);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1790u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1792u, &act);
     assert(ui.screen == S1_SCR_GLO);
-    s1_ui_compute_leds(&ui, &mix, 1790u, &leds);
+    s1_ui_compute_leds(&ui, &mix, 1792u, &leds);
     assert(leds.btn[S1_BTN_GLO] == 2u && leds.btn[S1_BTN_OCT_M] == 1u && leds.btn[S1_BTN_OCT_P] == 1u);
 
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1795u, &act);
     in.buttons = (1u << S1_BTN_GLO);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1800u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1802u, &act);
     assert(ui.screen == S1_SCR_USB_TECH);
     s1_ui_compute_leds(&ui, &mix, 0u, &leds);
     assert(leds.btn[S1_BTN_GLO] == 2u);
     s1_ui_compute_leds(&ui, &mix, 400u, &leds);
     assert(leds.btn[S1_BTN_GLO] == 1u);
-    s1_ui_render(&ui, fb, &mix, &sched, &sys, 1800u); /* USB TECH */
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 1802u); /* USB TECH */
     assert(fb[10 * S1_FB_W + 10] != 0u);
 
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1805u, &act);
     in.buttons = (1u << S1_BTN_GLO);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1810u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1812u, &act);
     assert(ui.screen == S1_SCR_MIXER);
 
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1815u, &act);
     in.buttons = (1u << S1_BTN_GLO);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1820u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1822u, &act);
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1825u, &act);
     in.buttons = (1u << S1_BTN_GLO);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1830u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1832u, &act);
     assert(ui.screen == S1_SCR_USB_TECH);
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 1835u, &act);
@@ -6995,6 +7008,110 @@ static void test_ui_phase1_tactile_and_visuals(void) {
     s1_ui_render(&ui, fb, &mix, &sched, &sys, 4000u);
 }
 
+static void test_ui_phase2_qr_glide_quickmap(void) {
+    /* 1. QR encoder: V2 (25x25) & V3 (29x29), finder & timing patterns */
+    uint8_t mod[S1_QR_MAX_CELLS];
+    assert(s1_qr_encode("", mod, sizeof(mod)) == 0u);
+    assert(s1_qr_encode("http://192.168.4.1", mod, sizeof(mod)) == 25u);
+    /* Top-left finder corners & center dark, inner ring light */
+    assert(mod[0 * 25 + 0] == 1u && mod[0 * 25 + 6] == 1u && mod[3 * 25 + 3] == 1u);
+    assert(mod[1 * 25 + 1] == 0u && mod[7 * 25 + 0] == 0u);
+    /* Timing pattern alternating at row 6 */
+    assert(mod[6 * 25 + 8] == 1u && mod[6 * 25 + 9] == 0u && mod[6 * 25 + 10] == 1u);
+    /* Wi-Fi SoftAP string (32 chars) fits V2 (25x25) */
+    assert(s1_qr_encode("WIFI:T:WPA;S:SUM-1;P:SUM1DEBUG;;", mod, sizeof(mod)) == 25u);
+    /* Longer URL (35 chars) upgrades to V3 (29x29) */
+    assert(s1_qr_encode("http://192.168.100.245/sum1-studio!", mod, sizeof(mod)) == 29u);
+    assert(mod[8 * 29 + 29 - 8] == 1u || mod[(29 - 8) * 29 + 8] == 1u); /* dark module (8, sz-8) */
+
+    /* 2. Scene glide persistence & smooth interpolation */
+    mock_flash_t ff;
+    memset(&ff, 0, sizeof(ff));
+    memset(ff.mem, 0xFF, sizeof(ff.mem));
+    s1_store_io_t io = {
+        mock_fl_read, mock_fl_erase4k, mock_fl_write,
+        mock_fl_before_write, mock_fl_after_write, mock_fl_before_erase, &ff
+    };
+    s1_store_t st, st2;
+    s1_store_init(&st, &io);
+    s1_mixer_t mix;
+    s1_sched_t sched;
+    s1_mixer_init(&mix);
+    s1_sched_init(&sched, S1_POLL_BULK_EMU);
+    s1_store_mark_clean(&st, &mix, &sched);
+    st.scene_glide = 2u;
+    assert(s1_store_poll_dirty(&st, &mix, &sched));
+    s1_store_capture_all(&st, &mix, &sched);
+    assert(s1_store_save(&st) == 0);
+    s1_store_init(&st2, &io);
+    assert(s1_store_load(&st2) && st2.scene_glide == 2u);
+
+    s1_ui_t ui;
+    s1_sys_status_t sys;
+    s1_input_t in;
+    s1_ui_actions_t act;
+    static uint16_t fb[S1_FB_W * S1_FB_H];
+    s1_ui_init(&ui);
+    memset(&sys, 0, sizeof(sys));
+    sys.wifi_ip_str = "192.168.4.1";
+    ui.scene_glide = 1u; /* 0.5S = 500ms */
+    sys.scene_glide = 1u;
+    mix.ch[0].level = 0u;
+    memset(&ui.scenes[0], 0, sizeof(ui.scenes[0]));
+    ui.scenes[0].valid = 1u;
+    ui.scenes[0].ch[0].level = 200u;
+    ui.scenes[0].master_trim = 200u;
+    assert(s1_ui_recall_scene(&ui, &mix, 0u, 1000u));
+    assert(ui.glide_active == 1u);
+    s1_ui_glide_tick(&ui, &mix, 1250u); /* halfway */
+    assert(mix.ch[0].level >= 95u && mix.ch[0].level <= 105u);
+    s1_ui_glide_tick(&ui, &mix, 1500u); /* complete */
+    assert(ui.glide_active == 0u && mix.ch[0].level == 200u);
+
+    /* 3. Hold GLO >= 400ms opens Quick Map overlay without changing screen */
+    memset(&in, 0, sizeof(in));
+    in.buttons = (1u << S1_BTN_GLO);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2000u, &act);
+    assert(ui.glo_held == 1u && ui.quick_map_open == 0u);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2420u, &act);
+    assert(ui.quick_map_open == 1u && ui.screen == S1_SCR_MIXER);
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 2420u);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2450u, &act);
+    assert(ui.quick_map_open == 0u && ui.screen == S1_SCR_MIXER);
+
+    /* 4. GLO scroll + BBS QR open/toggle/close */
+    in.buttons = (1u << S1_BTN_GLO);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3000u, &act);
+    in.buttons = 0u;
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3010u, &act);
+    assert(ui.screen == S1_SCR_GLO);
+    ui.glo_sel = S1_GLO_SCN_GLIDE;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 3020u); /* scrolls cleanly */
+    in.buttons = (1u << S1_BTN_SEL);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3030u, &act);
+    assert(act.set_scene_glide == 1u && act.new_scene_glide == 2u);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3035u, &act);
+
+    ui.glo_sel = S1_GLO_BBS_QR;
+    memset(&in, 0, sizeof(in));
+    in.buttons = (1u << S1_BTN_SEL);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3040u, &act);
+    assert(ui.qr_open == 1u);
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 3050u);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3055u, &act);
+    in.buttons = (1u << S1_BTN_SEL);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3060u, &act);
+    assert(ui.qr_open == 2u);
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 3070u);
+    memset(&in, 0, sizeof(in));
+    in.buttons = (1u << S1_BTN_HOME);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 3080u, &act);
+    assert(ui.qr_open == 0u && ui.screen == S1_SCR_GLO);
+}
+
 int main(void) {
     test_fm1_descriptor();
     test_scheduler_round_robin();
@@ -7032,6 +7149,7 @@ int main(void) {
     test_mixer_rec_and_http();
     test_ble_ctrl_and_persistence();
     test_ui_phase1_tactile_and_visuals();
+    test_ui_phase2_qr_glide_quickmap();
     printf("PASS: SUM-1 host tests (UAC1, scheduler, peaks, budget, stats, text, Wi-Fi cfg/mDNS, diag/capture, RPC/OTA, SMK-37 split-OTA/Tier2, 4-ch mixer/FX, UI/GLO/LEDs, flash persistence, vocoder, autotune, choir, boot splash, s1_proto, mini_tcp, usb_ncm, rec)\n");
     return 0;
 }
