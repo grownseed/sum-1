@@ -860,9 +860,21 @@ static void s1_bbs_on_packet(s1_bbs_src_t src, uint8_t conn_id,
         }
         /* Compound actions / GLO updates also refresh the affected BUS_SNAPSHOT */
         if (evt.group == S1_PG_GLO || evt.group == S1_PG_ACTION) {
-            if (evt.group == S1_PG_ACTION &&
-                (evt.param == S1_P_ACT_RESET_FX || evt.param == S1_P_ACT_RESET_BUS) &&
-                evt.scope >= 0 && evt.scope < (int8_t)S1_MAX_CH) {
+            if (evt.group == S1_PG_ACTION && evt.param == S1_P_ACT_SCENE) {
+                /* Scene recall/store/clear affects Master and all 4 channels */
+                uint8_t snap[S1_PKT_CH_SNAP_LEN];
+                s1_sys_status_t sys;
+                s1_fill_sys_status(&sys);
+                for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
+                    size_t slen = s1_proto_pack_ch_snapshot(snap, ch, &g_s1_mixer, &s1h_sched);
+                    if (slen > 0u) s1_bbs_broadcast_all(snap, (uint16_t)slen, now_ms);
+                }
+                size_t mlen = s1_proto_pack_master_snapshot(snap, &g_s1_mixer, &s1h_sched,
+                                                            &sys, g_s1_ui.save_dirty, sys.ble_enabled);
+                if (mlen > 0u) s1_bbs_broadcast_all(snap, (uint16_t)mlen, now_ms);
+            } else if (evt.group == S1_PG_ACTION &&
+                       (evt.param == S1_P_ACT_RESET_FX || evt.param == S1_P_ACT_RESET_BUS) &&
+                       evt.scope >= 0 && evt.scope < (int8_t)S1_MAX_CH) {
                 uint8_t snap[S1_PKT_CH_SNAP_LEN];
                 size_t slen = s1_proto_pack_ch_snapshot(snap, (uint8_t)evt.scope, &g_s1_mixer, &s1h_sched);
                 if (slen > 0u) s1_bbs_broadcast_all(snap, (uint16_t)slen, now_ms);
@@ -1648,6 +1660,7 @@ static void s1_fill_sys_status(s1_sys_status_t *sys) {
     memcpy(sys->ble_scan_list, g_ble_ctrl.visible, sizeof(sys->ble_scan_list));
     sys->pad_led_level     = g_s1_store.pad_led_level;
     sys->scene_glide       = g_s1_store.scene_glide;
+    sys->scene_flags       = s1_ui_scene_flags(&g_s1_ui, &g_s1_mixer, g_s1_store.pad_led_level);
     sys->ble_name          = s1_ble_name();
 
     sys->battery_pct  = s1_board_battery_pct();

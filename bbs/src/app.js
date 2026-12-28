@@ -468,6 +468,15 @@ function handleIncomingPacket(pkt) {
       state.sys.bleConnected = Boolean(s.bleConnected);
       state.sys.uiScreen = s.uiScreen ?? 0;
       state.sys.editPage = s.editPage ?? 0;
+      if (Array.isArray(s.scenes)) state.scenes = s.scenes;
+      if (typeof s.activeScene === 'number') state.activeScene = s.activeScene;
+      if (typeof s.sceneGlide === 'number') state.sys.sceneGlide = s.sceneGlide;
+      if (typeof s.padLedLevel === 'number') state.sys.padLedLevel = s.padLedLevel;
+      if (typeof s.bleIsCentral === 'boolean') state.sys.bleIsCentral = s.bleIsCentral;
+      if (typeof s.bleHasLast === 'boolean') state.sys.bleHasLast = s.bleHasLast;
+      if (typeof s.bleSelLast === 'boolean') state.sys.bleSelLast = s.bleSelLast;
+      if (typeof s.bleCenPhase === 'number') state.sys.bleCenPhase = s.bleCenPhase;
+      if (typeof s.blePeerName === 'string') state.sys.blePeerName = s.blePeerName;
       syncMasterStripDom();
       syncFxPillsDom(SCOPE.MASTER);
       renderBusFxCards(SCOPE.MASTER);

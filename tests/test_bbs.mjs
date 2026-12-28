@@ -1005,4 +1005,40 @@ assert.ok(swSrc.includes('./index.html'), 'Service worker must precache ./index.
   assert.deepEqual(measureMixPeak([a], [2], { vol: 200, trim: 200, pan: 0, lim: 0, mono: false, mute: false, dacEnabled: false }), { l: 0, r: 0 });
 }
 
+// Phase 3: 96 B extended Master snapshot & legacy 80 B fallback
+{
+  const m96 = new Uint8Array(96);
+  const dv96 = new DataView(m96.buffer);
+  m96[0] = PKT_MAGIC_0; m96[1] = PKT_MAGIC_1; m96[2] = PKT_VERSION; m96[3] = PKT_TYPE.BUS_SNAPSHOT;
+  m96[4] = 0xff; m96[5] = 0x02; m96[6] = 200; m96[7] = 190;
+  dv96.setUint16(12, 128, true);
+  m96[78] = 0x03 | (2 << 2) | (1 << 4) | (3 << 6); // both valid, active=SC2(1), glide=1, padLed=3
+  m96[79] = 0x07 | (2 << 3); // central, hasLast, selLast, phase=2
+  const nm = new TextEncoder().encode('SMC-PAD');
+  m96.set(nm, 80);
+  dv96.setUint16(94, crc16(m96, 94), true);
+  const p96 = parseBusSnapshot(m96);
+  assert.ok(p96);
+  assert.deepEqual(p96.scenes, [{ valid: true }, { valid: true }]);
+  assert.equal(p96.activeScene, 1);
+  assert.equal(p96.sceneGlide, 1);
+  assert.equal(p96.padLedLevel, 3);
+  assert.equal(p96.bleIsCentral, true);
+  assert.equal(p96.bleHasLast, true);
+  assert.equal(p96.bleSelLast, true);
+  assert.equal(p96.bleCenPhase, 2);
+  assert.equal(p96.blePeerName, 'SMC-PAD');
+
+  const m80 = new Uint8Array(80);
+  const dv80 = new DataView(m80.buffer);
+  m80[0] = PKT_MAGIC_0; m80[1] = PKT_MAGIC_1; m80[2] = PKT_VERSION; m80[3] = PKT_TYPE.BUS_SNAPSHOT;
+  m80[4] = 0xff; m80[5] = 0x02; m80[6] = 180;
+  dv80.setUint16(78, crc16(m80, 78), true);
+  const p80 = parseBusSnapshot(m80);
+  assert.ok(p80);
+  assert.equal(p80.vol, 180);
+  assert.equal(p80.activeScene, -1);
+  assert.equal(p80.blePeerName, '');
+}
+
 console.log(`PASS: SUM-1 BBS & protocol tests (gzip=${(gzBytes.length / 1024).toFixed(1)} kB)`);

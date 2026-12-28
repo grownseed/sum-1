@@ -33,7 +33,7 @@ extern "C" {
 #define S1_PKT_METERS_LEN       32u
 #define S1_PKT_PARAM_LEN        12u
 #define S1_PKT_CH_SNAP_LEN      112u
-#define S1_PKT_MST_SNAP_LEN     80u
+#define S1_PKT_MST_SNAP_LEN     96u
 #define S1_PKT_MIDI_SNAP_LEN    96u
 #define S1_PKT_MIDI_LBL_LEN     12u
 #define S1_PKT_SIMPLE_LEN       6u
@@ -127,8 +127,11 @@ enum {
     S1_P_GLO_USB_ROLE  = 0u,
     S1_P_GLO_POLL_MODE = 1u,
     S1_P_GLO_WIFI_MODE = 2u,
-    S1_P_GLO_MIDI_CLK  = 3u,
-    S1_P_GLO_BLE_EN    = 4u
+    S1_P_GLO_MIDI_CLK   = 3u,
+    S1_P_GLO_BLE_EN     = 4u,
+    S1_P_GLO_PAD_LED    = 5u,
+    S1_P_GLO_SCN_GLIDE  = 6u,
+    S1_P_GLO_BLE_FORGET = 7u
 };
 
 /* Action IDs (S1_PG_ACTION) */
@@ -139,7 +142,8 @@ enum {
     S1_P_ACT_RESET_BUS      = 3u,
     S1_P_ACT_TAP_TEMPO      = 4u,
     S1_P_ACT_MIDI_TRANSPORT = 5u,
-    S1_P_ACT_FOCUS          = 6u
+    S1_P_ACT_FOCUS          = 6u,
+    S1_P_ACT_SCENE          = 7u
 };
 
 /* USB-MIDI Controller parameter IDs (S1_PG_MIDI) */

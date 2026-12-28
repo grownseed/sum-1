@@ -322,7 +322,22 @@ size_t s1_proto_pack_master_snapshot(uint8_t out[S1_PKT_MST_SNAP_LEN],
         }
     }
 
-    put_u16_le(out + 78, s1_crc16(out, 78u));
+    if (sys) {
+        out[78] = sys->scene_flags;
+        out[79] = (uint8_t)((sys->ble_is_central ? 0x01u : 0x00u) |
+                            (sys->ble_has_last ? 0x02u : 0x00u) |
+                            (sys->ble_sel_last ? 0x04u : 0x00u) |
+                            ((sys->ble_cen_phase & 0x07u) << 3));
+        const char *bname = "";
+        if (sys->ble_is_central && sys->ble_peer_name[0]) {
+            bname = sys->ble_peer_name;
+        } else if (sys->ble_has_last && sys->ble_last_name[0]) {
+            bname = sys->ble_last_name;
+        }
+        copy_str_pad(out + 80, 14u, bname);
+    }
+
+    put_u16_le(out + 94, s1_crc16(out, 94u));
     return S1_PKT_MST_SNAP_LEN;
 }
 
@@ -651,6 +666,20 @@ bool s1_proto_apply_param(s1_mixer_t *mix,
             act->set_ble_enable = 1u;
             act->new_ble_enable = v ? 1u : 0u;
             return true;
+        case S1_P_GLO_PAD_LED:
+            act->set_pad_led = 1u;
+            act->new_pad_led = (uint8_t)clamp_i(v, 0, 3);
+            return true;
+        case S1_P_GLO_SCN_GLIDE: {
+            uint8_t sg = (uint8_t)clamp_i(v, 0, 2);
+            act->set_scene_glide = 1u;
+            act->new_scene_glide = sg;
+            if (ui) ui->scene_glide = sg;
+            return true;
+        }
+        case S1_P_GLO_BLE_FORGET:
+            act->ble_dev_action = S1_BLE_ACT_FORGET;
+            return true;
         default:
             return false;
         }
@@ -724,6 +753,12 @@ bool s1_proto_apply_param(s1_mixer_t *mix,
                                 ? ui->selected_ch
                                 : -1;
             return true;
+        case S1_P_ACT_SCENE:
+            if (!ui || evt->slot >= S1_SCENE_COUNT) return false;
+            if (v == 0)      return s1_ui_recall_scene(ui, mix, evt->slot, now_ms);
+            else if (v == 1) return s1_ui_store_scene(ui, mix, evt->slot, now_ms);
+            else if (v == 2) return s1_ui_clear_scene(ui, evt->slot, now_ms);
+            return false;
         default:
             return false;
         }

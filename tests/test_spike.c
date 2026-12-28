@@ -3341,8 +3341,36 @@ static void test_s1_proto(void) {
     assert(act.set_midi_clk == 1u && act.new_midi_clk == 0u);
 
     sys.midi_clk_on = S1_MCLK_EXT;
+    sys.scene_flags = (uint8_t)(0x03u | (1u << 2) | (2u << 4) | (1u << 6)); /* sc0+sc1 valid, act=0, glide=2, pad=1 */
+    sys.ble_is_central = 1u;
+    sys.ble_has_last   = 1u;
+    sys.ble_cen_phase  = 3u;
+    strncpy(sys.ble_peer_name, "SMC-PAD", sizeof(sys.ble_peer_name) - 1u);
+    assert(S1_PKT_MST_SNAP_LEN == 96u);
     assert(s1_proto_pack_master_snapshot(mst_snap, &mix, &sched, &sys, 1u, 1u) == S1_PKT_MST_SNAP_LEN);
     assert((mst_snap[5] & 16u) != 0u);
+    assert(mst_snap[78] == sys.scene_flags);
+    assert((mst_snap[79] & 0x03u) == 0x03u && ((mst_snap[79] >> 3) & 0x07u) == 3u);
+    assert(memcmp(mst_snap + 80, "SMC-PAD", 7u) == 0);
+
+    /* Phase 3 GLO & SCENE protocol actions */
+    s1_param_evt_t pe;
+    pe = (s1_param_evt_t){ .scope = S1_SCOPE_SYS, .group = S1_PG_GLO, .slot = 0u, .param = S1_P_GLO_PAD_LED, .val = 2 };
+    assert(s1_proto_apply_param(&mix, &ui, &pe, 2000u, &act) && act.set_pad_led && act.new_pad_led == 2u);
+    pe = (s1_param_evt_t){ .scope = S1_SCOPE_SYS, .group = S1_PG_GLO, .slot = 0u, .param = S1_P_GLO_SCN_GLIDE, .val = 1 };
+    assert(s1_proto_apply_param(&mix, &ui, &pe, 2001u, &act) && act.set_scene_glide && act.new_scene_glide == 1u);
+    pe = (s1_param_evt_t){ .scope = S1_SCOPE_SYS, .group = S1_PG_GLO, .slot = 0u, .param = S1_P_GLO_BLE_FORGET, .val = 1 };
+    assert(s1_proto_apply_param(&mix, &ui, &pe, 2002u, &act) && act.ble_dev_action == S1_BLE_ACT_FORGET);
+
+    mix.ch[0].level = 175u;
+    pe = (s1_param_evt_t){ .scope = S1_SCOPE_MASTER, .group = S1_PG_ACTION, .slot = 1u, .param = S1_P_ACT_SCENE, .val = 1 };
+    assert(s1_proto_apply_param(&mix, &ui, &pe, 2003u, &act) && ui.scenes[1].valid == 1u);
+    mix.ch[0].level = 50u;
+    ui.scene_glide = 0u;
+    pe.val = 0;
+    assert(s1_proto_apply_param(&mix, &ui, &pe, 2004u, &act) && mix.ch[0].level == 175u);
+    pe.val = 2;
+    assert(s1_proto_apply_param(&mix, &ui, &pe, 2005u, &act) && ui.scenes[1].valid == 0u);
     assert(mst_snap[17] == (1u | (2u << 1)));
 
     /* Wi-Fi provision packet parse */

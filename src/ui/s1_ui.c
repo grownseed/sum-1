@@ -394,6 +394,45 @@ bool s1_ui_recall_scene(s1_ui_t *ui, s1_mixer_t *mix, uint8_t idx, uint32_t now_
     return true;
 }
 
+bool s1_ui_store_scene(s1_ui_t *ui, const s1_mixer_t *mix, uint8_t idx, uint32_t now_ms) {
+    if (!ui || !mix || idx >= S1_SCENE_COUNT) return false;
+    s1_scene_capture(&ui->scenes[idx], mix);
+    ui->active_scene = (int8_t)idx;
+    ui->scenes_dirty = 1u;
+    ui->save_dirty   = 1u;
+    s1_ui_hudf(ui, now_ms, "SCENE %u SAVED", (unsigned)(idx + 1u));
+    return true;
+}
+
+bool s1_ui_clear_scene(s1_ui_t *ui, uint8_t idx, uint32_t now_ms) {
+    if (!ui || idx >= S1_SCENE_COUNT) return false;
+    ui->scenes[idx].valid = 0u;
+    ui->scenes_dirty      = 1u;
+    ui->save_dirty        = 1u;
+    if (ui->active_scene == (int8_t)idx) ui->active_scene = -1;
+    if (ui->glide_active && ui->glide_target == idx) ui->glide_active = 0u;
+    s1_ui_hudf(ui, now_ms, "SCENE %u CLEARED", (unsigned)(idx + 1u));
+    return true;
+}
+
+uint8_t s1_ui_scene_flags(const s1_ui_t *ui, const s1_mixer_t *mix, uint8_t pad_led_level) {
+    uint8_t fl = 0u;
+    if (ui) {
+        if (ui->scenes[0].valid) fl |= 0x01u;
+        if (ui->scenes[1].valid) fl |= 0x02u;
+        if (ui->active_scene >= 0 && ui->active_scene < (int8_t)S1_SCENE_COUNT) {
+            uint8_t idx = (uint8_t)ui->active_scene;
+            if (ui->scenes[idx].valid &&
+                (ui->glide_active || !mix || s1_scene_matches(&ui->scenes[idx], mix))) {
+                fl |= (uint8_t)((idx + 1u) << 2);
+            }
+        }
+        fl |= (uint8_t)(((ui->scene_glide <= 2u) ? ui->scene_glide : 0u) << 4);
+    }
+    fl |= (uint8_t)((pad_led_level & 3u) << 6);
+    return fl;
+}
+
 static uint32_t smk_pads_to_mix_keys(uint16_t pads, uint8_t fx_page, bool scene_layer) {
     uint32_t m = 0u;
     uint8_t base_fx = (fx_page != 0u) ? 8u : 0u;

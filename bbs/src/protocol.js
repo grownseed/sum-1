@@ -97,6 +97,9 @@ export const P_GLO = {
   WIFI_MODE: 2,
   MIDI_CLK: 3,
   BLE_EN: 4,
+  PAD_LED: 5,
+  SCN_GLIDE: 6,
+  BLE_FORGET: 7,
 };
 
 export const P_ACT = {
@@ -107,6 +110,7 @@ export const P_ACT = {
   TAP_TEMPO: 4,
   MIDI_TRANSPORT: 5,
   FOCUS: 6,
+  SCENE: 7,
 };
 
 export const P_MIDI = {
@@ -370,6 +374,8 @@ export function createDefaultState() {
     vocNotes: [0, 0, 0, 0],
     tuner: null,
     saveDirty: false,
+    scenes: [{ valid: false }, { valid: false }],
+    activeScene: -1,
     sys: {
       usbRole: 0,
       pollMode: 1,
@@ -380,6 +386,13 @@ export function createDefaultState() {
       midiClkMode: 1,
       bleEnabled: false,
       bleConnected: false,
+      bleIsCentral: false,
+      bleHasLast: false,
+      bleSelLast: false,
+      bleCenPhase: 0,
+      blePeerName: '',
+      padLedLevel: 0,
+      sceneGlide: 0,
       usbInHost: true,
       batteryPct: 85,
       boardId: -1,
@@ -567,8 +580,16 @@ export function parseBusSnapshot(buf) {
   const busId = buf[4];
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   if (busId === 0xff) {
-    const sub = buf.subarray(0, 80);
-    if (!verifyPacketCrc(sub)) return null;
+    let sub = null;
+    let hasExt = false;
+    if (buf.length >= 96 && verifyPacketCrc(buf.subarray(0, 96))) {
+      sub = buf.subarray(0, 96);
+      hasExt = true;
+    } else if (verifyPacketCrc(buf.subarray(0, 80))) {
+      sub = buf.subarray(0, 80);
+    } else {
+      return null;
+    }
     const fl = sub[5];
     const fx = [];
     for (let i = 0; i < 13; i++) {
@@ -578,6 +599,15 @@ export function parseBusSnapshot(buf) {
     const bleByte = sub[17];
     const rawClkMode = (bleByte >> 1) & 0x03;
     const midiClkMode = (rawClkMode > 0 && rawClkMode <= 2) ? rawClkMode : ((fl & 16) ? 1 : 0);
+    let scFlags = 0, bleFlags = 0, blePeerName = '';
+    if (hasExt) {
+      scFlags = sub[78];
+      bleFlags = sub[79];
+      let end = 80;
+      while (end < 94 && sub[end] !== 0) end++;
+      blePeerName = new TextDecoder().decode(sub.subarray(80, end)).trim();
+    }
+    const rawActSc = (scFlags >> 2) & 0x03;
     return {
       busId: -1,
       masterMute: Boolean(fl & 1),
@@ -603,6 +633,15 @@ export function parseBusSnapshot(buf) {
       bleConnected: Boolean(bleByte & 128),
       uiScreen: (bleByte >> 3) & 0x03,
       editPage: (bleByte >> 5) & 0x03,
+      scenes: [{ valid: Boolean(scFlags & 1) }, { valid: Boolean(scFlags & 2) }],
+      activeScene: (rawActSc === 1 || rawActSc === 2) ? (rawActSc - 1) : -1,
+      sceneGlide: (scFlags >> 4) & 0x03,
+      padLedLevel: (scFlags >> 6) & 0x03,
+      bleIsCentral: Boolean(bleFlags & 1),
+      bleHasLast: Boolean(bleFlags & 2),
+      bleSelLast: Boolean(bleFlags & 4),
+      bleCenPhase: (bleFlags >> 3) & 0x07,
+      blePeerName,
       eq: {
         low: dv.getInt8(18),
         mid: dv.getInt8(19),

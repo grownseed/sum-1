@@ -170,6 +170,7 @@ typedef struct {
     s1_ble_peer_item_t ble_scan_list[S1_BLE_SCAN_MAX];
     uint8_t        pad_led_level;    /* 0=HIGH, 1=MED, 2=LOW, 3=OFF (SMK-37 pads) */
     uint8_t        scene_glide;      /* 0=INST, 1=0.5s, 2=2.0s */
+    uint8_t        scene_flags;      /* bits 0..1=sc0/1 valid, 2..3=active(0/1/2), 4..5=glide, 6..7=pad_led */
     const char    *ble_name;         /* e.g. "SUM-1 A1B2" */
 
     uint8_t        battery_pct;      /* 0..100 */
@@ -407,6 +408,9 @@ s1_kmode_t s1_ui_active_kmode(const s1_ui_t *ui);
 void       s1_ui_hud(s1_ui_t *ui, const char *msg, uint32_t now_ms);
 void       s1_ui_tap_tempo(s1_ui_t *ui, s1_mixer_t *mix, uint32_t now_ms);
 bool       s1_ui_recall_scene(s1_ui_t *ui, s1_mixer_t *mix, uint8_t idx, uint32_t now_ms);
+bool       s1_ui_store_scene(s1_ui_t *ui, const s1_mixer_t *mix, uint8_t idx, uint32_t now_ms);
+bool       s1_ui_clear_scene(s1_ui_t *ui, uint8_t idx, uint32_t now_ms);
+uint8_t    s1_ui_scene_flags(const s1_ui_t *ui, const s1_mixer_t *mix, uint8_t pad_led_level);
 void       s1_ui_glide_tick(s1_ui_t *ui, s1_mixer_t *mix, uint32_t now_ms);
 void       s1_ui_voc_sync_ext(const s1_ui_t *ui, s1_mixer_t *mix);
 
