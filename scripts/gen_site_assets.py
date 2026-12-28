@@ -41,6 +41,7 @@ SIM_C_SRCS = [
     "src/store/s1_store.c",
     "src/ui/s1_text.c",
     "src/ui/s1_splash.c",
+    "src/ui/s1_qr.c",
     "src/ui/s1_ui.c",
 ]
 
@@ -119,6 +120,9 @@ DEMO_BOOTSTRAP_JS = r"""
     state.master.fx[10][0] = 96;  // COMP
     state.master.duck = { src: 1, dep: 150, thr: 96, rel: 64 };
     state.master.duckActive = true;
+    state.scenes = [{ valid: true }, { valid: true }];
+    state.activeScene = 0;
+    state.sys.sceneGlide = 1;
     state.sys.batteryPct = 86;
     state.sys.boardId = 0;
     state.sys.wifiMode = 2; // STA
@@ -138,6 +142,7 @@ DEMO_BOOTSTRAP_JS = r"""
     }
 
     if (view === 'vocoder') {
+      if (typeof setLayoutMode === 'function') setLayoutMode('console');
       state.selectedScope = 2;
       state.vocCh = 2;
       state.vocHold = true;
@@ -152,7 +157,10 @@ DEMO_BOOTSTRAP_JS = r"""
       busManualCollapse[2] = false;
       busManualCollapse[3] = true;
     } else if (view === 'rec') {
+      if (typeof setLayoutMode === 'function') setLayoutMode('console');
       recDeckOpen = true;
+      recPrefix = 'live-jam';
+      recSyncClk = true;
       recMask = 0b01111; // MST + CH1 (ST) + CH2 (ST) + CH3 (auto MO) -> 4 tracks · 617.4 KB/s
       recMaskTouched = true;
       recTap = 'post';
@@ -166,6 +174,7 @@ DEMO_BOOTSTRAP_JS = r"""
       busManualCollapse[3] = true;
       busOpenFx[4].add(9);   // Master Reverb card
     } else if (view === 'midi') {
+      if (typeof setLayoutMode === 'function') setLayoutMode('strips');
       midiDeckOpen = true;
       state.midi.activePort = 0;
       state.midi.bank = 0;
@@ -184,7 +193,8 @@ DEMO_BOOTSTRAP_JS = r"""
       state.midi.ports[2].name = 'DIGITA';
       busManualCollapse.fill(true);
     } else {
-      state.selectedScope = 2;
+      if (typeof setLayoutMode === 'function') setLayoutMode('console');
+      state.selectedScope = 0; // CH1 Roland S-1 (EQ +2/-1/+3, Echo, Reverb)
       busManualCollapse[4] = false;
       busManualCollapse[0] = false;
       busManualCollapse[1] = true;
@@ -192,21 +202,28 @@ DEMO_BOOTSTRAP_JS = r"""
       busManualCollapse[3] = true;
       busOpenFx[4].add(9);   // Master Reverb card
       busOpenFx[0].add(8);   // CH1 Echo card
+      busOpenFx[0].add(9);   // CH1 Reverb card
       busOpenFx[2].add(13);  // CH3 Auto-Tune card
       busOpenFx[2].add(15);  // CH3 Anti-FB card
     }
 
+    selectScope(state.selectedScope);
     syncAllBusCollapse();
     renderHeaderState();
+    if (typeof renderSceneBar === 'function') renderSceneBar();
     syncMasterStripDom();
     for (let i = 0; i < 4; i++) {
       syncChannelStripDom(i);
       syncFxPillsDom(i);
       renderBusFxCards(i);
       renderChannelVocoder(i);
+      if (typeof syncConsoleStrip === 'function') syncConsoleStrip(i);
+      if (typeof drawEqCanvas === 'function') drawEqCanvas(i);
     }
     syncFxPillsDom(SCOPE.MASTER);
     renderBusFxCards(SCOPE.MASTER);
+    if (typeof syncConsoleStrip === 'function') syncConsoleStrip(SCOPE.MASTER);
+    if (typeof drawEqCanvas === 'function') drawEqCanvas(SCOPE.MASTER);
     updateTunerDisplay();
     if (typeof renderRecDeck === 'function') renderRecDeck();
     if (typeof syncMonitorButtons === 'function') syncMonitorButtons();
@@ -233,12 +250,24 @@ DEMO_BOOTSTRAP_JS = r"""
       if (cf) cf.style.clipPath = clip;
       if (h) h.style.left = `${hpct.toFixed(1)}%`;
     };
+    const paintVNow = (pfx, l, r, hl, hr) => {
+      const setV = (id, hid, v, hv) => {
+        const el = $(id);
+        if (el) el.style.clipPath = `inset(${(100 - Math.min(100, (v * 100) / 255)).toFixed(1)}% 0 0 0)`;
+        const h = $(hid);
+        if (h) h.style.bottom = `${Math.min(100, (hv * 100) / 255).toFixed(1)}%`;
+      };
+      setV(`vm-${pfx}-l`, `vmh-${pfx}-l`, l, hl);
+      setV(`vm-${pfx}-r`, `vmh-${pfx}-r`, r, hr);
+    };
     for (let i = 0; i < 4; i++) {
       paintNow(`m-ch-${i}-l`, `mh-ch-${i}-l`, `cm-ch-${i}-l`, dispPeaks.chL[i], dispPeaks.chHoldL[i]);
       paintNow(`m-ch-${i}-r`, `mh-ch-${i}-r`, `cm-ch-${i}-r`, dispPeaks.chR[i], dispPeaks.chHoldR[i]);
+      paintVNow(String(i), dispPeaks.chL[i], dispPeaks.chR[i], dispPeaks.chHoldL[i], dispPeaks.chHoldR[i]);
     }
     paintNow('m-mst-l', 'mh-mst-l', 'cm-mst-l', dispPeaks.mstL, dispPeaks.mstHoldL);
     paintNow('m-mst-r', 'mh-mst-r', 'cm-mst-r', dispPeaks.mstR, dispPeaks.mstHoldR);
+    paintVNow('m', dispPeaks.mstL, dispPeaks.mstR, dispPeaks.mstHoldL, dispPeaks.mstHoldR);
   }
 
   if (document.readyState === 'loading') {

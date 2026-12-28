@@ -136,6 +136,12 @@ static void init_demo_state(s1_mixer_t *mix, s1_sched_t *sched, s1_ui_t *ui, s1_
     mix->master_hold_r = 26900u;
     mix->master_fx[S1_FX_REVERB].p[0] = 110u;
     mix->master_fx[S1_FX_COMP].p[0]   = 96u;
+
+    /* Demo Quick Mix Scenes & Scene Glide */
+    ui->scenes[0].valid = 1u;
+    ui->scenes[1].valid = 1u;
+    ui->active_scene    = -1;
+    sys->scene_glide    = 1u;
 }
 
 static int write_rgb565(const char *dir, const char *name, const uint16_t *fb) {

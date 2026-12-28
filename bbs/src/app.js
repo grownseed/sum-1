@@ -731,6 +731,7 @@ function selectScope(scope) {
   if (mstRow) mstRow.classList.toggle('selected', scope === SCOPE.MASTER);
   const cmst = $('cstrip-m');
   if (cmst) cmst.classList.toggle('selected', scope === SCOPE.MASTER);
+  if (typeof drawEqCanvas === 'function') drawEqCanvas(scope);
 }
 
 function toggleBusCollapse(scope) {
@@ -1098,7 +1099,19 @@ function drawEqCanvas(scope) {
   if (!cv) return;
   const ctx = cv.getContext('2d');
   if (!ctx) return;
-  const w = cv.width, h = cv.height, padY = 12, midY = h / 2, span = midY - padY;
+  const r = cv.getBoundingClientRect ? cv.getBoundingClientRect() : { width: 0, height: 0 };
+  let w = 600, h = 112;
+  if (r.width >= 16 && r.height >= 16) {
+    const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    const bw = Math.round(r.width * dpr);
+    const bh = Math.round(r.height * dpr);
+    if (cv.width !== bw) cv.width = bw;
+    if (cv.height !== bh) cv.height = bh;
+    if (ctx.setTransform) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    w = r.width;
+    h = r.height;
+  }
+  const padY = 12, midY = h / 2, span = midY - padY;
   const eq = scope < 0 ? state.master.eq : state.ch[scope].eq;
   const dbY = (db) => midY - (db / 12) * span;
 
@@ -1114,7 +1127,8 @@ function drawEqCanvas(scope) {
   for (const f of [50, 100, 250, 500, 1000, 2000, 4000, 8000, 16000]) {
     const x = Math.round(freqToX(f, w)) + 0.5;
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    ctx.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x + 3, h - 4);
+    const lbl = f >= 1000 ? `${f / 1000}k` : String(f);
+    ctx.fillText(lbl, (x + 24 > w) ? (x - 22) : (x + 3), h - 4);
   }
   ctx.strokeStyle = '#1e3a3d';
   ctx.beginPath(); ctx.moveTo(0, midY + 0.5); ctx.lineTo(w, midY + 0.5); ctx.stroke();
@@ -1193,12 +1207,12 @@ function wireEqCanvases() {
     let dragBand = null;
     const getPt = (e) => {
       const r = cv.getBoundingClientRect();
-      return { x: ((e.clientX - r.left) / Math.max(1, r.width)) * cv.width, y: ((e.clientY - r.top) / Math.max(1, r.height)) * cv.height };
+      return { x: e.clientX - r.left, y: e.clientY - r.top, w: Math.max(1, r.width), h: Math.max(1, r.height) };
     };
     const eqObj = () => (scope < 0 ? state.master.eq : state.ch[scope].eq);
     const applyBand = (band, pt, fin) => {
       const eq = eqObj();
-      const midY = cv.height / 2, span = midY - 12;
+      const midY = pt.h / 2, span = midY - 12;
       const db = Math.max(-12, Math.min(12, Math.round(((midY - pt.y) / span) * 12)));
       if (band === 'L') {
         eq.low = db;
@@ -1207,7 +1221,7 @@ function wireEqCanvases() {
         eq.hi = db;
         sendParamThrottled(`eq-hi-${scope}`, scope, PARAM_GROUP.EQ, 0, P_EQ.HI, db, fin);
       } else if (band === 'M') {
-        const fq = hzToEqFrqByte(xToFreq(pt.x, cv.width));
+        const fq = hzToEqFrqByte(xToFreq(pt.x, pt.w));
         eq.mid = db; eq.frq = fq;
         sendParamThrottled(`eq-md-${scope}`, scope, PARAM_GROUP.EQ, 0, P_EQ.MID, db, fin);
         sendParamThrottled(`eq-fq-${scope}`, scope, PARAM_GROUP.EQ, 0, P_EQ.FRQ, fq, fin);
@@ -1218,11 +1232,11 @@ function wireEqCanvases() {
     cv.addEventListener('pointerdown', (e) => {
       const pt = getPt(e);
       const eq = eqObj();
-      const midY = cv.height / 2, span = midY - 12;
+      const midY = pt.h / 2, span = midY - 12;
       const pts = [
-        ['L', freqToX(120, cv.width), midY - (eq.low / 12) * span],
-        ['M', freqToX(eqFrqByteToHz(eq.frq), cv.width), midY - (eq.mid / 12) * span],
-        ['H', freqToX(4500, cv.width), midY - (eq.hi / 12) * span],
+        ['L', freqToX(120, pt.w), midY - (eq.low / 12) * span],
+        ['M', freqToX(eqFrqByteToHz(eq.frq), pt.w), midY - (eq.mid / 12) * span],
+        ['H', freqToX(4500, pt.w), midY - (eq.hi / 12) * span],
       ];
       pts.sort((a, b) => Math.hypot(a[1] - pt.x, a[2] - pt.y) - Math.hypot(b[1] - pt.x, b[2] - pt.y));
       dragBand = pts[0][0];
@@ -1244,9 +1258,9 @@ function wireEqCanvases() {
     cv.addEventListener('dblclick', (e) => {
       const pt = getPt(e);
       const eq = eqObj();
-      const dL = Math.abs(pt.x - freqToX(120, cv.width));
-      const dM = Math.abs(pt.x - freqToX(eqFrqByteToHz(eq.frq), cv.width));
-      const dH = Math.abs(pt.x - freqToX(4500, cv.width));
+      const dL = Math.abs(pt.x - freqToX(120, pt.w));
+      const dM = Math.abs(pt.x - freqToX(eqFrqByteToHz(eq.frq), pt.w));
+      const dH = Math.abs(pt.x - freqToX(4500, pt.w));
       pushUndoSnapshot();
       if (dL <= dM && dL <= dH) {
         eq.low = 0; transport.sendParam(scope, PARAM_GROUP.EQ, 0, P_EQ.LOW, 0);
@@ -1262,6 +1276,9 @@ function wireEqCanvases() {
     });
     drawEqCanvas(scope);
   }
+  window.addEventListener('resize', () => {
+    for (const sc of [SCOPE.MASTER, 0, 1, 2, 3]) drawEqCanvas(sc);
+  });
 }
 
 // ---- Undo/Redo, A/B Compare & Hardware/Browser Scene Bar ----
