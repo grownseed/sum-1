@@ -25,6 +25,7 @@ export const PKT_TYPE = {
   PONG: 0x08,
   MIDI_SNAPSHOT: 0x09,
   MIDI_LABEL: 0x0a,
+  SEND_SNAPSHOT: 0x0b,
 };
 
 export const PARAM_GROUP = {
@@ -37,6 +38,7 @@ export const PARAM_GROUP = {
   EQ: 6,
   DUCK: 7,
   MIDI: 8,
+  SEND: 9,
 };
 
 export const P_STRIP = {
@@ -75,6 +77,16 @@ export const P_DUCK = {
   THR: 2,
   REL: 3,
 };
+
+export const P_SEND = {
+  DST: 0,
+  SRC: 1,
+  TAP: 2,
+  LEVEL: 3,
+};
+
+export const SEND_SRCS = ['CH1', 'CH2', 'CH3', 'CH4', 'MST'];
+export const SEND_TAPS = ['PRE', 'POST'];
 
 export const P_VOC = {
   ENABLE: 0,
@@ -367,6 +379,35 @@ export function createDefaultState() {
       eq: { low: 0, mid: 0, frq: 128, hi: 0 },
       duck: { src: 0, dep: 128, thr: 96, rel: 96 },
       duckActive: false,
+      send: {
+        dst: 0,
+        src: 0,
+        tap: 0,
+        level: 200,
+        active: false,
+        loopBlocked: false,
+        mixMinus: false,
+        quarantined: false,
+        dstCh: -1,
+        hostEp: 0,
+        txPktsS: 0,
+        txErrsS: 0,
+        underruns: 0,
+        overruns: 0,
+        rate: 0,
+        channels: 0,
+        subframe: 2,
+        mps: 0,
+        ports: Array.from({ length: 4 }, () => ({
+          connected: false,
+          active: false,
+          quarantined: false,
+          channels: 0,
+          rate: 0,
+          mps: 0,
+          name: '',
+        })),
+      },
       fx: mkFx(13),
     },
     vocCh: -1,
@@ -858,6 +899,53 @@ export function parseMidiLabel(buf) {
   return { port, ccIdx, lbl };
 }
 
+export function parseSendSnapshot(buf) {
+  if (!buf || buf.length < 80 || buf[3] !== PKT_TYPE.SEND_SNAPSHOT) return null;
+  const sub = buf.subarray(0, 80);
+  if (!verifyPacketCrc(sub)) return null;
+  const dv = new DataView(sub.buffer, sub.byteOffset, 80);
+  const dec = new TextDecoder();
+  const fl = sub[8];
+  const dchCode = (fl >> 4) & 0x07;
+  const ports = [];
+  for (let p = 0; p < 4; p++) {
+    const base = 30 + p * 12;
+    const pf = sub[base];
+    let end = base + 4;
+    while (end < base + 12 && sub[end] !== 0) end++;
+    ports.push({
+      connected: Boolean(pf & 1),
+      active: Boolean(pf & 2),
+      quarantined: Boolean(pf & 4),
+      channels: (pf >> 4) & 0x03,
+      rate: dv.getUint16(base + 1, true) * 10,
+      mps: sub[base + 3],
+      name: dec.decode(sub.subarray(base + 4, end)).trim(),
+    });
+  }
+  return {
+    dst: sub[4],
+    src: sub[5],
+    tap: sub[6],
+    level: sub[7],
+    active: Boolean(fl & 1),
+    loopBlocked: Boolean(fl & 2),
+    mixMinus: Boolean(fl & 4),
+    quarantined: Boolean(fl & 8),
+    dstCh: dchCode > 0 && dchCode <= 4 ? dchCode - 1 : -1,
+    hostEp: sub[9],
+    txPktsS: dv.getUint16(10, true),
+    txErrsS: dv.getUint16(12, true),
+    underruns: dv.getUint16(14, true),
+    overruns: dv.getUint16(16, true),
+    rate: dv.getUint32(18, true),
+    channels: sub[22] & 0x0f,
+    subframe: (sub[22] >> 4) & 0x0f,
+    mps: dv.getUint16(24, true),
+    ports,
+  };
+}
+
 export function decodePacket(buf) {
   if (!buf || buf.length < 6) return null;
   if (buf[0] !== PKT_MAGIC_0 || buf[1] !== PKT_MAGIC_1 || buf[2] !== PKT_VERSION) return null;
@@ -884,6 +972,10 @@ export function decodePacket(buf) {
   }
   if (t === PKT_TYPE.MIDI_LABEL) {
     const data = parseMidiLabel(buf);
+    return data ? { type: t, data } : null;
+  }
+  if (t === PKT_TYPE.SEND_SNAPSHOT) {
+    const data = parseSendSnapshot(buf);
     return data ? { type: t, data } : null;
   }
   if (t === PKT_TYPE.PING || t === PKT_TYPE.PONG || t === PKT_TYPE.SYNC_REQ) {

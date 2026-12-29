@@ -221,6 +221,10 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
       const thrPk = Math.max(6, Math.round((16000 - (m.duck.thr * 15000) / 256) / 128));
       if (dc.active && !dc.mute && Math.max(dc.peakL || 0, dc.peakR || 0) > thrPk) mB('DK', amb, bg, 15);
     }
+    if (m.send && m.send.dst > 0) {
+      if (m.send.loopBlocked) mB('LP', red, bg, 15);
+      else if (m.send.active) mB('TX', cyn, bg, 15);
+    }
     if (m.fadeOut) mB('FADE', cyn, bg, 25);
     if (m.clip) mB('CLIP', red, bg, 25);
     if (m.mono) mB('MNO', cyn, bg, 20);
@@ -267,10 +271,10 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
     });
 
     const py = 149, vch = st.vocCh >= 0 ? st.vocCh : 0;
-    const dFx = (sc < 0 && st.focusedFx >= 13) ? 0 : (st.focusedFx || 0), ep = (sys.editPage || 0) & 1;
+    const dFx = (sc < 0 && st.focusedFx >= 13) ? 0 : (st.focusedFx || 0), ep = sc < 0 ? ((sys.editPage || 0) % 3) : ((sys.editPage || 0) & 1);
     B(2, py, 236, 90, cOn, eKm === 3 ? mag : eKm === 2 ? cyn : eKm === 4 ? amb : eKm === 0 ? acc : bOn);
     F(3, py + 19, 234, 1, bOff);
-    const hdr = eKm === 3 ? [`CH${vch + 1} VOC`, mag] : eKm === 4 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} EQ`, amb] : eKm === 2 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} EDIT ${ep + 1}/2`, cyn] : eKm === 1 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} ${FX_META[dFx].name}`, amb] : ['MIX LEVELS', acc];
+    const hdr = eKm === 3 ? [`CH${vch + 1} VOC`, mag] : eKm === 4 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} EQ`, amb] : eKm === 2 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} EDIT ${ep + 1}/${sc < 0 ? 3 : 2}`, cyn] : eKm === 1 ? [`${sc < 0 ? 'MST' : `CH${sc + 1}`} ${FX_META[dFx].name}`, amb] : ['MIX LEVELS', acc];
     T(6, py + 3, hdr[0], hdr[1], 13);
     if (eKm === 3) {
       const vc = st.ch[vch].voc, rt = vc.keyOvr ? vc.root : m.songRoot, scl = vc.keyOvr ? vc.scale : m.songScale;
@@ -308,6 +312,12 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
         F(162 + Math.round((thrPk * 70) / 16000), py + 2, 2, 7, fg);
         F(162, py + 10, 72, 6, mBg);
         if (m.duckActive && m.duck.src > 0) F(198, py + 10, 36, 6, amb);
+      } else if (sc < 0 && ep === 2 && m.send && m.send.dst > 0) {
+        const sd = m.send;
+        const ap = sd.ports?.[sd.dst - 1];
+        if (sd.loopBlocked) T(234, py + 6, 'LOOP BLOCK!', red, 7, 'right');
+        else if (ap && ap.connected) T(234, py + 6, `${(ap.rate / 1000).toFixed(1)}K ${ap.channels === 1 ? 'M' : 'S'}${sd.mixMinus && sd.dstCh >= 0 ? ` -C${sd.dstCh + 1}` : ''}`, acc, 7, 'right');
+        else T(234, py + 6, 'NO UAC OUT', amb, 7, 'right');
       } else {
         T(234, py + 2, isSmk ? 'PARA:PG' : 'EDIT:PG', dim, 6.5, 'right');
         T(234, py + 10, 'HOLD:RST', dim, 6.5, 'right');
@@ -341,12 +351,20 @@ export function renderLcdCanvas(canvas, st, pk, opts = {}, nowMs = Date.now()) {
           kC(1, 'SC', VOC_SCALES[m.songScale], m.songScale, 0, VOC_SCALES.length - 1, cyn, fg, cyn);
           kC(2, 'LIM', `${pct(m.lim)}%`, m.lim, 0, 255, cyn, m.lim ? acc : fg, acc);
           kC(3, 'OUT', m.mono ? 'MNO' : 'ST', m.mono ? 1 : 0, 0, 1, cyn, fg, cyn);
-        } else {
+        } else if (ep === 1) {
           const db = Math.round((m.duck.dep * 24) / 255);
           kC(0, 'SRC', formatDuckSrc(m.duck.src), m.duck.src, 0, 12, cyn, m.duck.src ? acc : fg, acc);
           kC(1, 'DEP', db ? `-${db}dB` : '0dB', m.duck.dep, 0, 255, cyn, fg, amb);
           kC(2, 'THR', `${pct(m.duck.thr)}%`, m.duck.thr, 0, 255, cyn, fg, cyn);
           kC(3, 'REL', formatDuckRel(m.duck.rel), m.duck.rel, 0, 255, cyn, fg, cyn);
+        } else {
+          const sd = m.send || { dst: 0, src: 0, tap: 0, level: 200, ports: [] };
+          const conn = sd.dst > 0 && Boolean(sd.ports?.[sd.dst - 1]?.connected);
+          const sNames = ['CH1', 'CH2', 'CH3', 'CH4', 'MST'];
+          kC(0, 'DST', sd.dst ? `P${sd.dst}` : 'OFF', sd.dst, 0, 4, cyn, sd.dst ? (conn ? acc : amb) : fg, conn ? acc : amb);
+          kC(1, 'SRC', sNames[sd.src] || 'CH1', sd.src, 0, 4, cyn, sd.loopBlocked ? red : (sd.mixMinus ? acc : fg), sd.loopBlocked ? red : (sd.mixMinus ? acc : cyn));
+          kC(2, 'TAP', sd.tap ? 'POST' : 'PRE', sd.tap ? 1 : 0, 0, 1, cyn, cyn, cyn);
+          kC(3, 'LVL', `${pct(sd.level, 200)}%`, sd.level, 0, 255, cyn, fg, cyn);
         }
       } else if (ep === 0) {
         const ch = st.ch[sc], rt = ch.voc.keyOvr ? ch.voc.root : m.songRoot, scl = ch.voc.keyOvr ? ch.voc.scale : m.songScale;

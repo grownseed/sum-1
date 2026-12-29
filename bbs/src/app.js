@@ -2,7 +2,8 @@ import {
   BOARD_NAMES, DUCK_SRC_MAX, FADER_BANKS, FX_META, IN_MODES, LOW_CUTS,
   MIDI_ARP_DIVS, MIDI_ARP_LABELS, MIDI_BANK_NAMES, MIDI_CHORDS, MIDI_KEY_MODES,
   MIDI_DEF_CC_LBL, MIDI_DEF_CC_NUM, MIDI_DEF_CC_VAL, MIDI_TEMPLATES,
-  PARAM_GROUP, PKT_TYPE, P_ACT, P_DUCK, P_EQ, P_GLO, P_IN, P_MIDI, P_STRIP, P_VOC, SCOPE,
+  PARAM_GROUP, PKT_TYPE, P_ACT, P_DUCK, P_EQ, P_GLO, P_IN, P_MIDI, P_SEND, P_STRIP, P_VOC, SCOPE,
+  SEND_SRCS, SEND_TAPS,
   VOC_CARRIERS, VOC_CHORDS, VOC_ROOTS, VOC_SCALES, WHITE_KEY_LABELS,
   createDefaultState, formatDuckRel, formatEqFrq, formatFxParam, formatPan,
 } from './protocol.js';
@@ -87,7 +88,7 @@ let layoutMode = (() => {
   try {
     const saved = localStorage.getItem('sum1_bbs_layout');
     if (saved === 'console' || saved === 'strips') return saved;
-  } catch {}
+  } catch { }
   return (typeof window !== 'undefined' && window.innerWidth >= 900) ? 'console' : 'strips';
 })();
 let chMetaMap = (() => {
@@ -97,7 +98,7 @@ const busFxGridOpen = [false, false, false, false, false];
 const openAddFxMenu = { scope: null };
 
 function saveChMeta() {
-  try { localStorage.setItem('sum1_ch_meta', JSON.stringify(chMetaMap)); } catch {}
+  try { localStorage.setItem('sum1_ch_meta', JSON.stringify(chMetaMap)); } catch { }
 }
 
 function chMetaKey(ch) {
@@ -193,7 +194,7 @@ function applyChannelRecipe(ch, recipeId) {
 
 function setLayoutMode(mode) {
   layoutMode = mode === 'strips' ? 'strips' : 'console';
-  try { localStorage.setItem('sum1_bbs_layout', layoutMode); } catch {}
+  try { localStorage.setItem('sum1_bbs_layout', layoutMode); } catch { }
   syncViewUi();
 }
 
@@ -454,6 +455,13 @@ function applyRemoteParam(d) {
     else if (p === P_DUCK.THR && draggingKey !== 'dk-thr') dk.thr = Math.max(0, Math.min(255, v));
     else if (p === P_DUCK.REL && draggingKey !== 'dk-rel') dk.rel = Math.max(0, Math.min(255, v));
     syncMasterStripDom();
+  } else if (g === PARAM_GROUP.SEND && sc === SCOPE.MASTER) {
+    const sd = state.master.send;
+    if (p === P_SEND.DST) sd.dst = Math.max(0, Math.min(4, v));
+    else if (p === P_SEND.SRC) sd.src = Math.max(0, Math.min(4, v));
+    else if (p === P_SEND.TAP) sd.tap = v ? 1 : 0;
+    else if (p === P_SEND.LEVEL && draggingKey !== 'snd-lvl') sd.level = Math.max(0, Math.min(255, v));
+    syncMasterStripDom();
   } else if (g === PARAM_GROUP.MIDI) {
     const mm = state.midi;
     if (p === P_MIDI.LAYER_ALL) {
@@ -679,6 +687,13 @@ function handleIncomingPacket(pkt) {
     return;
   }
 
+  if (pkt.type === PKT_TYPE.SEND_SNAPSHOT) {
+    Object.assign(state.master.send, pkt.data);
+    syncMasterStripDom();
+    renderSysDiagTable();
+    return;
+  }
+
   if (pkt.type === PKT_TYPE.MIDI_SNAPSHOT) {
     const s = pkt.data;
     const mm = state.midi;
@@ -826,6 +841,7 @@ function buildChannelStrips() {
               <button id="bus-col-btn-m" class="collapse-btn" title="Collapse MASTER">&#9662;</button>
               <span class="bus-name mst-name">MASTER</span>
               <span id="mst-duck-pill" class="pill duck-pill hidden" title="Sidechain Ducker actively ducking channels">DUCK</span>
+              <span id="mst-send-pill" class="pill hidden" title="USB Audio Send status">TX</span>
               <span id="mst-clip-pill" class="pill clip-pill hidden">CLIP</span>
             </div>
             <div class="bus-hdr-right">
@@ -885,6 +901,13 @@ function buildChannelStrips() {
         <div class="in-cell duck-param"><label for="dk-dep">Depth <b id="dk-dep-val">-12dB</b></label><input id="dk-dep" type="range" min="0" max="255" value="128"></div>
         <div class="in-cell duck-param"><label for="dk-thr">Thresh <b id="dk-thr-val">38%</b></label><input id="dk-thr" type="range" min="0" max="255" value="96"></div>
         <div class="in-cell duck-param"><label for="dk-rel">Release <b id="dk-rel-val">596ms</b></label><input id="dk-rel" type="range" min="0" max="255" value="96"></div>
+      </div>
+
+      <div class="bus-eq-row duck-row" id="mst-send-row">
+        <div class="in-cell"><label for="snd-dst">USB Audio Send</label><select id="snd-dst"><option value="0">OFF</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4</option></select></div>
+        <div class="in-cell duck-param"><label for="snd-src">Source</label><select id="snd-src"><option value="0">CH1</option><option value="1">CH2</option><option value="2">CH3</option><option value="3">CH4</option><option value="4">MST (Mix-Minus)</option></select></div>
+        <div class="in-cell duck-param"><label for="snd-tap">Tap</label><select id="snd-tap"><option value="0">PRE</option><option value="1">POST</option></select></div>
+        <div class="in-cell duck-param"><label for="snd-lvl">Level <b id="snd-lvl-val">100%</b></label><input id="snd-lvl" type="range" min="0" max="255" value="200"></div>
       </div>
 
       <div class="bus-fx-section" id="fx-sec-m">
@@ -1299,18 +1322,20 @@ let brScenes = (() => {
         data: b?.data || null,
       }));
     }
-  } catch {}
+  } catch { }
   return Array.from({ length: 6 }, (_, i) => ({ name: String(i + 1), data: null }));
 })();
 
-function saveBrScenes() { try { localStorage.setItem('sum1_br_scenes', JSON.stringify(brScenes)); } catch {} }
+function saveBrScenes() { try { localStorage.setItem('sum1_br_scenes', JSON.stringify(brScenes)); } catch { } }
 function captureMixSnapshot() {
   return JSON.parse(JSON.stringify({
     master: {
       trim: state.master.trim, pan: state.master.pan, mute: state.master.mute,
       lim: state.master.lim, mono: state.master.mono, fxBypass: state.master.fxBypass,
       songRoot: state.master.songRoot, songScale: state.master.songScale,
-      eq: state.master.eq, duck: state.master.duck, fx: state.master.fx,
+      eq: state.master.eq, duck: state.master.duck,
+      send: { dst: state.master.send.dst, src: state.master.send.src, tap: state.master.send.tap, level: state.master.send.level },
+      fx: state.master.fx,
     },
     ch: state.ch.map((c) => ({
       level: c.level, pan: c.pan, mute: c.mute, solo: c.solo, fxBypass: c.fxBypass,
@@ -1330,7 +1355,19 @@ function applyMixSnapshot(snap, send = true) {
     eq: sm.eq ? { ...sm.eq } : m.eq, duck: sm.duck ? { ...sm.duck } : m.duck,
     fx: sm.fx ? sm.fx.map((r) => [...r]) : m.fx,
   });
+  if (sm.send) {
+    Object.assign(m.send, {
+      dst: sm.send.dst ?? m.send.dst,
+      src: sm.send.src ?? m.send.src,
+      tap: sm.send.tap ?? m.send.tap,
+      level: sm.send.level ?? m.send.level,
+    });
+  }
   if (send) {
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.DST, m.send.dst);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.SRC, m.send.src);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.TAP, m.send.tap);
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.LEVEL, m.send.level);
     transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MST_TRIM, m.trim);
     transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.PAN, m.pan);
     transport.sendParam(SCOPE.MASTER, PARAM_GROUP.STRIP, 0, P_STRIP.MUTE, m.mute ? 1 : 0);
@@ -1569,10 +1606,10 @@ let xyCustom = (() => {
   try {
     const r = JSON.parse(localStorage.getItem('sum1_xy_custom') || 'null');
     if (r && Number.isInteger(r.xFx) && Number.isInteger(r.xP) && Number.isInteger(r.yFx) && Number.isInteger(r.yP)) return r;
-  } catch {}
+  } catch { }
   return { xFx: 0, xP: 0, yFx: 8, yP: 0 };
 })();
-const saveXyCustom = () => { try { localStorage.setItem('sum1_xy_custom', JSON.stringify(xyCustom)); } catch {} };
+const saveXyCustom = () => { try { localStorage.setItem('sum1_xy_custom', JSON.stringify(xyCustom)); } catch { } };
 const getXyScope = () => (xyPinnedScope !== null ? xyPinnedScope : state.selectedScope);
 const XY_PRESETS = {
   'dj-flt': { label: 'DJ Filter (LPF \u2194 HPF \u00D7 Res)', bipolarFilter: true },
@@ -2451,6 +2488,31 @@ function wireMasterControls() {
     sendParamThrottled('dk-rel', SCOPE.MASTER, PARAM_GROUP.DUCK, 0, P_DUCK.REL, val, fin);
   }, 96);
 
+  $('snd-dst').onchange = (e) => {
+    m.send.dst = Number(e.target.value);
+    markDirtyLocal();
+    syncMasterStripDom();
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.DST, m.send.dst);
+  };
+  $('snd-src').onchange = (e) => {
+    m.send.src = Number(e.target.value);
+    markDirtyLocal();
+    syncMasterStripDom();
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.SRC, m.send.src);
+  };
+  $('snd-tap').onchange = (e) => {
+    m.send.tap = Number(e.target.value);
+    markDirtyLocal();
+    syncMasterStripDom();
+    transport.sendParam(SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.TAP, m.send.tap);
+  };
+  wireRangeDrag($('snd-lvl'), 'snd-lvl', (val, fin) => {
+    m.send.level = val;
+    $('snd-lvl-val').textContent = `${Math.floor((val * 100 + 100) / 200)}%`;
+    markDirtyLocal();
+    sendParamThrottled('snd-lvl', SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.LEVEL, val, fin);
+  }, 200);
+
   $('mst-mute').onclick = () => {
     m.mute = !m.mute;
     markDirtyLocal();
@@ -2687,6 +2749,20 @@ function syncMasterBadgesOnly() {
   $('mst-clip-pill')?.classList.toggle('hidden', !m.clip);
   $('mst-duck-pill')?.classList.toggle('hidden', !duckOn);
   $('mst-duck-row')?.classList.toggle('duck-active', duckOn);
+  const sp = $('mst-send-pill');
+  if (sp && m.send) {
+    if (m.send.dst === 0) {
+      sp.classList.add('hidden');
+    } else {
+      sp.classList.remove('hidden');
+      sp.classList.toggle('warn', Boolean(m.send.loopBlocked || m.send.quarantined || !m.send.active));
+      sp.classList.toggle('clip-pill', Boolean(m.send.loopBlocked || m.send.quarantined));
+      if (m.send.loopBlocked) sp.textContent = 'LOOP BLOCKED';
+      else if (m.send.quarantined) sp.textContent = `TX P${m.send.dst} QUAR`;
+      else if (m.send.active) sp.textContent = `TX P${m.send.dst} ${m.send.txPktsS}/s${m.send.mixMinus ? ' -C' + (m.send.dstCh + 1) : ''}`;
+      else sp.textContent = `P${m.send.dst} NO UAC OUT`;
+    }
+  }
   $('fx-sec-m')?.classList.toggle('fx-bypassed', m.fxBypass);
   $('fx-byp-pill-m')?.classList.toggle('hidden', !m.fxBypass);
 }
@@ -2752,6 +2828,34 @@ function syncMasterStripDom() {
     if (draggingKey !== 'dk-rel') drel.value = m.duck.rel;
   }
   $('dk-rel-val').textContent = formatDuckRel(m.duck.rel);
+  const sdst = $('snd-dst');
+  if (sdst && m.send) {
+    for (let p = 1; p <= 4; p++) {
+      const opt = sdst.options[p];
+      if (!opt) continue;
+      const ap = m.send.ports?.[p - 1];
+      opt.textContent = ap && ap.connected
+        ? `P${p}: ${ap.name || 'UAC OUT'} (${(ap.rate / 1000).toFixed(1)}K ${ap.channels === 1 ? 'M' : 'S'})`
+        : `P${p}`;
+    }
+    sdst.value = String(m.send.dst);
+  }
+  const sendOff = !m.send || m.send.dst === 0;
+  $('mst-send-row')?.classList.toggle('duck-off', sendOff);
+  if ($('snd-src') && m.send) {
+    $('snd-src').disabled = sendOff;
+    $('snd-src').value = String(m.send.src);
+  }
+  if ($('snd-tap') && m.send) {
+    $('snd-tap').disabled = sendOff;
+    $('snd-tap').value = String(m.send.tap);
+  }
+  const slvl = $('snd-lvl');
+  if (slvl && m.send) {
+    slvl.disabled = sendOff;
+    if (draggingKey !== 'snd-lvl') slvl.value = m.send.level;
+    $('snd-lvl-val').textContent = `${Math.floor((m.send.level * 100 + 100) / 200)}%`;
+  }
   syncMonitorButtons();
 }
 
@@ -3182,6 +3286,17 @@ function renderSysDiagTable() {
     html += `<tr><td>CH${i + 1}</td><td>${ch.active ? ch.srcRate + 'Hz' : '--'}</td><td>P${ch.hubPort || '-'}</td><td>${dc.deliveryPct}%</td><td>${dc.errsPerS}</td><td>${dc.underruns}</td></tr>`;
   }
   html += '</tbody></table>';
+  const sd = state.master.send;
+  if (sd) {
+    const srcLbl = SEND_SRCS[sd.src] || 'CH1';
+    const tapLbl = SEND_TAPS[sd.tap] || 'PRE';
+    const stLbl = sd.dst === 0 ? 'OFF'
+      : sd.loopBlocked ? `P${sd.dst} LOOP BLOCKED`
+        : sd.quarantined ? `P${sd.dst} QUARANTINED`
+          : sd.active ? `P${sd.dst} ${srcLbl} ${tapLbl} · ${(sd.rate / 1000).toFixed(1)}K ${sd.channels === 1 ? 'M' : 'S'} · ${sd.txPktsS}/s (E:${sd.txErrsS} U:${sd.underruns} O:${sd.overruns})${sd.mixMinus ? ' · MIX-MINUS' : ''}`
+            : `P${sd.dst} WAITING UAC OUT`;
+    html += `<div class="diag-kv"><span>USB Send <b>${stLbl}</b></span></div>`;
+  }
   out.innerHTML = html;
 }
 
@@ -3472,33 +3587,33 @@ function renderRecDeck() {
   const peakDb = (v) => (v <= 0 ? '-\u221E' : `${(20 * Math.log10(v / 255)).toFixed(1)}dB`);
   const ribbonsHtml = (recActive && recLastDemux)
     ? `<div class="rec-row">${recLastDemux.trackNames.map((tn, ti) =>
-        `<div class="row" style="gap:4px"><span class="muted">${tn.toUpperCase()}</span><canvas class="rec-ribbon" id="rec-rib-${ti}" width="120" height="20"></canvas><span class="muted" id="rec-pk-${ti}">${peakDb(recLastDemux.trackMaxPeak[ti] || 0)}</span></div>`
-      ).join('')}</div>`
+      `<div class="row" style="gap:4px"><span class="muted">${tn.toUpperCase()}</span><canvas class="rec-ribbon" id="rec-rib-${ti}" width="120" height="20"></canvas><span class="muted" id="rec-pk-${ti}">${peakDb(recLastDemux.trackMaxPeak[ti] || 0)}</span></div>`
+    ).join('')}</div>`
     : '';
   const lastTakeHtml = (lastTake && !recActive)
     ? `<div class="rec-take-bar"><span>Last take: <b>${escHtml(lastTake.filename)}</b> (${lastTake.secs}s · ${lastTake.tracks}t · ${lastTake.drops} drops)</span>` +
-      `<button class="mini-btn" id="btn-take-play">${auditionSrc ? '&#9632; Stop' : '&#9654; Audition'}</button>` +
-      `<button class="mini-btn" id="btn-take-dl">&#11015; Download</button>` +
-      `<button class="mini-btn" id="btn-take-clr">&times;</button></div>`
+    `<button class="mini-btn" id="btn-take-play">${auditionSrc ? '&#9632; Stop' : '&#9654; Audition'}</button>` +
+    `<button class="mini-btn" id="btn-take-dl">&#11015; Download</button>` +
+    `<button class="mini-btn" id="btn-take-clr">&times;</button></div>`
     : '';
 
   deck.innerHTML =
     `<div class="rec-row" style="justify-content:space-between">` +
-      `<div class="rec-row"><strong>Lossless Recorder</strong><span class="muted">44.1 kHz / 16-bit WAV</span>` +
-        `<input id="rec-prefix" type="text" maxlength="32" value="${escHtml(recPrefix)}" placeholder="take-name" style="width:120px;padding:2px 5px;font-size:10px" ${recActive ? 'disabled' : ''}></div>` +
-      `<div class="rec-row">` +
-        `<span class="pill ${warnSoftAp || warnStaHigh ? 'warn' : ''}">${tracks} track${tracks === 1 ? '' : 's'} · ${kbs} KB/s</span>` +
-        (recActive ? `<span id="rec-time" class="pill warn">${st.time}</span><span id="rec-mb" class="pill">${st.mb} MB</span>` : '') +
-        `<span id="rec-drops" class="pill ${recDrops > 0 ? 'warn' : ''}">Drops: ${recDrops}</span>` +
-      `</div>` +
+    `<div class="rec-row"><strong>Lossless Recorder</strong><span class="muted">44.1 kHz / 16-bit WAV</span>` +
+    `<input id="rec-prefix" type="text" maxlength="32" value="${escHtml(recPrefix)}" placeholder="take-name" style="width:120px;padding:2px 5px;font-size:10px" ${recActive ? 'disabled' : ''}></div>` +
+    `<div class="rec-row">` +
+    `<span class="pill ${warnSoftAp || warnStaHigh ? 'warn' : ''}">${tracks} track${tracks === 1 ? '' : 's'} · ${kbs} KB/s</span>` +
+    (recActive ? `<span id="rec-time" class="pill warn">${st.time}</span><span id="rec-mb" class="pill">${st.mb} MB</span>` : '') +
+    `<span id="rec-drops" class="pill ${recDrops > 0 ? 'warn' : ''}">Drops: ${recDrops}</span>` +
+    `</div>` +
     `</div>` +
     `<div class="rec-row">${pills}` +
-      `<button class="mini-btn" id="btn-rec-mst" ${recActive ? 'disabled' : ''}>Master</button>` +
-      `<button class="mini-btn" id="btn-rec-all" ${recActive ? 'disabled' : ''}>All Active</button>` +
-      `<button class="mini-btn ${recTap === 'post' ? 'active' : ''}" data-rec-tap="post" ${recActive ? 'disabled' : ''}>Post-Fader</button>` +
-      `<button class="mini-btn ${recTap === 'pre' ? 'active' : ''}" data-rec-tap="pre" ${recActive ? 'disabled' : ''}>Pre-Fader</button>` +
-      `<button class="mini-btn ${recSyncClk ? 'active' : ''}" id="btn-rec-sync" title="Arm recording to start on next CLK Play or Beat 1" ${recActive ? 'disabled' : ''}>Sync CLK</button>` +
-      `<button id="btn-rec-go" class="rec-btn ${recActive || recWaitingClk ? 'active' : ''}" style="margin-left:auto" ${isHttps || tracks === 0 ? 'disabled' : ''}>${recGoLbl}</button>` +
+    `<button class="mini-btn" id="btn-rec-mst" ${recActive ? 'disabled' : ''}>Master</button>` +
+    `<button class="mini-btn" id="btn-rec-all" ${recActive ? 'disabled' : ''}>All Active</button>` +
+    `<button class="mini-btn ${recTap === 'post' ? 'active' : ''}" data-rec-tap="post" ${recActive ? 'disabled' : ''}>Post-Fader</button>` +
+    `<button class="mini-btn ${recTap === 'pre' ? 'active' : ''}" data-rec-tap="pre" ${recActive ? 'disabled' : ''}>Pre-Fader</button>` +
+    `<button class="mini-btn ${recSyncClk ? 'active' : ''}" id="btn-rec-sync" title="Arm recording to start on next CLK Play or Beat 1" ${recActive ? 'disabled' : ''}>Sync CLK</button>` +
+    `<button id="btn-rec-go" class="rec-btn ${recActive || recWaitingClk ? 'active' : ''}" style="margin-left:auto" ${isHttps || tracks === 0 ? 'disabled' : ''}>${recGoLbl}</button>` +
     `</div>` +
     ribbonsHtml + lastTakeHtml +
     (warnSoftAp ? `<div class="muted" style="color:#ffd080">Tip: ${kbs} KB/s is near SoftAP peak — switch mono sources to MO (saves 88 KB/s each) or use STA / USB-NCM.</div>` : '') +
@@ -3567,13 +3682,13 @@ function renderRecDeck() {
     if (lastTake) triggerDownload(lastTake.blob, lastTake.filename);
   });
   deck.querySelector('#btn-take-clr')?.addEventListener('click', () => {
-    if (auditionSrc) { try { auditionSrc.stop(); } catch {} auditionSrc = null; }
+    if (auditionSrc) { try { auditionSrc.stop(); } catch { } auditionSrc = null; }
     lastTake = null;
     renderRecDeck();
   });
   deck.querySelector('#btn-take-play')?.addEventListener('click', () => {
     if (auditionSrc) {
-      try { auditionSrc.stop(); } catch {}
+      try { auditionSrc.stop(); } catch { }
       auditionSrc = null;
       renderRecDeck();
       return;
@@ -3582,7 +3697,7 @@ function renderRecDeck() {
     const Ctor = window.AudioContext || window.webkitAudioContext;
     if (!Ctor) return;
     if (!auditionCtx) auditionCtx = new Ctor({ sampleRate: lastTake.sr });
-    if (auditionCtx.state === 'suspended') auditionCtx.resume().catch(() => {});
+    if (auditionCtx.state === 'suspended') auditionCtx.resume().catch(() => { });
     const totalFrames = lastTake.totalFrames;
     const ch = lastTake.channels[0] === 1 ? 1 : 2;
     const ab = auditionCtx.createBuffer(ch, totalFrames, lastTake.sr);
@@ -4491,18 +4606,18 @@ function wireStaticControls() {
     if (recDeckOpen && !recMaskTouched && !recActive) syncSmartRecMask();
     renderRecDeck();
   };
-    document.querySelectorAll('[data-layout]').forEach((btn) => {
-      btn.onclick = () => setLayoutMode(btn.dataset.layout);
-    });
-    $('btn-top-menu')?.addEventListener('click', () => {
-      $('topbar')?.classList.toggle('mobile-collapsed');
-    });
-    if (typeof window !== 'undefined' && window.innerWidth <= 780) {
-      $('topbar')?.classList.add('mobile-collapsed');
-    }
-    document.querySelectorAll('[data-view]').forEach((btn) => {
-      btn.onclick = () => setViewMode(btn.dataset.view);
-    });
+  document.querySelectorAll('[data-layout]').forEach((btn) => {
+    btn.onclick = () => setLayoutMode(btn.dataset.layout);
+  });
+  $('btn-top-menu')?.addEventListener('click', () => {
+    $('topbar')?.classList.toggle('mobile-collapsed');
+  });
+  if (typeof window !== 'undefined' && window.innerWidth <= 780) {
+    $('topbar')?.classList.add('mobile-collapsed');
+  }
+  document.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.onclick = () => setViewMode(btn.dataset.view);
+  });
   $('btn-lcd-clean').onclick = () => {
     if (viewMode !== 'lcd') {
       viewMode = 'lcd';
@@ -4515,8 +4630,8 @@ function wireStaticControls() {
   $('btn-lcd-fs').onclick = () => {
     const el = viewMode === 'lcd' ? document.documentElement : $('lcd-pane');
     if (!el) return;
-    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-    else el.requestFullscreen?.().catch(() => {});
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => { });
+    else el.requestFullscreen?.().catch(() => { });
   };
   $('lcd-canvas').ondblclick = () => {
     if (lcdClean) {
@@ -4851,6 +4966,12 @@ function wireStaticControls() {
       m.bpm = dm.bpm ?? m.bpm;
       if (dm.eq) m.eq = { ...m.eq, ...dm.eq };
       if (dm.duck) m.duck = { ...m.duck, ...dm.duck };
+      if (dm.send) {
+        m.send.dst = dm.send.dst ?? m.send.dst;
+        m.send.src = dm.send.src ?? m.send.src;
+        m.send.tap = dm.send.tap ?? m.send.tap;
+        m.send.level = dm.send.level ?? m.send.level;
+      }
       if (Array.isArray(dm.fx)) {
         for (let f = 0; f < 13; f++) {
           if (Array.isArray(dm.fx[f]) && dm.fx[f].length >= 4) m.fx[f] = dm.fx[f].slice(0, 4);
@@ -4875,6 +4996,10 @@ function wireStaticControls() {
       cmds.push([SCOPE.MASTER, PARAM_GROUP.DUCK, 0, P_DUCK.DEP, m.duck.dep]);
       cmds.push([SCOPE.MASTER, PARAM_GROUP.DUCK, 0, P_DUCK.THR, m.duck.thr]);
       cmds.push([SCOPE.MASTER, PARAM_GROUP.DUCK, 0, P_DUCK.REL, m.duck.rel]);
+      cmds.push([SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.DST, m.send.dst]);
+      cmds.push([SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.SRC, m.send.src]);
+      cmds.push([SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.TAP, m.send.tap]);
+      cmds.push([SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.LEVEL, m.send.level]);
       queueFx(SCOPE.MASTER, prevMstFx, m.fx, 13);
 
       const lblCmds = [];

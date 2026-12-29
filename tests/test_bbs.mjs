@@ -17,6 +17,7 @@ import {
   PKT_TYPE,
   PKT_VERSION,
   P_MIDI,
+  P_SEND,
   P_STRIP,
   SCOPE,
   crc16,
@@ -33,6 +34,7 @@ import {
   parseMidiLabel,
   parseMidiSnapshot,
   parseParamSet,
+  parseSendSnapshot,
   parseSysDiag,
   sysexDecode,
   sysexEncode,
@@ -772,12 +774,18 @@ assert.ok(hostedHtml.includes('btn-view-lcd') && hostedHtml.includes('btn-view-b
         assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === '-3dB' && o[4] === '#60e8ff'));
       }
       assert.ok(ops.some((o) => o[0] === 'fill' && o[1] === 140 && o[2] === 151 && o[3] === 94 && o[4] === 15));
-      for (const ep of [0, 1]) {
+      const maxEp = sc < 0 ? 3 : 2;
+      for (let ep = 0; ep < maxEp; ep++) {
         st.kMode = 2;
         st.sys.editPage = ep;
         ops.length = 0;
         renderLcdCanvas(mockCanvas, st, pk, { mode: 0, connected: true }, 1200);
-        assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === `${sc < 0 ? 'MST' : 'CH1'} EDIT ${ep + 1}/2`));
+        assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === `${sc < 0 ? 'MST' : 'CH1'} EDIT ${ep + 1}/${maxEp}`));
+        if (sc < 0 && ep === 2) {
+          for (const lbl of ['DST', 'SRC', 'TAP', 'LVL']) {
+            assert.ok(ops.some((o) => o[0] === 'txt' && o[1] === lbl), `Missing MST EDIT 3/3 card ${lbl}`);
+          }
+        }
       }
     }
   }
@@ -1066,6 +1074,57 @@ assert.ok(swSrc.includes('./index.html'), 'Service worker must precache ./index.
 
   const mon = new LiveAudioMonitor({ AudioContextCtor: null });
   assert.equal(mon.getSpectrum(), null);
+}
+
+// USB Audio Send (SEND_SNAPSHOT + PARAM_GROUP.SEND + BBS DOM)
+{
+  const sp = packParamSet(SCOPE.MASTER, PARAM_GROUP.SEND, 0, P_SEND.DST, 2);
+  assert.equal(sp.length, 12);
+  assert.deepEqual(parseParamSet(sp), { scope: -1, group: 9, slot: 0, param: 0, val: 2 });
+
+  const ss = new Uint8Array(80);
+  const dv = new DataView(ss.buffer);
+  ss[0] = PKT_MAGIC_0; ss[1] = PKT_MAGIC_1; ss[2] = PKT_VERSION; ss[3] = PKT_TYPE.SEND_SNAPSHOT;
+  ss[4] = 2; ss[5] = 4; ss[6] = 1; ss[7] = 180;
+  ss[8] = 0x01 | 0x04 | (2 << 4); // active, mixMinus, dstCh=1
+  ss[9] = 4;
+  dv.setUint16(10, 1000, true);
+  dv.setUint16(12, 2, true);
+  dv.setUint16(14, 1, true);
+  dv.setUint16(16, 0, true);
+  dv.setUint32(18, 22050, true);
+  ss[22] = 1 | (2 << 4);
+  dv.setUint16(24, 46, true);
+  const p2 = 30 + 12;
+  ss[p2] = 0x01 | 0x02 | (1 << 4);
+  dv.setUint16(p2 + 1, 2205, true);
+  ss[p2 + 3] = 46;
+  ss.set(new TextEncoder().encode('HUM-1'), p2 + 4);
+  dv.setUint16(78, crc16(ss, 78), true);
+
+  const dec = decodePacket(ss);
+  assert.equal(dec.type, PKT_TYPE.SEND_SNAPSHOT);
+  const ps = parseSendSnapshot(ss);
+  assert.equal(ps.dst, 2);
+  assert.equal(ps.src, 4);
+  assert.equal(ps.tap, 1);
+  assert.equal(ps.level, 180);
+  assert.equal(ps.active, true);
+  assert.equal(ps.mixMinus, true);
+  assert.equal(ps.loopBlocked, false);
+  assert.equal(ps.dstCh, 1);
+  assert.equal(ps.hostEp, 4);
+  assert.equal(ps.txPktsS, 1000);
+  assert.equal(ps.txErrsS, 2);
+  assert.equal(ps.underruns, 1);
+  assert.equal(ps.rate, 22050);
+  assert.equal(ps.channels, 1);
+  assert.equal(ps.ports[1].connected, true);
+  assert.equal(ps.ports[1].rate, 22050);
+  assert.equal(ps.ports[1].name, 'HUM-1');
+
+  assert.ok(hostedHtml.includes('id="mst-send-row"'), 'Missing #mst-send-row in BBS HTML');
+  assert.ok(hostedHtml.includes('id="mst-send-pill"'), 'Missing #mst-send-pill in BBS HTML');
 }
 
 console.log(`PASS: SUM-1 BBS & protocol tests (gzip=${(gzBytes.length / 1024).toFixed(1)} kB)`);
