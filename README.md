@@ -144,6 +144,7 @@ flash, wire up and start mixing in a few minutes. You can also
 | [docs/CHEATSHEET_FM1.md](docs/CHEATSHEET_FM1.md) | Everyone | One-page FM-1 screen flow, per-screen button/knob differences, 27-key map & 16 FX ([1-page PDF](https://sum-1.io/assets/sum1-fm1-cheatsheet.pdf)) |
 | [docs/CHEATSHEET_SMK37.md](docs/CHEATSHEET_SMK37.md) | Everyone | One-page SMK-37 screen flow, per-mode diffs, RGB pad maps, encoders & fader banks ([1-page PDF](https://sum-1.io/assets/sum1-smk37-cheatsheet.pdf)) |
 | [docs/DESIGN.md](docs/DESIGN.md) | Developers | Architecture, USB host internals, audio pipeline, safety, code layout, roadmap |
+| [docs/USB_AUDIO_SEND_SPEC.md](docs/USB_AUDIO_SEND_SPEC.md) | Developers | UAC1 ISO OUT compatibility spec, golden profiles, descriptors, and templates for companion firmwares |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Developers | Building, versioning, flashing during development, releases/CI |
 | [docs/TESTING.md](docs/TESTING.md) | Developers / testers | Host tests, hardware checklist, Wi-Fi debugger, recorded results |
 

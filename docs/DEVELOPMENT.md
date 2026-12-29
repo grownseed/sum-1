@@ -1,7 +1,9 @@
 # SUM-1 Development Guide
 
 How to build, flash, test and release SUM-1. For architecture see
-[DESIGN.md](DESIGN.md); for the test procedures see [TESTING.md](TESTING.md).
+[DESIGN.md](DESIGN.md); for building compatible UAC1 ISO OUT receiver firmwares
+see [USB_AUDIO_SEND_SPEC.md](USB_AUDIO_SEND_SPEC.md); for the test procedures
+see [TESTING.md](TESTING.md).
 
 **Contents:** [Prerequisites](#prerequisites) · [Host tests](#host-tests) ·
 [Building the firmware](#building-the-firmware) · [Versioning](#versioning) ·

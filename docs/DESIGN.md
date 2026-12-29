@@ -211,7 +211,9 @@ engages automatic **Master mix-minus** (subtracting that port's own input).
 Settings persist inside `s1_store_blob_t.reserved1[88..95]` (backwards
 compatible with v3 flash blobs). Wire control uses `S1_PG_SEND = 9` and
 `S1_PKT_SEND_SNAPSHOT = 0x0B` (`80 B`), synced with BBS (`#mst-send-row`,
-`#mst-send-pill`, and LCD `MST EDIT 3/3 SEND`).
+`#mst-send-pill`, and LCD `MST EDIT 3/3 SEND`). For firmware authors building
+compatible receivers (such as HUM-1 or standalone USB DAC/FX boxes), see the
+standalone spec in [USB_AUDIO_SEND_SPEC.md](USB_AUDIO_SEND_SPEC.md).
 
 ## 5. Audio pipeline
 
