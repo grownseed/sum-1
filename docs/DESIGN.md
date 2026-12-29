@@ -188,6 +188,31 @@ hardware `NAKTimeout` (`0x08`) on idle endpoints; clearing `ReqPkt` mid-NAK on
 controller/synth MIDI alongside live USB audio therefore uses BLE-MIDI or
 (on FM-1) the 3.5 mm TRS MIDI IN jack.
 
+### 4.6 USB Audio Send (`UAC1 ISO OUT`)
+
+`src/usb/uac_host_desc.h` also parses UAC1 AudioStreaming **OUT** interfaces
+(`bEndpointAddress < 0x80`, Type I 16-bit PCM, mono or stereo, 8–48 kHz),
+preferring compact mono formats (`≤ 64 B/ms`, `22.05 > 16 > 32 kHz`) when
+offered so they fit `EP1–EP4` at `< 3.5%` Full-Speed bus load, and falling back
+to `44.1 / 48 kHz` stereo on `EP4 TX` (MIDI TX prefers `EP1–EP3` so `EP4 TX`
+remains free for `> 64 B` stereo audio). Selecting a `DST` port (`P1–P4`)
+switches that device's interface between alt 0 (idle) and the selected alt
+setting (plus `SET_CUR` sample rate when supported).
+
+In the audio ISR (`s1_mixer_render()`), a single Send bus taps `CH1–CH4` or
+`Master` (`PRE`/`POST`, with XIP-placed `S1_FAR` helpers to protect the
+`24 KiB` `.ram_text` budget), applies a `44.1 kHz → tx_rate` drift-servo
+resampler into a `1024`-frame lock-free SPSC TX ring, and feeds `TIMER5` via
+`s1_mixer_pop_send_pcm()` using exact 1 ms Bresenham packet sizing after each
+`EP4 RX` sweep. When `DST` shares an input channel on the same hub port:
+`SRC == DST` engages the **self-loop guard** (silent TX), and `SRC == MST`
+engages automatic **Master mix-minus** (subtracting that port's own input).
+
+Settings persist inside `s1_store_blob_t.reserved1[88..95]` (backwards
+compatible with v3 flash blobs). Wire control uses `S1_PG_SEND = 9` and
+`S1_PKT_SEND_SNAPSHOT = 0x0B` (`80 B`), synced with BBS (`#mst-send-row`,
+`#mst-send-pill`, and LCD `MST EDIT 3/3 SEND`).
+
 ## 5. Audio pipeline
 
 Implementation: [`src/mix/s1_mixer.[ch]`](../src/mix/s1_mixer.c). Portable, no

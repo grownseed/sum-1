@@ -269,17 +269,25 @@ Press **EDIT** to open setup parameters for the current scope (press again to ad
 
 ### In Master scope (`MST EDIT`)
 
-**Page 1/2 — Song Key & Master (`KEY`):**
+**Page 1/3 — Song Key & Master (`KEY`):**
 - **K1 (`RT`):** Global Song Root (`C`–`B`) — inherited by all channels set to `GLB`.
 - **K2 (`SC`):** Global Song Scale (`CHR`, `MAJ`, `MIN`, `DOR`, `MIX`, `PMJ`, `PMN`, `BLU`).
 - **K3 (`LIM`):** Master Soft-Limiter drive/glue (`0–100%`).
 - **K4 (`OUT`):** Master stereo/mono fold (`ST` / `MNO`).
 
-**Page 2/2 — Sidechain / Ducker (`DUCK`):**
+**Page 2/3 — Sidechain / Ducker (`DUCK`):**
 - **K1 (`SRC`):** Sidechain trigger source (`OFF`, `CH1`–`CH4` full-band post-fader, `1 LP`–`4 LP` ~150 Hz 2-pole low-pass kick detector for drum mixes, `1 PR`–`4 PR` pre-fader ghost key that still triggers when muted or level = `0`). Smoothly ducks all other active channels proportionally above threshold with fast attack.
 - **K2 (`DEP`):** Duck depth (`0` to `-24 dB`).
 - **K3 (`THR`):** Envelope trigger threshold (`0–100%`).
 - **K4 (`REL`):** Exponential recovery release time (`50 ms`–`1.5 s`).
+
+**Page 3/3 — USB Audio Send (`SEND`):**
+Route audio digitally over the USB hub back down to any UAC1 Audio OUT device (such as **HUM-1**, another FM-1/SMK-37 receiver, or a USB DAC/audio interface):
+- **K1 (`DST`):** Destination hub port (`OFF`, `P1`–`P4`). Compact mono formats (`≤ 64 B/ms`, e.g. `22.05 / 16 / 32 kHz`) are preferred automatically when offered; stereo `44.1 / 48 kHz` is supported via `EP4 TX`.
+- **K2 (`SRC`):** Source bus (`CH1`–`CH4` or `MST`). When the destination port also feeds a mixer input channel, selecting that same channel engages the **self-loop guard** (TX muted), and selecting `MST` engages automatic **mix-minus** (omits that port's return audio).
+- **K3 (`TAP`):** Tap point (`PRE` or `POST`). `PRE` sends a channel even when muted on Master (ideal for routing a dry mic into **HUM-1** while only hearing the synth return!).
+- **K4 (`LVL`):** Send level (`0–100%`).
+- Hold **EDIT** (~½ s) on page 3/3 to reset USB Send to `OFF`. Live TX rate, packets/s, errors, and underruns appear on **`USB TECH`** (and in BBS Diagnostics + Master panel).
 
 ### In a channel scope (`CH1`–`CH4`)
 
@@ -362,7 +370,7 @@ Press **SEQ** from any screen to switch into **USB-MIDI Control** mode (`LED`: o
 
 - **What gets saved:** tempo (**BPM**), Master controls (**trim**, **balance**,
   **mute**, **song key/scale**, **limiter**, **mono**, **Master EQ**,
-  **Sidechain / Ducker**, **Master FX**), **Quick Mix Scenes 1 & 2** (`C♯5`/`D♯5`), **BLE MIDI**
+  **Sidechain / Ducker**, **USB Audio Send**, **Master FX**), **Quick Mix Scenes 1 & 2** (`C♯5`/`D♯5`), **BLE MIDI**
   enable/disable preference, the remembered **`LAST` BLE-MIDI Central controller** (with `LTK`/`IRK` bond keys), **SMK-37 `PAD LED` brightness**, and up to **16 remembered USB devices** (each
   device's **volume**, **pan**, **mute**, **solo**, **input strip**
   `PRE`/`IN`/`PHS`/`LC`, **3-band EQ**, **per-channel key override**, **16 effects**, and
@@ -430,7 +438,7 @@ Use the **`View`** buttons in the top bar to switch between **`Desk`** (default 
 #### Hardware Live Feedback, Quick Map & `BBS QR`
 
 - **Hold-to-confirm bars & soft-takeover gauge:** Holding `REC`, white keys/pads (FX reset), `EDIT`, `SEL`, `F#5`/`KNOB BANK`, or Scene keys displays a live progress bar after 120 ms. On SMK-37, moving an uncaught fader renders a visual target/position gauge with `<<` / `>>` pickup arrows.
-- **Live DSP visuals:** `EQ` mode draws a live mini 3-band frequency-response curve; `MST EDIT 2/2 DUCK` shows the live trigger envelope with `THR` tick and right-to-left gain reduction bar; `COMP` (`CP`) displays a live GR bar.
+- **Live DSP visuals:** `EQ` mode draws a live mini 3-band frequency-response curve; `MST EDIT 2/3 DUCK` shows the live trigger envelope with `THR` tick and right-to-left gain reduction bar; `COMP` (`CP`) displays a live GR bar.
 - **Scene pills & unsaved dot:** Saved Quick Mix Scenes appear as `S1`/`S2` micro-pills on the Master strip (bright when active/matching), and an amber dot next to `SUM-1` marks unsaved changes.
 - **Auto-peek & idle names:** Newly plugged-in USB devices show their name inline for ~2.5 s, and silent channels with wide meter lanes display a faint device-name hint.
 - **Hold `GLO` (`GLOBE` on SMK-37, `≥ 400 ms`):** Peeks a context-sensitive **Quick Map** overlay (27-key FM-1 or 16-pad SMK-37 legend for `MIXER` / `VOC` / `SEQ`); release to dismiss. Short tap still cycles `GLO` → `USB TECH` → `MIXER`.

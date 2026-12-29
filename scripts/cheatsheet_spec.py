@@ -73,7 +73,7 @@ FM1_SPEC = {
             [
                 "[K:K1]–[K:K4]",
                 "`ENV`: `CH1–4` vol; `FX`: focused FX; `EQ`: `LO/MD/FQ/HI`",
-                "4 params of active page (`KEY`/`IN`/`DUCK`)",
+                "4 params of active page (`KEY`/`IN`/`DUCK`/`SEND`)",
                 "`CAR`, `FMT` (`−3..+3`), `REL`, `CH`",
                 "4 CCs in bank; edits params in `MIDI EDIT`",
                 "[K:K1]: scroll row; [K:K2]: change value",
@@ -144,7 +144,7 @@ FM1_SPEC = {
             ],
             [
                 "[K:EDIT]",
-                "Enter `EDIT`; tap steps `1/2→2/2→exit`; hold resets page",
+                "Enter `EDIT`; tap steps (`MST` 1–3, `CH` 1–2); hold resets page",
                 "Step page / hold resets active page",
                 "Exit Vocoder into `EDIT`",
                 "Step `MIDI EDIT 1/4→4/4→exit`; hold resets port",
@@ -248,11 +248,12 @@ FM1_SPEC = {
         "       └───────────────── GLO ─────────────────┘"
     ),
     "md_extra": (
-        "## 4. Direct `EQ`, 2-Page `EDIT`, `SEQ` & `GLO` Navigation\n\n"
+        "## 4. Direct `EQ`, Multi-Page `EDIT`, `SEQ` & `GLO` Navigation\n\n"
         "- **Direct 3-Band EQ (`F♯5`):** Tap to focus `LO` (`±12 dB`) · `MD` (`±12 dB`) · `FQ` (`250–4k`) · `HI` (`±12 dB`) on `K1–K4` for the active scope (`MST`/`CH1–CH4`). Hopping channels stays in EQ mode; re-tap exits to Mix Levels; hold (~½ s) resets flat.\n"
         "- **`MST EDIT` (`EDIT` while scope is `MST`):**\n"
-        "  - `1/2 KEY`: `K1` Global Root (`C–B`) · `K2` Scale (`CHR..BLU`) · `K3` Limiter (`0–100%`) · `K4` `ST`/`MNO`\n"
-        "  - `2/2 DUCK`: `K1` Sidechain (`OFF`/`CH1–4`/`1–4 LP` kick/`1–4 PR` pre) · `K2` Depth (`0..-24 dB`) · `K3` Thr · `K4` Rel (`50 ms–1.5 s`)\n"
+        "  - `1/3 KEY`: `K1` Global Root (`C–B`) · `K2` Scale (`CHR..BLU`) · `K3` Limiter (`0–100%`) · `K4` `ST`/`MNO`\n"
+        "  - `2/3 DUCK`: `K1` Sidechain (`OFF`/`CH1–4`/`1–4 LP` kick/`1–4 PR` pre) · `K2` Depth (`0..-24 dB`) · `K3` Thr · `K4` Rel (`50 ms–1.5 s`)\n"
+        "  - `3/3 SEND`: `K1` USB OUT Dst (`OFF`/`P1–P4`) · `K2` Src (`CH1–4`/`MST` mix-minus) · `K3` Tap (`PRE`/`POST`) · `K4` Level (`0–100%`)\n"
         "- **`CH EDIT` (`EDIT` while scope is `CH1–CH4`):**\n"
         "  - `1/2 KEY`: `K1` `GLB`/`CH` · `K2` Root · `K3` Scale · `K4` Range (`BAS`/`ALT`/`SOP`)\n"
         "  - `2/2 IN`: `K1` Pre-gain (`-12..+18 dB`) · `K2` Route (`ST`/`L`/`R`/`L+R`) · `K3` Polarity · `K4` Low-cut\n"
@@ -365,7 +366,7 @@ SMK37_SPEC = {
             [
                 "[K:<] / [K:>]",
                 "Switch Top Pads **Green** (1–8) ↔ **Teal** (9–16)",
-                "Cycle `EDIT` pages `1/2 ↔ 2/2`",
+                "Cycle `EDIT` pages (`MST` `1–3`, `CH` `1–2`)",
                 "Switch FX pad page tag",
                 "Step `P1–P4` (or `MIDI EDIT 1/4–4/4` while open)",
                 "Scroll row up / down",
@@ -397,7 +398,7 @@ SMK37_SPEC = {
             [
                 "[K:PARA] (`EDIT`)",
                 "Enter `EDIT`; tap cycles; hold resets page",
-                "Step `1/2→2/2→exit`; hold resets",
+                "Step `MST 1–3` / `CH 1–2` → exit; hold resets",
                 "Exit Vocoder → `EDIT`",
                 "Step `MIDI EDIT 1/4→4/4→exit`; hold resets port",
                 "—",
