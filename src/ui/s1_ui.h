@@ -131,6 +131,19 @@ typedef enum {
     S1_MCLK_EXT    = 2  /* sync SUM-1 BPM & downstream synths to external BLE/USB MIDI clock */
 } s1_midi_clk_mode_t;
 
+typedef struct {
+    uint8_t  connected;
+    uint8_t  active;
+    uint8_t  quarantined;
+    uint8_t  channels;
+    uint8_t  subframe;
+    uint8_t  hub_port;
+    uint8_t  host_ep;
+    uint16_t mps;
+    uint32_t rate;
+    char     name[16];
+} s1_audio_out_info_t;
+
 /* Snapshot of hardware/system status passed into UI render & LED calculation */
 typedef struct {
     s1_usb_role_t  usb_role;
@@ -145,6 +158,12 @@ typedef struct {
     uint8_t             midi_clk_on;      /* s1_midi_clk_mode_t: 0=OFF, 1=MASTER (TX), 2=EXT SYNC */
     uint8_t             midi_out_cnt;     /* number of MIDI-clock-capable devices attached */
     s1_midi_port_info_t midi_ports[S1_MAX_CH];
+    s1_audio_out_info_t audio_out[S1_MAX_CH];
+    uint8_t             send_active;
+    uint8_t             send_quarantined;
+    uint8_t             send_host_ep;
+    uint16_t            send_tx_pkts_s;
+    uint16_t            send_tx_errs_s;
     const char         *usb_err;
 
     s1_wifi_mode_t wifi_mode;
@@ -240,6 +259,7 @@ typedef struct {
     uint8_t        trigger_save;     /* 1 = manual flash save requested (SAVE button) */
     uint8_t        set_midi_clk_mask;
     uint8_t        midi_clk_mask;
+    uint8_t        send_changed;     /* 1 = USB Audio Send DST changed; sync host TX endpoint */
     s1_midi_out_buf_t midi_out;
 } s1_ui_actions_t;
 
@@ -284,7 +304,7 @@ typedef struct {
     uint32_t    wk_down_ms;
     uint8_t     wk_reset_fired;
     uint8_t     wk_was_focused;
-    uint8_t     edit_page;           /* 0 = Key/Scale, 1 = Channel Input Strip / Master Ducker */
+    uint8_t     edit_page;           /* MST: 0=KEY, 1=DUCK, 2=SEND; CH: 0=KEY, 1=IN */
     s1_kmode_t  edit_prev_mode;
     uint8_t     edit_held;
     uint8_t     edit_just_entered;

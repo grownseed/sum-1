@@ -107,7 +107,7 @@ static S1_RAMFN int16_t quantize_scale_q8(int16_t det_q8, uint16_t mask, uint8_t
     return (int16_t)(best_m << 8);
 }
 
-static S1_RAMFN void at_relax_unvoiced(s1_at_state_t *st) {
+static void at_relax_unvoiced(s1_at_state_t *st) {
     st->voiced       = 0u;
     st->unvoiced_cnt = 0u;
     st->hold_frames  = 0u;
@@ -117,7 +117,7 @@ static S1_RAMFN void at_relax_unvoiced(s1_at_state_t *st) {
     st->prev_tau_q4 = 0u;
     st->shift_q8    = (int16_t)(st->shift_q8 / 2);
     if (st->shift_q8 > -4 && st->shift_q8 < 4) st->shift_q8 = 0;
-    st->step_q16    = s1_at_shift_to_step_q16(st->shift_q8);
+    st->step_q16    = S1_FAR(s1_at_shift_to_step_q16)(st->shift_q8);
 }
 
 static S1_RAMFN void at_analyze_frame(s1_at_state_t *st, s1_at_scratch_t *scr,
@@ -151,7 +151,7 @@ static S1_RAMFN void at_analyze_frame(s1_at_state_t *st, s1_at_scratch_t *scr,
         sum_abs += (uint32_t)((v < 0) ? -v : v);
     }
     if (sum_abs < (uint32_t)S1_AT_YIN_W * 24u) {
-        at_relax_unvoiced(st);
+        S1_FAR(at_relax_unvoiced)(st);
         return;
     }
 
@@ -209,7 +209,7 @@ static S1_RAMFN void at_analyze_frame(s1_at_state_t *st, s1_at_scratch_t *scr,
             st->unvoiced_cnt++;
             return;
         }
-        at_relax_unvoiced(st);
+        S1_FAR(at_relax_unvoiced)(st);
         return;
     }
     if (has_prev && best_val > 210u) {
@@ -219,7 +219,7 @@ static S1_RAMFN void at_analyze_frame(s1_at_state_t *st, s1_at_scratch_t *scr,
                 st->unvoiced_cnt++;
                 return;
             }
-            at_relax_unvoiced(st);
+            S1_FAR(at_relax_unvoiced)(st);
             return;
         }
     }
@@ -261,7 +261,7 @@ static S1_RAMFN void at_analyze_frame(s1_at_state_t *st, s1_at_scratch_t *scr,
 
     uint8_t root  = voc ? voc->root  : 0u;
     uint8_t scale = voc ? voc->scale : (uint8_t)S1_VOC_SCL_MAJ;
-    uint16_t smask = s1_voc_scale_mask(root, scale);
+    uint16_t smask = S1_FAR(s1_voc_scale_mask)(root, scale);
     int16_t tgt_q8 = quantize_scale_q8((int16_t)note_q8, smask, st->last_target_midi);
     uint8_t tgt_midi = (uint8_t)(tgt_q8 >> 8);
 

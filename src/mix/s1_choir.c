@@ -32,9 +32,9 @@ const char *s1_cho_voicing_name(uint8_t id) {
     return (id < S1_CHO_VOI_COUNT) ? k_names[id] : "TRI";
 }
 
-static S1_RAMFN void cho_target_intervals(uint8_t voi, uint8_t base_midi,
-                                          const s1_voc_snap_t *voc,
-                                          int8_t iv_out[S1_CHO_VOICES]) {
+static void cho_target_intervals(uint8_t voi, uint8_t base_midi,
+                                 const s1_voc_snap_t *voc,
+                                 int8_t iv_out[S1_CHO_VOICES]) {
     uint8_t root  = voc ? voc->root  : 0u;
     uint8_t scale = voc ? voc->scale : (uint8_t)S1_VOC_SCL_MAJ;
 
@@ -200,7 +200,7 @@ static S1_RAMFN void cho_step_22k_snap(s1_cho_state_t *st, const s1_at_state_t *
 
     uint8_t base_midi = cho_compute_base_midi(at, tune_mix);
     int8_t tgt_iv[S1_CHO_VOICES];
-    cho_target_intervals(voi, base_midi, voc, tgt_iv);
+    S1_FAR(cho_target_intervals)(voi, base_midi, voc, tgt_iv);
 
     int32_t tun_mix_w = (int32_t)tune_mix + ((int32_t)tune_mix >> 7);
     int32_t base_tune_shift = (tune_mix > 0u) ? (((int32_t)at->shift_q8 * tun_mix_w) >> 8) : 0;
@@ -298,7 +298,7 @@ S1_RAMFN void s1_cho_process_with_at_block(s1_cho_state_t *st, s1_at_state_t *at
             uint8_t base_midi = cho_compute_base_midi(at, tun_mix);
             if (base_midi != cached_base_midi) {
                 cached_base_midi = base_midi;
-                cho_target_intervals(voi, base_midi, voc, tgt_iv);
+                S1_FAR(cho_target_intervals)(voi, base_midi, voc, tgt_iv);
             }
             uint32_t g_len = at->grain_len;
             if (g_len < 64u) g_len = 64u;

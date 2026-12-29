@@ -206,7 +206,7 @@ bool s1_voc_is_root_wkey(const s1_voc_cfg_t *cfg, uint8_t wkey_idx) {
     return (wkey_idx % k_scales[sidx].len) == 0u;
 }
 
-S1_RAMFN uint16_t s1_voc_scale_mask(uint8_t root, uint8_t scale) {
+uint16_t s1_voc_scale_mask(uint8_t root, uint8_t scale) {
     uint8_t sidx = (scale < S1_VOC_SCL_COUNT) ? scale : (uint8_t)S1_VOC_SCL_MAJ;
     const s1_voc_scl_def_t *sd = &k_scales[sidx];
     uint8_t r = (uint8_t)(root % 12u);
@@ -218,7 +218,7 @@ S1_RAMFN uint16_t s1_voc_scale_mask(uint8_t root, uint8_t scale) {
     return mask;
 }
 
-S1_RAMFN int8_t s1_voc_diatonic_shift(uint8_t base_midi, int8_t steps, uint8_t root, uint8_t scale) {
+int8_t s1_voc_diatonic_shift(uint8_t base_midi, int8_t steps, uint8_t root, uint8_t scale) {
     if (steps == 0) return 0;
     uint8_t sidx = (scale < S1_VOC_SCL_COUNT) ? scale : (uint8_t)S1_VOC_SCL_MAJ;
     const s1_voc_scl_def_t *sd = &k_scales[sidx];

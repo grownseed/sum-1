@@ -927,6 +927,14 @@ void s1_mixer_reset_master(s1_mixer_t *m) {
     m->master_dsp.comp_gain = 32768;
 }
 
+void s1_mixer_reset_send(s1_send_cfg_t *cfg) {
+    if (!cfg) return;
+    cfg->dst   = S1_SEND_DST_OFF;
+    cfg->src   = S1_SEND_SRC_CH1;
+    cfg->tap   = S1_SEND_TAP_PRE;
+    cfg->level = 200u;
+}
+
 void s1_mixer_init(s1_mixer_t *m) {
     if (!m) return;
     memset(m, 0, sizeof(*m));
@@ -934,6 +942,8 @@ void s1_mixer_init(s1_mixer_t *m) {
         s1_mixer_reset_channel(m, i);
     }
     s1_mixer_reset_master(m);
+    s1_mixer_reset_send(&m->send);
+    m->send_dst_ch    = -1;
     m->voc_ch         = -1;
     m->tuner_ch       = -1;
     m->stut.owner_bus = -2;
@@ -1077,6 +1087,330 @@ static s1_c1_job_t s_c1_job;
 static uint8_t s_rec_ring[S1_REC_RING_BYTES];
 static int16_t s_rec_ch_l[S1_MAX_CH][S1_BLOCK_FRAMES];
 static int16_t s_rec_ch_r[S1_MAX_CH][S1_BLOCK_FRAMES];
+static int16_t s_send_ring[S1_SEND_RING_FRAMES * 2u];
+static int16_t s_send_blk_l[S1_BLOCK_FRAMES];
+static int16_t s_send_blk_r[S1_BLOCK_FRAMES];
+
+/* ---- USB Audio Send (UAC1 ISO OUT) XIP helpers (kept outside .ram_text) ---- */
+static __attribute__((noinline)) void send_push_block(s1_mixer_t *m,
+                                                      const int16_t *l,
+                                                      const int16_t *r,
+                                                      uint32_t n) {
+    if (!m || !l || !r || n == 0u || !m->send_tx_en) return;
+    uint32_t tx_rate = m->send_tx_rate;
+    if (tx_rate < 8000u || tx_rate > 48000u) tx_rate = S1_DAC_RATE;
+    uint8_t tx_ch = (m->send_tx_ch == 1u) ? 1u : 2u;
+
+    uint32_t w = m->send_w;
+    uint32_t r_idx = m->send_r;
+    uint32_t fill = w - r_idx;
+    uint32_t target = tx_rate / 100u;
+    if (target < 128u) target = 128u;
+    if (target > 512u) target = 512u;
+
+    uint32_t base_step = 2890137600u / tx_rate; /* (44100 << 16) / tx_rate */
+    int32_t  err       = (int32_t)fill - (int32_t)target;
+    m->send_err_ema_q4 += ((err << 4) - m->send_err_ema_q4) >> 3;
+    int32_t  avg_err   = m->send_err_ema_q4 >> 4;
+    int32_t  max_pull  = (int32_t)(base_step >> 7); /* +-0.78% */
+    if (max_pull < 64) max_pull = 64;
+    int32_t  pull      = (avg_err * (int32_t)(base_step >> 10)) >> 5;
+    if (pull > max_pull) pull = max_pull;
+    else if (pull < -max_pull) pull = -max_pull;
+    int32_t  stp_i     = (int32_t)base_step + pull;
+    if (stp_i < 1024) stp_i = 1024;
+    uint32_t step_q16  = (uint32_t)stp_i;
+
+    uint32_t lv = m->send.level;
+    int32_t  gain_q15 = (int32_t)((lv * lv * 819u) >> 10);
+
+    int32_t  prev_l = m->send_prev_l;
+    int32_t  prev_r = m->send_prev_r;
+    uint32_t ph     = m->send_phase_q16;
+    uint32_t limit  = n << 16;
+
+    while (ph < limit) {
+        uint32_t idx  = ph >> 16;
+        int32_t  frac = (int32_t)((ph & 0xFFFFu) >> 1);
+        int32_t  l0   = (idx == 0u) ? prev_l : (int32_t)l[idx - 1u];
+        int32_t  r0   = (idx == 0u) ? prev_r : (int32_t)r[idx - 1u];
+        int32_t  l1   = (int32_t)l[idx];
+        int32_t  r1   = (int32_t)r[idx];
+        int32_t  ol   = l0 + (((l1 - l0) * frac) >> 15);
+        int32_t  or_  = r0 + (((r1 - r0) * frac) >> 15);
+        ol  = clamp32((ol  * (gain_q15 >> 1)) >> 14, -32768, 32767);
+        or_ = clamp32((or_ * (gain_q15 >> 1)) >> 14, -32768, 32767);
+        if ((uint32_t)(w - r_idx) < (S1_SEND_RING_FRAMES - 1u)) {
+            uint32_t slot = (w & S1_SEND_RING_MASK) * 2u;
+            if (tx_ch == 1u) {
+                int16_t mm = (int16_t)((ol + or_) >> 1);
+                s_send_ring[slot]      = mm;
+                s_send_ring[slot + 1u] = mm;
+            } else {
+                s_send_ring[slot]      = (int16_t)ol;
+                s_send_ring[slot + 1u] = (int16_t)or_;
+            }
+            w++;
+        } else {
+            m->send_overruns++;
+        }
+        ph += step_q16;
+    }
+    m->send_phase_q16 = ph - limit;
+    m->send_prev_l    = l[n - 1u];
+    m->send_prev_r    = r[n - 1u];
+    __asm__ volatile("" ::: "memory");
+    m->send_w = w;
+}
+
+static __attribute__((noinline)) void send_push_silence(s1_mixer_t *m, uint32_t n) {
+    if (!m || !m->send_tx_en || n == 0u) return;
+    int16_t z[S1_BLOCK_FRAMES];
+    if (n > S1_BLOCK_FRAMES) n = S1_BLOCK_FRAMES;
+    for (uint32_t i = 0u; i < n; i++) z[i] = 0;
+    send_push_block(m, z, z, n);
+}
+
+static __attribute__((noinline)) void send_tap_master_pre(s1_mixer_t *m,
+                                                          const int32_t *blk_l,
+                                                          const int32_t *blk_r,
+                                                          int8_t minus_ch,
+                                                          uint32_t n) {
+    if (!m || !blk_l || !blk_r || n == 0u) return;
+    if (n > S1_BLOCK_FRAMES) n = S1_BLOCK_FRAMES;
+    bool mm = (minus_ch >= 0 && minus_ch < (int8_t)S1_MAX_CH);
+    for (uint32_t i = 0u; i < n; i++) {
+        int32_t sl = blk_l[i];
+        int32_t sr = blk_r[i];
+        if (mm) {
+            sl -= (int32_t)s_rec_ch_l[minus_ch][i];
+            sr -= (int32_t)s_rec_ch_r[minus_ch][i];
+        }
+        s_send_blk_l[i] = (int16_t)clamp32(sl, -32768, 32767);
+        s_send_blk_r[i] = (int16_t)clamp32(sr, -32768, 32767);
+    }
+    send_push_block(m, s_send_blk_l, s_send_blk_r, n);
+}
+
+typedef struct {
+    uint8_t en;
+    uint8_t loop;
+    uint8_t mst_pre;
+    uint8_t mst_post;
+    int8_t  pre_ch;
+    int8_t  post_ch;
+    int8_t  mm_ch;
+    uint8_t post_mask;
+    uint32_t pre_got;
+} s1_send_ctx_t;
+
+static __attribute__((noinline)) void send_prepare_render(s1_mixer_t *m, uint8_t rec_mask,
+                                                          uint8_t rec_tap, s1_send_ctx_t *sc) {
+    int8_t  dst_ch = m->send_dst_ch;
+    uint8_t dst    = m->send.dst;
+    uint8_t src    = m->send.src;
+    uint8_t tap    = m->send.tap;
+    uint8_t loop   = (dst > 0u && src < S1_MAX_CH && (int8_t)src == dst_ch) ? 1u : 0u;
+    uint8_t mm     = (dst > 0u && src == S1_SEND_SRC_MST &&
+                      dst_ch >= 0 && dst_ch < (int8_t)S1_MAX_CH) ? 1u : 0u;
+    m->send_loop_blocked = loop;
+    m->send_mix_minus    = mm;
+    memset(sc, 0, sizeof(*sc));
+    sc->pre_ch  = -1;
+    sc->post_ch = -1;
+    sc->mm_ch   = -1;
+    if (!m->send_tx_en || dst == 0u) return;
+    sc->en   = 1u;
+    sc->loop = loop;
+    if (loop) return;
+    if (src < S1_MAX_CH) {
+        if (tap == S1_SEND_TAP_PRE) {
+            sc->pre_ch = (int8_t)src;
+        } else {
+            sc->post_ch   = (int8_t)src;
+            sc->post_mask = (uint8_t)S1_REC_BIT_CH(src);
+        }
+    } else if (src == S1_SEND_SRC_MST) {
+        sc->mst_pre  = (tap == S1_SEND_TAP_PRE) ? 1u : 0u;
+        sc->mst_post = (tap == S1_SEND_TAP_POST) ? 1u : 0u;
+        if (mm) {
+            sc->mm_ch     = dst_ch;
+            sc->post_mask = (uint8_t)S1_REC_BIT_CH((uint8_t)dst_ch);
+        }
+    }
+    if (rec_mask && rec_tap == S1_REC_TAP_PRE) {
+        sc->post_mask &= (uint8_t)~rec_mask;
+    }
+}
+
+static __attribute__((noinline)) void send_block_pre_fx(s1_mixer_t *m, s1_send_ctx_t *sc,
+                                                        const int32_t *blk_l,
+                                                        const int32_t *blk_r,
+                                                        uint32_t n) {
+    if (!sc->en) return;
+    if (sc->loop) {
+        send_push_silence(m, n);
+    } else if (sc->pre_ch >= 0) {
+        if (sc->pre_got > 0u) send_push_block(m, s_send_blk_l, s_send_blk_r, sc->pre_got);
+        else                  send_push_silence(m, n);
+    } else if (sc->post_ch >= 0) {
+        if (sc->post_mask & S1_REC_BIT_CH((uint8_t)sc->post_ch)) {
+            send_push_block(m, s_rec_ch_l[sc->post_ch], s_rec_ch_r[sc->post_ch], n);
+        } else {
+            send_push_silence(m, n);
+        }
+    } else if (sc->mst_pre) {
+        int8_t mm = (sc->mm_ch >= 0 && (sc->post_mask & S1_REC_BIT_CH((uint8_t)sc->mm_ch))) ? sc->mm_ch : -1;
+        send_tap_master_pre(m, blk_l, blk_r, mm, n);
+    }
+}
+
+static __attribute__((noinline)) void send_tap_master_post(s1_mixer_t *m,
+                                                           const s1_send_ctx_t *sc,
+                                                           const int32_t *outp,
+                                                           int32_t m_gl,
+                                                           int32_t m_gr,
+                                                           uint8_t m_mono,
+                                                           uint8_t m_lim,
+                                                           int32_t fade_q20,
+                                                           uint32_t n) {
+    if (!m || !sc->mst_post || !outp || n == 0u) return;
+    if (n > S1_BLOCK_FRAMES) n = S1_BLOCK_FRAMES;
+    int8_t minus_ch = (sc->mm_ch >= 0 && (sc->post_mask & S1_REC_BIT_CH((uint8_t)sc->mm_ch))) ? sc->mm_ch : -1;
+    bool mm = (minus_ch >= 0 && minus_ch < (int8_t)S1_MAX_CH);
+    int32_t gl_h = m_gl >> 1;
+    int32_t gr_h = m_gr >> 1;
+    int32_t drv  = 256 + (int32_t)m_lim;
+    int32_t fg13 = fade_q20 >> 7;
+    for (uint32_t i = 0u; i < n; i++) {
+        int32_t sl = outp[i * 2u];
+        int32_t sr = outp[i * 2u + 1u];
+        if (mm) {
+            int32_t cl = (int32_t)s_rec_ch_l[minus_ch][i];
+            int32_t cr = (int32_t)s_rec_ch_r[minus_ch][i];
+            if (m_mono) {
+                int32_t cm = (cl + cr) >> 1;
+                cl = cm;
+                cr = cm;
+            }
+            int32_t dl = (cl * gl_h) >> 6;
+            int32_t dr = (cr * gr_h) >> 6;
+            if (m_lim > 0u) {
+                dl = ((dl >> 4) * drv) >> 4;
+                dr = ((dr >> 4) * drv) >> 4;
+            }
+            if (fade_q20 < (1 << 20)) {
+                dl = ((dl >> 8) * fg13) >> 5;
+                dr = ((dr >> 8) * fg13) >> 5;
+            }
+            sl -= dl;
+            sr -= dr;
+        }
+        s_send_blk_l[i] = (int16_t)clamp32(sl >> 8, -32768, 32767);
+        s_send_blk_r[i] = (int16_t)clamp32(sr >> 8, -32768, 32767);
+    }
+    send_push_block(m, s_send_blk_l, s_send_blk_r, n);
+}
+
+void s1_mixer_set_send_target(s1_mixer_t *m, bool enabled, int8_t dst_ch,
+                              uint32_t rate, uint8_t channels, uint16_t mps) {
+    if (!m) return;
+    m->send_tx_en = 0u;
+    __asm__ volatile("" ::: "memory");
+    m->send_dst_ch     = (dst_ch >= 0 && dst_ch < (int8_t)S1_MAX_CH) ? dst_ch : -1;
+    m->send_tx_rate    = (rate >= 8000u && rate <= 48000u) ? rate : S1_DAC_RATE;
+    m->send_tx_ch      = (channels == 1u) ? 1u : 2u;
+    m->send_tx_mps     = mps;
+    m->send_w          = 0u;
+    m->send_r          = 0u;
+    m->send_phase_q16  = 0u;
+    m->send_err_ema_q4 = 0;
+    m->send_prev_l     = 0;
+    m->send_prev_r     = 0;
+    m->send_rate_acc   = 0u;
+    m->send_primed     = 0u;
+    m->send_underruns  = 0u;
+    m->send_overruns   = 0u;
+    __asm__ volatile("" ::: "memory");
+    m->send_tx_en = enabled ? 1u : 0u;
+}
+
+uint32_t s1_mixer_pop_send_pcm(s1_mixer_t *m, uint8_t *dst_le, uint32_t max_bytes) {
+    if (!m || !dst_le || max_bytes < 2u || !m->send_tx_en) return 0u;
+    uint32_t rate = m->send_tx_rate;
+    if (rate < 8000u || rate > 48000u) rate = S1_DAC_RATE;
+    uint8_t ch = (m->send_tx_ch == 1u) ? 1u : 2u;
+    uint32_t frame_bytes = (uint32_t)ch * 2u;
+
+    /* Exact 1 ms Bresenham packet frame count (e.g., 44/45 @ 44.1 kHz, 22/23 @ 22.05 kHz) */
+    uint32_t acc = m->send_rate_acc + rate;
+    uint32_t frames = acc / 1000u;
+    m->send_rate_acc = acc - frames * 1000u;
+    if (m->send_tx_mps > 0u && max_bytes > m->send_tx_mps) max_bytes = m->send_tx_mps;
+    uint32_t max_frames = max_bytes / frame_bytes;
+    if (frames > max_frames) frames = max_frames;
+    if (frames == 0u) return 0u;
+
+    uint32_t r = m->send_r;
+    uint32_t w = m->send_w;
+    uint32_t avail = w - r;
+    uint32_t target = rate / 100u;
+    if (target < 128u) target = 128u;
+    if (target > 512u) target = 512u;
+    if (!m->send_primed) {
+        if (avail >= target) {
+            m->send_primed = 1u;
+        } else {
+            memset(dst_le, 0, frames * frame_bytes);
+            return frames * frame_bytes;
+        }
+    }
+
+    uint32_t out_off = 0u;
+    bool under = false;
+    for (uint32_t i = 0u; i < frames; i++) {
+        int16_t sl = 0, sr = 0;
+        if (r != w) {
+            uint32_t slot = (r & S1_SEND_RING_MASK) * 2u;
+            sl = s_send_ring[slot];
+            sr = s_send_ring[slot + 1u];
+            r++;
+        } else {
+            under = true;
+        }
+        dst_le[out_off++] = (uint8_t)((uint16_t)sl & 0xFFu);
+        dst_le[out_off++] = (uint8_t)((uint16_t)sl >> 8);
+        if (ch == 2u) {
+            dst_le[out_off++] = (uint8_t)((uint16_t)sr & 0xFFu);
+            dst_le[out_off++] = (uint8_t)((uint16_t)sr >> 8);
+        }
+    }
+    __asm__ volatile("" ::: "memory");
+    m->send_r = r;
+    if (under) {
+        m->send_underruns++;
+        m->send_primed = 0u;
+    }
+    return out_off;
+}
+
+void s1_send_format_dst(uint8_t dst, char *out, size_t cap) {
+    if (!out || cap == 0u) return;
+    if (dst == 0u || dst > S1_SEND_DST_MAX) {
+        snprintf(out, cap, "OFF");
+        return;
+    }
+    snprintf(out, cap, "P%u", (unsigned)dst);
+}
+
+const char *s1_send_src_name(uint8_t src) {
+    static const char *const k_src[S1_SEND_SRC_COUNT] = { "CH1", "CH2", "CH3", "CH4", "MST" };
+    return (src < S1_SEND_SRC_COUNT) ? k_src[src] : "CH1";
+}
+
+const char *s1_send_tap_name(uint8_t tap) {
+    return (tap == S1_SEND_TAP_POST) ? "POST" : "PRE";
+}
 
 static __attribute__((noinline)) void rec_capture_pre_block(const int32_t *l32, const int32_t *r32,
                                                              const int16_t *l16, const int16_t *r16,
@@ -1735,6 +2069,11 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
     uint8_t rec_tap         = m->rec_tap;
     uint8_t rec_frame_bytes = m->rec_frame_bytes;
 
+    s1_send_ctx_t sc;
+    S1_FAR(send_prepare_render)(m, rec_mask, rec_tap, &sc);
+    uint8_t post_tap_mask = ((rec_mask && rec_tap == S1_REC_TAP_POST) ? rec_mask : 0u) | sc.post_mask;
+    uint8_t zero_ch_mask  = (uint8_t)((rec_mask | sc.post_mask) & 0x1Eu);
+
     int32_t m_pot  = (!m->dac_enabled || m->master_mute) ? 0 : level_to_gain_q15(m->master_vol);
     int32_t m_trim = level_to_gain_q15(m->master_trim);
     int32_t m_gain = (m_pot * (m_trim >> 1)) >> 14; /* Q15 */
@@ -1827,7 +2166,7 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
             s_c1_job.count      = c1_cnt;
             s_c1_job.sc_ch      = (dcfg.on && dcfg.mode != 2u) ? dcfg.ch : -1;
             s_c1_job.sc_len     = 0u;
-            s_c1_job.rec_post_mask = (rec_mask && rec_tap == S1_REC_TAP_POST) ? rec_mask : 0u;
+            s_c1_job.rec_post_mask = post_tap_mask;
         }
     }
     if (!use_c1) {
@@ -1868,22 +2207,24 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
             echo_blk[i] = 0;
             rev_blk[i]  = 0;
         }
-        if (rec_mask & 0x1Eu) {
+        if (zero_ch_mask) {
             for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
-                if (!(rec_mask & S1_REC_BIT_CH(ch))) continue;
+                if (!(zero_ch_mask & S1_REC_BIT_CH(ch))) continue;
                 for (uint32_t i = 0u; i < n; i++) {
                     s_rec_ch_l[ch][i] = 0;
                     s_rec_ch_r[ch][i] = 0;
                 }
             }
         }
+        sc.pre_got = 0u;
 
-        /* Drain muted / zero-level active channels without running FX (except PRE ghost key / PRE rec) */
+        /* Drain muted / zero-level active channels without running FX (except PRE ghost key / PRE rec / PRE send) */
         for (uint8_t ch = 0u; ch < S1_MAX_CH; ch++) {
             if (step_q16[ch] > 0u && !ch_audible[ch]) {
-                bool want_sc  = (dcfg.on && dcfg.mode == 2u && (int8_t)ch == dcfg.ch);
-                bool want_rec = (rec_tap == S1_REC_TAP_PRE && (rec_mask & S1_REC_BIT_CH(ch)));
-                if (want_sc || want_rec) {
+                bool want_sc   = (dcfg.on && dcfg.mode == 2u && (int8_t)ch == dcfg.ch);
+                bool want_rec  = (rec_tap == S1_REC_TAP_PRE && (rec_mask & S1_REC_BIT_CH(ch)));
+                bool want_send = ((int8_t)ch == sc.pre_ch);
+                if (want_sc || want_rec || want_send) {
                     uint32_t got = resample_ch_block(&m->ch[ch], &step_q16[ch], ch_l, ch_r, NULL, NULL, n);
                     int32_t pdb = clamp32((int32_t)m->ch[ch].in_cfg.pre_db, -12, 18);
                     if (want_sc) {
@@ -1894,6 +2235,12 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
                         S1_FAR(rec_capture_pre_block)(ch_l, ch_r, NULL, NULL, got,
                                                       m->ch[ch].in_cfg.in_mode, (int32_t)k_db_q12[pdb + 12],
                                                       s_rec_ch_l[ch], s_rec_ch_r[ch]);
+                    }
+                    if (want_send) {
+                        S1_FAR(rec_capture_pre_block)(ch_l, ch_r, NULL, NULL, got,
+                                                      m->ch[ch].in_cfg.in_mode, (int32_t)k_db_q12[pdb + 12],
+                                                      s_send_blk_l, s_send_blk_r);
+                        sc.pre_got = got;
                     }
                 } else {
                     (void)resample_ch_block(&m->ch[ch], &step_q16[ch], NULL, NULL, NULL, NULL, n);
@@ -1928,6 +2275,12 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
                                                       got, ch_in_snap[ch].in_mode, ch_in_snap[ch].pre_gain_q12,
                                                       s_rec_ch_l[ch], s_rec_ch_r[ch]);
                     }
+                    if ((int8_t)ch == sc.pre_ch) {
+                        S1_FAR(rec_capture_pre_block)(NULL, NULL, s_c1_job.in_l[k], s_c1_job.in_r[k],
+                                                      got, ch_in_snap[ch].in_mode, ch_in_snap[ch].pre_gain_q12,
+                                                      s_send_blk_l, s_send_blk_r);
+                        sc.pre_got = got;
+                    }
                 }
             }
             if (c1_has_work) {
@@ -1949,8 +2302,14 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
                                               ch_in_snap[ch].in_mode, ch_in_snap[ch].pre_gain_q12,
                                               s_rec_ch_l[ch], s_rec_ch_r[ch]);
             }
+            if ((int8_t)ch == sc.pre_ch) {
+                S1_FAR(rec_capture_pre_block)(ch_l, ch_r, NULL, NULL, got,
+                                              ch_in_snap[ch].in_mode, ch_in_snap[ch].pre_gain_q12,
+                                              s_send_blk_l, s_send_blk_r);
+                sc.pre_got = got;
+            }
             int16_t *sc_out = (dcfg.on && dcfg.mode != 2u && (int8_t)ch == dcfg.ch) ? sc_mono : NULL;
-            int16_t *rl = (rec_tap == S1_REC_TAP_POST && (rec_mask & S1_REC_BIT_CH(ch))) ? s_rec_ch_l[ch] : NULL;
+            int16_t *rl = (post_tap_mask & S1_REC_BIT_CH(ch)) ? s_rec_ch_l[ch] : NULL;
             int16_t *rr = rl ? s_rec_ch_r[ch] : NULL;
             process_channel_dsp(m, ch, &m->at_scratch,
                                 &ch_in_snap[ch], &ch_eq_snap[ch], ch_fx_snap[ch], ch_fx_mask[ch],
@@ -1976,6 +2335,11 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
                 echo_blk[i] += s_c1_job.echo_blk[i];
                 rev_blk[i]  += s_c1_job.rev_blk[i];
             }
+        }
+
+        /* USB Audio Send: CH PRE / CH POST / MST PRE / self-loop silence (XIP helper) */
+        if (sc.en) {
+            S1_FAR(send_block_pre_fx)(m, &sc, blk_l, blk_r, n);
         }
 
         /* Update proportional sidechain / ducker detector (XIP helper; zero calls when idle/off) */
@@ -2100,6 +2464,9 @@ S1_RAMFN void s1_mixer_render(s1_mixer_t *m, int32_t *out_q23_lr, uint32_t num_f
             m->master_fade_q20 = fade_q20;
             if (rec_mask != 0u) {
                 S1_FAR(rec_push_block)(m, rec_mask, rec_mono_mask, rec_frame_bytes, outp, n);
+            }
+            if (sc.mst_post) {
+                S1_FAR(send_tap_master_post)(m, &sc, outp, m_cgl, m_cgr, m_mono, m_lim, fade_q20, n);
             }
         }
     }

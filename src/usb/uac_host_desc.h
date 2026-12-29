@@ -40,6 +40,20 @@ typedef struct {
     uint8_t  uac_sr_ctrl;       /* 1 if CS_ENDPOINT advertises Sampling Freq Control */
     uint8_t  uac_num_rates;     /* Number of discrete rates (or 0 for continuous) */
     uint32_t uac_rate;          /* Selected sample rate in Hz (44100 preferred) */
+
+    /* UAC1 AudioStreaming OUT interface (Audio class 1, subclass 2, ISO OUT) */
+    uint8_t  uac_out_found;
+    uint8_t  uac_out_iface;     /* AudioStreaming OUT interface number */
+    uint8_t  uac_out_alt;       /* Selected non-zero bAlternateSetting */
+    uint8_t  uac_out_ep;        /* 1..15 (without 0x80 dir bit) */
+    uint8_t  uac_out_interval;  /* bInterval (typically 1 = 1 ms SOF) */
+    uint16_t uac_out_mps;       /* wMaxPacketSize (bytes per 1 ms USB frame) */
+    uint8_t  uac_out_channels;  /* 1 or 2 */
+    uint8_t  uac_out_subframe;  /* 2 = 16-bit PCM */
+    uint8_t  uac_out_bit_res;   /* 16 */
+    uint8_t  uac_out_sr_ctrl;   /* 1 if CS_ENDPOINT advertises Sampling Freq Control */
+    uint8_t  uac_out_num_rates; /* Number of discrete rates (or 0 for continuous) */
+    uint32_t uac_out_rate;      /* Selected sample rate in Hz */
 } vuh_dev_t;
 
 /* Pick the best sample rate from a UAC1 Type I FORMAT_TYPE descriptor.
@@ -80,6 +94,64 @@ static inline uint32_t vuh_pick_sample_rate(const uint8_t *fmt, uint32_t flen, u
     return best ? best : 44100u;
 }
 
+/* Pick the best sample rate for UAC1 AudioStreaming OUT.
+ * For mono (ch == 1), prefers compact rates <= 64 B/ms (22050 > 16000 > 32000 > 44100 > 48000).
+ * For stereo (ch == 2), prefers native 44100 > 48000 > 22050 > 16000. */
+static inline uint32_t vuh_pick_out_sample_rate(const uint8_t *fmt, uint32_t flen,
+                                                uint8_t ch, uint8_t *num_rates_out) {
+    if (flen < 11u) {
+        if (num_rates_out) *num_rates_out = 0u;
+        return (ch == 1u) ? 22050u : 44100u;
+    }
+    uint8_t nfreq = fmt[7];
+    if (num_rates_out) *num_rates_out = nfreq;
+
+    static const uint32_t k_mono_pref[5]   = { 22050u, 16000u, 32000u, 44100u, 48000u };
+    static const uint32_t k_stereo_pref[4] = { 44100u, 48000u, 22050u, 16000u };
+
+    if (nfreq == 0u) {
+        /* Continuous range: tLowerSamFreq (3B), tUpperSamFreq (3B) */
+        if (flen < 14u) return (ch == 1u) ? 22050u : 44100u;
+        uint32_t lo = (uint32_t)fmt[8]  | ((uint32_t)fmt[9]  << 8) | ((uint32_t)fmt[10] << 16);
+        uint32_t hi = (uint32_t)fmt[11] | ((uint32_t)fmt[12] << 8) | ((uint32_t)fmt[13] << 16);
+        if (ch == 1u) {
+            for (uint8_t p = 0u; p < 5u; p++) {
+                if (lo <= k_mono_pref[p] && hi >= k_mono_pref[p]) return k_mono_pref[p];
+            }
+        } else {
+            for (uint8_t p = 0u; p < 4u; p++) {
+                if (lo <= k_stereo_pref[p] && hi >= k_stereo_pref[p]) return k_stereo_pref[p];
+            }
+        }
+        return (hi > 0u && hi <= 48000u) ? hi : ((lo > 0u) ? lo : 44100u);
+    }
+
+    uint32_t best = 0u;
+    int best_rank = 1000000;
+    uint32_t target = (ch == 1u) ? 22050u : 44100u;
+    for (uint8_t k = 0u; k < nfreq; k++) {
+        uint32_t off = 8u + (uint32_t)k * 3u;
+        if (off + 3u > flen) break;
+        uint32_t r = (uint32_t)fmt[off] | ((uint32_t)fmt[off + 1u] << 8) | ((uint32_t)fmt[off + 2u] << 16);
+        if (r < 8000u || r > 48000u) continue;
+        int rank = 100 + (int)((r > target) ? (r - target) : (target - r));
+        if (ch == 1u) {
+            for (uint8_t p = 0u; p < 5u; p++) {
+                if (r == k_mono_pref[p]) { rank = (int)p; break; }
+            }
+        } else {
+            for (uint8_t p = 0u; p < 4u; p++) {
+                if (r == k_stereo_pref[p]) { rank = (int)p; break; }
+            }
+        }
+        if (rank < best_rank) {
+            best_rank = rank;
+            best = r;
+        }
+    }
+    return best ? best : ((ch == 1u) ? 22050u : 44100u);
+}
+
 /* Score candidate UAC1 AudioStreaming IN alt settings so 16-bit stereo 44.1 kHz
  * beats 48 kHz, 24-bit, mono, or multi-channel alt settings on composite synths. */
 static inline int vuh_score_uac_alt(uint8_t ch, uint8_t sub, uint32_t rate, uint16_t mps) {
@@ -96,10 +168,44 @@ static inline int vuh_score_uac_alt(uint8_t ch, uint8_t sub, uint32_t rate, uint
     return score;
 }
 
-/* Parse a full (or truncated) USB Configuration Descriptor for BOTH:
+/* Score candidate UAC1 AudioStreaming OUT alt settings:
+ * Prefers compact 16-bit mono <= 64 B/ms (fits EP1..EP4 with minimal bus load),
+ * otherwise falls back to 16-bit stereo 44.1/48 kHz (EP4 TX). */
+static inline int vuh_score_uac_out_alt(uint8_t ch, uint8_t sub, uint32_t rate, uint16_t mps) {
+    if ((ch != 1u && ch != 2u) || sub != 2u || mps < 4u || mps > 256u ||
+        rate < 8000u || rate > 48000u) {
+        return -1;
+    }
+    uint32_t min_b = (rate / 1000u) * (uint32_t)ch * 2u;
+    if (mps < min_b) return -1;
+    uint32_t est_b = ((rate + 999u) / 1000u) * (uint32_t)ch * 2u;
+    if (ch == 1u && est_b <= 64u) {
+        int score = 500;
+        if (rate == 22050u)      score += 100;
+        else if (rate == 16000u) score += 90;
+        else if (rate == 32000u) score += 80;
+        else                     score += 50;
+        return score;
+    }
+    if (ch == 2u) {
+        int score = 300;
+        if (rate == 44100u)      score += 100;
+        else if (rate == 48000u) score += 80;
+        else                     score += 50;
+        return score;
+    }
+    int score = 250;
+    if (rate == 44100u)      score += 100;
+    else if (rate == 48000u) score += 80;
+    else                     score += 40;
+    return score;
+}
+
+/* Parse a full (or truncated) USB Configuration Descriptor for:
  *   1. UAC1 AudioStreaming IN (Isochronous IN PCM capture, e.g. another FM-1 or synth)
- *   2. USB-MIDI 1.0 Streaming (Bulk/Interrupt IN and/or OUT)
- * Returns 1 if at least one of UAC1 IN or USB-MIDI was found, 0 otherwise. */
+ *   2. UAC1 AudioStreaming OUT (Isochronous OUT PCM send, e.g. HUM-1 or USB DAC)
+ *   3. USB-MIDI 1.0 Streaming (Bulk/Interrupt IN and/or OUT)
+ * Returns 1 if at least one of UAC1 IN, UAC1 OUT, or USB-MIDI was found, 0 otherwise. */
 static inline int vuh_parse_config(const uint8_t *d, uint32_t len, vuh_dev_t *out) {
     memset(out, 0, sizeof(*out));
     if (!d || len < 9u) return 0;
@@ -114,11 +220,12 @@ static inline int vuh_parse_config(const uint8_t *d, uint32_t len, vuh_dev_t *ou
     /* Pending AudioStreaming candidate for the current alt setting */
     uint8_t  as_pcm_ok = 0u;
     uint8_t  as_fmt_ok = 0u;
-    uint8_t  as_ch = 2u, as_sub = 2u, as_bits = 16u, as_nfreq = 0u;
-    uint32_t as_rate = 44100u;
-    uint8_t  as_ep = 0u, as_interval = 1u, as_sr_ctrl = 0u;
+    uint8_t  as_ch = 2u, as_sub = 2u, as_bits = 16u, as_nfreq = 0u, as_out_nfreq = 0u;
+    uint32_t as_rate = 44100u, as_out_rate = 44100u;
+    uint8_t  as_ep = 0u, as_ep_dir = 0u, as_interval = 1u, as_sr_ctrl = 0u;
     uint16_t as_mps = 0u;
     int      best_uac_score = -1;
+    int      best_uac_out_score = -1;
 
     uint8_t midi_locked = 0u;
 
@@ -135,22 +242,42 @@ static inline int vuh_parse_config(const uint8_t *d, uint32_t len, vuh_dev_t *ou
         } else if (dtype == 4u && l >= 9u) {
             /* Commit previous AudioStreaming candidate before switching interface/alt */
             if (cur_kind == 2u && cur_alt != 0u && as_ep != 0u && as_pcm_ok && as_fmt_ok) {
-                int sc = vuh_score_uac_alt(as_ch, as_sub, as_rate, as_mps);
-                if (sc > best_uac_score) {
-                    best_uac_score    = sc;
-                    out->uac_found    = 1u;
-                    out->uac_ac_iface = ac_iface;
-                    out->uac_iface    = cur_iface;
-                    out->uac_alt      = cur_alt;
-                    out->uac_in_ep    = as_ep;
-                    out->uac_interval = as_interval;
-                    out->uac_mps      = as_mps;
-                    out->uac_channels = as_ch;
-                    out->uac_subframe = as_sub;
-                    out->uac_bit_res  = as_bits;
-                    out->uac_sr_ctrl  = as_sr_ctrl;
-                    out->uac_num_rates = as_nfreq;
-                    out->uac_rate     = as_rate;
+                if (as_ep_dir == 1u) {
+                    int sc = vuh_score_uac_alt(as_ch, as_sub, as_rate, as_mps);
+                    if (sc > best_uac_score) {
+                        best_uac_score     = sc;
+                        out->uac_found     = 1u;
+                        out->uac_ac_iface  = ac_iface;
+                        out->uac_iface     = cur_iface;
+                        out->uac_alt       = cur_alt;
+                        out->uac_in_ep     = as_ep;
+                        out->uac_interval  = as_interval;
+                        out->uac_mps       = as_mps;
+                        out->uac_channels  = as_ch;
+                        out->uac_subframe  = as_sub;
+                        out->uac_bit_res   = as_bits;
+                        out->uac_sr_ctrl   = as_sr_ctrl;
+                        out->uac_num_rates = as_nfreq;
+                        out->uac_rate      = as_rate;
+                    }
+                } else if (as_ep_dir == 2u) {
+                    int sc = vuh_score_uac_out_alt(as_ch, as_sub, as_out_rate, as_mps);
+                    if (sc > best_uac_out_score) {
+                        best_uac_out_score     = sc;
+                        out->uac_out_found     = 1u;
+                        out->uac_ac_iface      = ac_iface;
+                        out->uac_out_iface     = cur_iface;
+                        out->uac_out_alt       = cur_alt;
+                        out->uac_out_ep        = as_ep;
+                        out->uac_out_interval  = as_interval;
+                        out->uac_out_mps       = as_mps;
+                        out->uac_out_channels  = as_ch;
+                        out->uac_out_subframe  = as_sub;
+                        out->uac_out_bit_res   = as_bits;
+                        out->uac_out_sr_ctrl   = as_sr_ctrl;
+                        out->uac_out_num_rates = as_out_nfreq;
+                        out->uac_out_rate      = as_out_rate;
+                    }
                 }
             }
             if (cur_kind == 1u && out->midi_found) {
@@ -169,18 +296,21 @@ static inline int vuh_parse_config(const uint8_t *d, uint32_t len, vuh_dev_t *ou
                 out->midi_iface = cur_iface;
                 out->midi_alt   = cur_alt;
             } else if (cls == 1u && sub == 2u && proto == 0u) {
-                cur_kind    = 2u;
-                as_pcm_ok   = 1u; /* Assume PCM unless AS_GENERAL specifies non-PCM */
-                as_fmt_ok   = 0u;
-                as_ch       = 2u;
-                as_sub      = 2u;
-                as_bits     = 16u;
-                as_nfreq    = 0u;
-                as_rate     = 44100u;
-                as_ep       = 0u;
-                as_interval = 1u;
-                as_sr_ctrl  = 0u;
-                as_mps      = 0u;
+                cur_kind     = 2u;
+                as_pcm_ok    = 1u; /* Assume PCM unless AS_GENERAL specifies non-PCM */
+                as_fmt_ok    = 0u;
+                as_ch        = 2u;
+                as_sub       = 2u;
+                as_bits      = 16u;
+                as_nfreq     = 0u;
+                as_out_nfreq = 0u;
+                as_rate      = 44100u;
+                as_out_rate  = 44100u;
+                as_ep        = 0u;
+                as_ep_dir    = 0u;
+                as_interval  = 1u;
+                as_sr_ctrl   = 0u;
+                as_mps       = 0u;
             }
         } else if (dtype == 0x24u && cur_kind == 2u && l >= 4u) {
             /* CS_INTERFACE inside AudioStreaming */
@@ -191,11 +321,12 @@ static inline int vuh_parse_config(const uint8_t *d, uint32_t len, vuh_dev_t *ou
                 as_pcm_ok = (fmt_tag == 0x0001u) ? 1u : 0u;
             } else if (sub == 2u && l >= 11u && d[i + 3u] == 1u) {
                 /* FORMAT_TYPE: Type I PCM */
-                as_ch   = d[i + 4u];
-                as_sub  = d[i + 5u];
-                as_bits = d[i + 6u];
-                as_rate = vuh_pick_sample_rate(d + i, l, &as_nfreq);
-                as_fmt_ok = 1u;
+                as_ch       = d[i + 4u];
+                as_sub      = d[i + 5u];
+                as_bits     = d[i + 6u];
+                as_rate     = vuh_pick_sample_rate(d + i, l, &as_nfreq);
+                as_out_rate = vuh_pick_out_sample_rate(d + i, l, as_ch, &as_out_nfreq);
+                as_fmt_ok   = 1u;
             }
         } else if (dtype == 5u && l >= 7u) {
             /* ENDPOINT descriptor */
@@ -226,13 +357,20 @@ static inline int vuh_parse_config(const uint8_t *d, uint32_t len, vuh_dev_t *ou
                     }
                 }
             } else if (cur_kind == 2u && cur_alt != 0u) {
-                /* Isochronous IN audio endpoint (0x81..0x8F, type == 1, non-feedback) */
+                /* Isochronous IN/OUT audio endpoint (type == 1, non-feedback) */
                 uint8_t usage = (uint8_t)((d[i + 3u] >> 4) & 3u);
-                if ((ea & 0x80u) && (ea & 0x0Fu) != 0u && !(ea & 0x70u) &&
-                    type == 1u && usage == 0u && mps >= 4u && mps <= 384u && !as_ep) {
-                    as_ep       = ea & 0x0Fu;
-                    as_mps      = mps;
-                    as_interval = iv ? iv : 1u;
+                if ((ea & 0x0Fu) != 0u && !(ea & 0x70u) && type == 1u && usage == 0u && !as_ep) {
+                    if ((ea & 0x80u) && mps >= 4u && mps <= 384u) {
+                        as_ep       = ea & 0x0Fu;
+                        as_ep_dir   = 1u;
+                        as_mps      = mps;
+                        as_interval = iv ? iv : 1u;
+                    } else if (!(ea & 0x80u) && mps >= 4u && mps <= 256u) {
+                        as_ep       = ea & 0x0Fu;
+                        as_ep_dir   = 2u;
+                        as_mps      = mps;
+                        as_interval = iv ? iv : 1u;
+                    }
                 }
             }
         } else if (dtype == 0x25u && cur_kind == 2u && as_ep != 0u && l >= 4u) {
@@ -247,25 +385,44 @@ static inline int vuh_parse_config(const uint8_t *d, uint32_t len, vuh_dev_t *ou
 
     /* Commit final AudioStreaming candidate if descriptor ended in an AS alt setting */
     if (cur_kind == 2u && cur_alt != 0u && as_ep != 0u && as_pcm_ok && as_fmt_ok) {
-        int sc = vuh_score_uac_alt(as_ch, as_sub, as_rate, as_mps);
-        if (sc > best_uac_score) {
-            out->uac_found     = 1u;
-            out->uac_ac_iface  = ac_iface;
-            out->uac_iface     = cur_iface;
-            out->uac_alt       = cur_alt;
-            out->uac_in_ep     = as_ep;
-            out->uac_interval  = as_interval;
-            out->uac_mps       = as_mps;
-            out->uac_channels  = as_ch;
-            out->uac_subframe  = as_sub;
-            out->uac_bit_res   = as_bits;
-            out->uac_sr_ctrl   = as_sr_ctrl;
-            out->uac_num_rates = as_nfreq;
-            out->uac_rate      = as_rate;
+        if (as_ep_dir == 1u) {
+            int sc = vuh_score_uac_alt(as_ch, as_sub, as_rate, as_mps);
+            if (sc > best_uac_score) {
+                out->uac_found     = 1u;
+                out->uac_ac_iface  = ac_iface;
+                out->uac_iface     = cur_iface;
+                out->uac_alt       = cur_alt;
+                out->uac_in_ep     = as_ep;
+                out->uac_interval  = as_interval;
+                out->uac_mps       = as_mps;
+                out->uac_channels  = as_ch;
+                out->uac_subframe  = as_sub;
+                out->uac_bit_res   = as_bits;
+                out->uac_sr_ctrl   = as_sr_ctrl;
+                out->uac_num_rates = as_nfreq;
+                out->uac_rate      = as_rate;
+            }
+        } else if (as_ep_dir == 2u) {
+            int sc = vuh_score_uac_out_alt(as_ch, as_sub, as_out_rate, as_mps);
+            if (sc > best_uac_out_score) {
+                out->uac_out_found     = 1u;
+                out->uac_ac_iface      = ac_iface;
+                out->uac_out_iface     = cur_iface;
+                out->uac_out_alt       = cur_alt;
+                out->uac_out_ep        = as_ep;
+                out->uac_out_interval  = as_interval;
+                out->uac_out_mps       = as_mps;
+                out->uac_out_channels  = as_ch;
+                out->uac_out_subframe  = as_sub;
+                out->uac_out_bit_res   = as_bits;
+                out->uac_out_sr_ctrl   = as_sr_ctrl;
+                out->uac_out_num_rates = as_out_nfreq;
+                out->uac_out_rate      = as_out_rate;
+            }
         }
     }
 
-    return (out->uac_found || out->midi_found) ? 1 : 0;
+    return (out->uac_found || out->uac_out_found || out->midi_found) ? 1 : 0;
 }
 
 /* Filter incoming USB-MIDI 1.0 packets from an attached synth/controller

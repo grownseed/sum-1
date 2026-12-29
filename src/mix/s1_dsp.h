@@ -10,7 +10,7 @@
 #ifdef FM1_TARGET_FM1_BAREMETAL
 #define S1_RAMFN __attribute__((section(".ram_text"), noinline))
 #define S1_INL   static inline __attribute__((always_inline))
-static inline void *s1_far_ptr(void *p) {
+static inline __attribute__((always_inline)) void *s1_far_ptr(void *p) {
     void *volatile q = p;
     return q;
 }

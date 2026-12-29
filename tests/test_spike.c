@@ -1327,11 +1327,36 @@ static void test_ui_controls_leds_and_screens(void) {
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2060u, &act);
     assert(ui.edit_page == 1u);
-    /* Tap EDIT again -> exits cleanly */
+    /* Tap EDIT again -> Page 3/3 (SEND), verify K1..K4 & long-press reset, then exit */
     in.buttons = (1u << S1_BTN_EDIT);
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2061u, &act);
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2062u, &act);
+    assert(s1_ui_active_kmode(&ui) == S1_KMODE_EDIT && ui.edit_page == 2u);
+    in.enc[S1_ENC_K1] = +2; /* DST = P2 */
+    in.enc[S1_ENC_K2] = +4; /* SRC = MST */
+    in.enc[S1_ENC_K3] = +1; /* TAP = POST */
+    in.enc[S1_ENC_K4] = -2; /* LVL down */
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2063u, &act);
+    assert(mix.send.dst == 2u && mix.send.src == S1_SEND_SRC_MST &&
+           mix.send.tap == S1_SEND_TAP_POST && mix.send.level < 200u && act.send_changed == 1u);
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 2063u);
+    /* Long-press EDIT on Page 3/3 resets USB Send WITHOUT exiting EDIT */
+    memset(&in, 0, sizeof(in));
+    in.buttons = (1u << S1_BTN_EDIT);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2064u, &act);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2064u + S1_LONG_PRESS_MS, &act);
+    assert(mix.send.dst == 0u && mix.send.src == S1_SEND_SRC_CH1 &&
+           mix.send.tap == S1_SEND_TAP_PRE && mix.send.level == 200u &&
+           act.send_changed == 1u && ui.edit_page == 2u && s1_ui_active_kmode(&ui) == S1_KMODE_EDIT);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2620u, &act);
+    assert(ui.edit_page == 2u);
+    /* Tap EDIT again -> exits cleanly */
+    in.buttons = (1u << S1_BTN_EDIT);
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2621u, &act);
+    memset(&in, 0, sizeof(in));
+    s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2622u, &act);
     assert(s1_ui_active_kmode(&ui) == S1_KMODE_LEVELS);
     s1_mixer_reset_duck(&mix.duck);
     /* Select CH1, tap EDIT -> Page 1/2 (KEY), Page 2/2 (IN), then exit */
@@ -1377,7 +1402,7 @@ static void test_ui_controls_leds_and_screens(void) {
            mix.master_lim == 0u && mix.master_mono == 0u);
     memset(&in, 0, sizeof(in));
     s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2650u, &act);
-    for (int step = 0; step < 2; step++) {
+    for (int step = 0; step < 3; step++) {
         in.buttons = (1u << S1_BTN_EDIT);
         s1_ui_process_input(&ui, &in, &mix, &sched, &sys, 2660u + (uint32_t)step * 4u, &act);
         in.buttons = 0u;
@@ -7140,8 +7165,360 @@ static void test_ui_phase2_qr_glide_quickmap(void) {
     assert(ui.qr_open == 0u && ui.screen == S1_SCR_GLO);
 }
 
+static void push_const_pcm_ch(s1_mixer_t *mix, uint8_t ch, int16_t l, int16_t r, uint32_t frames) {
+    uint8_t buf[64 * 4];
+    while (frames > 0u) {
+        uint32_t chunk = (frames > 64u) ? 64u : frames;
+        for (uint32_t i = 0u; i < chunk; i++) {
+            buf[i * 4u + 0u] = (uint8_t)((uint16_t)l & 0xFFu);
+            buf[i * 4u + 1u] = (uint8_t)((uint16_t)l >> 8);
+            buf[i * 4u + 2u] = (uint8_t)((uint16_t)r & 0xFFu);
+            buf[i * 4u + 3u] = (uint8_t)((uint16_t)r >> 8);
+        }
+        s1_mixer_push_pcm(mix, ch, buf, chunk * 4u, 2u, 2u);
+        frames -= chunk;
+    }
+}
+
+static int16_t read_le_i16(const uint8_t *p) {
+    return (int16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static void test_uac_out_descriptor(void) {
+    /* 1. Composite HUM-1: UAC1 IN 44.1k ST + UAC1 OUT (alt1: 22.05k mono 44B, alt2: 44.1k ST 176B) + MIDI OUT */
+    static const uint8_t hum1_cfg[] = {
+        9, 2, 0xA0, 0x00, 4, 1, 0, 0x80, 50,
+        /* IF 0: AudioControl */
+        9, 4, 0, 0, 0, 1, 1, 0, 0,
+        /* IF 1 Alt 0/1: AudioStreaming IN (44.1kHz stereo 16-bit, EP 0x81) */
+        9, 4, 1, 0, 0, 1, 2, 0, 0,
+        9, 4, 1, 1, 1, 1, 2, 0, 0,
+        7, 0x24, 1, 2, 1, 0x01, 0x00,
+        11, 0x24, 2, 1, 2, 2, 16, 1, 0x44, 0xAC, 0x00,
+        9, 5, 0x81, 0x05, 0xB4, 0x00, 1, 0, 0,
+        /* IF 2 Alt 0: AudioStreaming OUT zero-bw */
+        9, 4, 2, 0, 0, 1, 2, 0, 0,
+        /* IF 2 Alt 1: AudioStreaming OUT 22.05kHz mono 16-bit, EP 0x02 mps=46 */
+        9, 4, 2, 1, 1, 1, 2, 0, 0,
+        7, 0x24, 1, 1, 1, 0x01, 0x00,
+        11, 0x24, 2, 1, 1, 2, 16, 1, 0x22, 0x56, 0x00,
+        9, 5, 0x02, 0x09, 46, 0x00, 1, 0, 0,
+        7, 0x25, 1, 0x01, 0, 0, 0,
+        /* IF 2 Alt 2: AudioStreaming OUT 44.1kHz stereo 16-bit, EP 0x02 mps=180 */
+        9, 4, 2, 2, 1, 1, 2, 0, 0,
+        7, 0x24, 1, 1, 1, 0x01, 0x00,
+        11, 0x24, 2, 1, 2, 2, 16, 1, 0x44, 0xAC, 0x00,
+        9, 5, 0x02, 0x09, 180, 0x00, 1, 0, 0,
+        /* IF 3: MIDI Streaming OUT EP 0x03 bulk 64 */
+        9, 4, 3, 0, 1, 1, 3, 0, 0,
+        7, 5, 0x03, 0x02, 64, 0, 0
+    };
+    vuh_dev_t d;
+    assert(vuh_parse_config(hum1_cfg, sizeof(hum1_cfg), &d) == 1);
+    assert(d.uac_found == 1u && d.uac_rate == 44100u && d.uac_channels == 2u && d.uac_in_ep == 1u);
+    assert(d.uac_out_found == 1u && d.uac_out_iface == 2u && d.uac_out_alt == 1u);
+    assert(d.uac_out_ep == 2u && d.uac_out_rate == 22050u && d.uac_out_channels == 1u);
+    assert(d.uac_out_mps == 46u && d.uac_out_sr_ctrl == 1u);
+    assert(d.midi_found == 1u && d.midi_out_ep == 3u);
+
+    /* 2. Standalone USB DAC (OUT-only 44.1kHz stereo 16-bit, no IN, no MIDI) */
+    static const uint8_t dac_cfg[] = {
+        9, 2, 64, 0, 2, 1, 0, 0x80, 50,
+        9, 4, 0, 0, 0, 1, 1, 0, 0,
+        9, 4, 1, 0, 0, 1, 2, 0, 0,
+        9, 4, 1, 1, 1, 1, 2, 0, 0,
+        7, 0x24, 1, 1, 1, 0x01, 0x00,
+        11, 0x24, 2, 1, 2, 2, 16, 1, 0x44, 0xAC, 0x00,
+        9, 5, 0x01, 0x09, 180, 0x00, 1, 0, 0
+    };
+    assert(vuh_parse_config(dac_cfg, sizeof(dac_cfg), &d) == 1);
+    assert(d.uac_found == 0u && d.midi_found == 0u);
+    assert(d.uac_out_found == 1u && d.uac_out_rate == 44100u && d.uac_out_channels == 2u && d.uac_out_mps == 180u);
+
+    /* 3. 48kHz stereo OUT fallback */
+    static const uint8_t dac48_cfg[] = {
+        9, 2, 64, 0, 2, 1, 0, 0x80, 50,
+        9, 4, 0, 0, 0, 1, 1, 0, 0,
+        9, 4, 1, 1, 1, 1, 2, 0, 0,
+        7, 0x24, 1, 1, 1, 0x01, 0x00,
+        14, 0x24, 2, 1, 2, 2, 16, 2, 0x80, 0x3E, 0x00, 0x80, 0xBB, 0x00,
+        9, 5, 0x02, 0x09, 192, 0x00, 1, 0, 0
+    };
+    assert(vuh_parse_config(dac48_cfg, sizeof(dac48_cfg), &d) == 1);
+    assert(d.uac_out_found == 1u && d.uac_out_rate == 48000u && d.uac_out_channels == 2u && d.uac_out_mps == 192u);
+}
+
+static void test_mixer_usb_send(void) {
+    static s1_mixer_t mix;
+    static int32_t out_q23[256 * 2];
+    static uint8_t pkt[256];
+
+    /* 1. CH1 PRE send while CH1 is MUTED on Master (22.05kHz mono, Bresenham exactness) */
+    s1_mixer_init(&mix);
+    mix.dac_enabled = 1u;
+    mix.master_vol  = 200u;
+    mix.master_trim = 200u;
+    s1_mixer_set_channel_source(&mix, 0u, true, 44100u);
+    mix.ch[0].mute = 1u;
+    mix.send.dst   = 2u;
+    mix.send.src   = S1_SEND_SRC_CH1;
+    mix.send.tap   = S1_SEND_TAP_PRE;
+    mix.send.level = 200u;
+    s1_mixer_set_send_target(&mix, true, 1, 22050u, 1u, 46u);
+
+    for (int b = 0; b < 4; b++) {
+        push_const_pcm_ch(&mix, 0u, 10000, 10000, 256u);
+        s1_mixer_render(&mix, out_q23, 256u);
+    }
+    /* Master DAC output stays silent because CH1 is muted */
+    assert(out_q23[255 * 2] == 0 && out_q23[255 * 2 + 1] == 0);
+    /* Bresenham 22.05 kHz mono over 20 ms = 19*22 + 1*23 = 441 frames = 882 bytes */
+    uint32_t tot_bytes = 0u;
+    int32_t max_abs = 0;
+    for (int ms = 0; ms < 20; ms++) {
+        uint32_t nb = s1_mixer_pop_send_pcm(&mix, pkt, 46u);
+        assert(nb == 44u || nb == 46u);
+        tot_bytes += nb;
+        for (uint32_t o = 0u; o + 2u <= nb; o += 2u) {
+            int32_t v = read_le_i16(pkt + o);
+            if (v < 0) v = -v;
+            if (v > max_abs) max_abs = v;
+        }
+    }
+    assert(tot_bytes == 882u);
+    assert(max_abs > 5000);
+
+    /* 2. 44.1kHz stereo Bresenham over 10 ms = 9*44 + 1*45 = 441 frames = 1764 bytes */
+    s1_mixer_set_send_target(&mix, true, 1, 44100u, 2u, 180u);
+    tot_bytes = 0u;
+    for (int ms = 0; ms < 10; ms++) {
+        uint32_t nb = s1_mixer_pop_send_pcm(&mix, pkt, 180u);
+        assert(nb == 176u || nb == 180u);
+        tot_bytes += nb;
+    }
+    assert(tot_bytes == 1764u);
+
+    /* 3. CH1 POST send: muted -> silence, unmuted -> audio */
+    s1_mixer_init(&mix);
+    mix.dac_enabled = 1u;
+    s1_mixer_set_channel_source(&mix, 0u, true, 44100u);
+    mix.ch[0].mute = 1u;
+    mix.send.dst   = 2u;
+    mix.send.src   = S1_SEND_SRC_CH1;
+    mix.send.tap   = S1_SEND_TAP_POST;
+    mix.send.level = 200u;
+    s1_mixer_set_send_target(&mix, true, -1, 44100u, 2u, 180u);
+    for (int b = 0; b < 4; b++) {
+        push_const_pcm_ch(&mix, 0u, 12000, 12000, 256u);
+        s1_mixer_render(&mix, out_q23, 256u);
+    }
+    for (int ms = 0; ms < 12; ms++) {
+        uint32_t nb = s1_mixer_pop_send_pcm(&mix, pkt, 180u);
+        for (uint32_t o = 0u; o + 2u <= nb; o += 2u) assert(read_le_i16(pkt + o) == 0);
+    }
+    mix.ch[0].mute = 0u;
+    s1_mixer_set_send_target(&mix, true, -1, 44100u, 2u, 180u);
+    for (int b = 0; b < 4; b++) {
+        push_const_pcm_ch(&mix, 0u, 12000, 12000, 256u);
+        s1_mixer_render(&mix, out_q23, 256u);
+    }
+    max_abs = 0;
+    for (int ms = 0; ms < 15; ms++) {
+        uint32_t nb = s1_mixer_pop_send_pcm(&mix, pkt, 180u);
+        for (uint32_t o = 0u; o + 2u <= nb; o += 2u) {
+            int32_t v = read_le_i16(pkt + o);
+            if (v < 0) v = -v;
+            if (v > max_abs) max_abs = v;
+        }
+    }
+    assert(max_abs > 5000);
+
+    /* 4. Self-loop guard: dst=P2 (dst_ch=1), src=CH2 -> blocked & silent */
+    s1_mixer_init(&mix);
+    mix.dac_enabled = 1u;
+    s1_mixer_set_channel_source(&mix, 1u, true, 44100u);
+    mix.send.dst   = 2u;
+    mix.send.src   = S1_SEND_SRC_CH2;
+    mix.send.tap   = S1_SEND_TAP_PRE;
+    mix.send.level = 200u;
+    s1_mixer_set_send_target(&mix, true, 1, 44100u, 2u, 180u);
+    for (int b = 0; b < 4; b++) {
+        push_const_pcm_ch(&mix, 1u, 15000, 15000, 256u);
+        s1_mixer_render(&mix, out_q23, 256u);
+    }
+    assert(mix.send_loop_blocked == 1u);
+    for (int ms = 0; ms < 12; ms++) {
+        uint32_t nb = s1_mixer_pop_send_pcm(&mix, pkt, 180u);
+        for (uint32_t o = 0u; o + 2u <= nb; o += 2u) assert(read_le_i16(pkt + o) == 0);
+    }
+
+    /* 5. Master mix-minus (PRE & POST): CH1=+8000, CH2=-8000, dst_ch=1 -> CH2 subtracted! */
+    for (uint8_t tap = 0u; tap <= 1u; tap++) {
+        s1_mixer_init(&mix);
+        mix.dac_enabled = 1u;
+        mix.master_vol  = 200u;
+        mix.master_trim = 200u;
+        s1_mixer_set_channel_source(&mix, 0u, true, 44100u);
+        s1_mixer_set_channel_source(&mix, 1u, true, 44100u);
+        mix.send.dst   = 2u;
+        mix.send.src   = S1_SEND_SRC_MST;
+        mix.send.tap   = tap;
+        mix.send.level = 200u;
+        s1_mixer_set_send_target(&mix, true, 1, 44100u, 2u, 180u);
+        for (int b = 0; b < 6; b++) {
+            push_const_pcm_ch(&mix, 0u, 8000, 8000, 256u);
+            push_const_pcm_ch(&mix, 1u, -8000, -8000, 256u);
+            s1_mixer_render(&mix, out_q23, 256u);
+        }
+        assert(mix.send_mix_minus == 1u && mix.send_loop_blocked == 0u);
+        int32_t last_l = 0;
+        for (int ms = 0; ms < 20; ms++) {
+            uint32_t nb = s1_mixer_pop_send_pcm(&mix, pkt, 180u);
+            if (nb >= 4u) last_l = read_le_i16(pkt + nb - 4u);
+        }
+        assert(last_l > 4000); /* CH1 (+8000) survives, CH2 (-8000) cancelled! */
+    }
+
+    /* 6. Master raw (dst_ch=-1, standalone DAC): CH1+CH2 both present -> ~0 cancellation */
+    s1_mixer_init(&mix);
+    mix.dac_enabled = 1u;
+    mix.master_vol  = 200u;
+    mix.master_trim = 200u;
+    s1_mixer_set_channel_source(&mix, 0u, true, 44100u);
+    s1_mixer_set_channel_source(&mix, 1u, true, 44100u);
+    mix.send.dst   = 2u;
+    mix.send.src   = S1_SEND_SRC_MST;
+    mix.send.tap   = S1_SEND_TAP_PRE;
+    mix.send.level = 200u;
+    s1_mixer_set_send_target(&mix, true, -1, 44100u, 2u, 180u);
+    for (int b = 0; b < 6; b++) {
+        push_const_pcm_ch(&mix, 0u, 8000, 8000, 256u);
+        push_const_pcm_ch(&mix, 1u, -8000, -8000, 256u);
+        s1_mixer_render(&mix, out_q23, 256u);
+    }
+    assert(mix.send_mix_minus == 0u);
+    int32_t raw_max = 0;
+    for (int ms = 0; ms < 20; ms++) {
+        uint32_t nb = s1_mixer_pop_send_pcm(&mix, pkt, 180u);
+        for (uint32_t o = 0u; o + 2u <= nb; o += 2u) {
+            int32_t v = read_le_i16(pkt + o);
+            if (v < 0) v = -v;
+            if (v > raw_max) raw_max = v;
+        }
+    }
+    assert(raw_max < 200);
+}
+
+static void test_store_usb_send(void) {
+    static mock_flash_t mf;
+    static s1_store_t st;
+    static s1_mixer_t mix;
+    static s1_sched_t sched;
+    memset(&mf, 0xFF, sizeof(mf));
+    mf.erase_calls = mf.write_calls = mf.before_erase_calls = mf.lock_depth = 0u;
+    s1_store_io_t io = {
+        .read         = mock_fl_read,
+        .erase4k      = mock_fl_erase4k,
+        .write        = mock_fl_write,
+        .before_write = mock_fl_before_write,
+        .after_write  = mock_fl_after_write,
+        .before_erase = mock_fl_before_erase,
+        .ctx          = &mf,
+    };
+
+    s1_mixer_init(&mix);
+    s1_sched_init(&sched, S1_POLL_BULK_EMU);
+    s1_store_init(&st, &io);
+    s1_store_mark_clean(&st, &mix, &sched);
+    assert(!s1_store_poll_dirty(&st, &mix, &sched));
+
+    mix.send.dst   = 2u;
+    mix.send.src   = S1_SEND_SRC_MST;
+    mix.send.tap   = S1_SEND_TAP_POST;
+    mix.send.level = 180u;
+    assert(s1_store_poll_dirty(&st, &mix, &sched));
+    s1_store_capture_all(&st, &mix, &sched);
+    assert(s1_store_save(&st) == 0);
+
+    s1_mixer_init(&mix);
+    s1_store_init(&st, &io);
+    assert(s1_store_load(&st));
+    s1_store_apply_master(&st, &mix);
+    assert(mix.send.dst == 2u && mix.send.src == S1_SEND_SRC_MST &&
+           mix.send.tap == S1_SEND_TAP_POST && mix.send.level == 180u);
+
+    /* Legacy v3 blob (reserved1[88] == 0) defaults safely to OFF */
+    memset(st.master.send_raw, 0, sizeof(st.master.send_raw));
+    s1_store_apply_master(&st, &mix);
+    assert(mix.send.dst == 0u && mix.send.src == 0u && mix.send.tap == 0u && mix.send.level == 200u);
+}
+
+static void test_proto_usb_send(void) {
+    static s1_mixer_t mix;
+    static s1_ui_t ui;
+    static s1_sched_t sched;
+    static s1_sys_status_t sys;
+    static uint16_t fb[S1_FB_W * S1_FB_H];
+
+    s1_mixer_init(&mix);
+    s1_ui_init(&ui);
+    s1_sched_init(&sched, S1_POLL_BULK_EMU);
+    memset(&sys, 0, sizeof(sys));
+    sys.usb_in_host = 1u;
+
+    s1_ui_actions_t act;
+    memset(&act, 0, sizeof(act));
+    s1_param_evt_t evt = { S1_SCOPE_MASTER, S1_PG_SEND, 0u, S1_P_SEND_DST, 2 };
+    uint8_t ppkt[S1_PKT_PARAM_LEN];
+    assert(s1_proto_pack_param(ppkt, &evt) == S1_PKT_PARAM_LEN);
+    s1_param_evt_t parsed;
+    assert(s1_proto_parse_param(ppkt, sizeof(ppkt), &parsed));
+    assert(s1_proto_apply_param(&mix, &ui, &parsed, 100u, &act));
+    assert(mix.send.dst == 2u && act.send_changed == 1u);
+
+    evt.param = S1_P_SEND_SRC; evt.val = 4;
+    assert(s1_proto_apply_param(&mix, &ui, &evt, 101u, &act));
+    evt.param = S1_P_SEND_TAP; evt.val = 1;
+    assert(s1_proto_apply_param(&mix, &ui, &evt, 102u, &act));
+    evt.param = S1_P_SEND_LEVEL; evt.val = 175;
+    assert(s1_proto_apply_param(&mix, &ui, &evt, 103u, &act));
+    assert(mix.send.src == 4u && mix.send.tap == 1u && mix.send.level == 175u);
+
+    sys.send_active    = 1u;
+    sys.send_host_ep   = 4u;
+    sys.send_tx_pkts_s = 1000u;
+    sys.audio_out[1].connected = 1u;
+    sys.audio_out[1].active    = 1u;
+    sys.audio_out[1].channels  = 1u;
+    sys.audio_out[1].subframe  = 2u;
+    sys.audio_out[1].mps       = 46u;
+    sys.audio_out[1].rate      = 22050u;
+    snprintf(sys.audio_out[1].name, sizeof(sys.audio_out[1].name), "HUM-1");
+    mix.send_dst_ch    = 1;
+    mix.send_mix_minus = 1u;
+
+    uint8_t ssnap[S1_PKT_SEND_SNAP_LEN];
+    assert(s1_proto_pack_send_snapshot(ssnap, &mix, &sys) == S1_PKT_SEND_SNAP_LEN);
+    assert(ssnap[3] == S1_PKT_SEND_SNAPSHOT && s1_proto_verify_crc(ssnap, sizeof(ssnap)));
+    assert(ssnap[4] == 2u && ssnap[5] == 4u && ssnap[6] == 1u && ssnap[7] == 175u);
+    assert((ssnap[8] & 0x05u) == 0x05u && ssnap[9] == 4u);
+
+    /* USB TECH screen renders cleanly for active TX, OUT-only, and loop-blocked states */
+    ui.screen = S1_SCR_USB_TECH;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 200u);
+    mix.send_loop_blocked = 1u;
+    s1_ui_render(&ui, fb, &mix, &sched, &sys, 210u);
+
+    /* Master reset clears USB Send and flags send_changed */
+    memset(&act, 0, sizeof(act));
+    s1_param_evt_t rst = { S1_SCOPE_MASTER, S1_PG_ACTION, 0u, S1_P_ACT_RESET_BUS, 0 };
+    assert(s1_proto_apply_param(&mix, &ui, &rst, 300u, &act));
+    assert(mix.send.dst == 0u && mix.send.level == 200u && act.send_changed == 1u);
+}
+
 int main(void) {
     test_fm1_descriptor();
+    test_uac_out_descriptor();
     test_scheduler_round_robin();
     test_pcm_peak();
     test_bus_budget();
@@ -7154,10 +7531,12 @@ int main(void) {
     test_mixer_optimizations();
     test_mixer_peak_hold_clip_and_slew();
     test_mixer_eq_and_ducker();
+    test_mixer_usb_send();
     test_fx_bypass_and_master_fade();
     test_ui_controls_leds_and_screens();
     test_ui_mutes_scenes_rec_sel();
     test_store_persistence_and_usb_profiles();
+    test_store_usb_send();
     test_store_scene_persistence_and_tuner();
     test_vocoder_dsp_and_ui();
     test_autotune_dsp_and_ui();
@@ -7166,6 +7545,7 @@ int main(void) {
     test_splash_animation();
     test_banded_render_equivalence();
     test_s1_proto();
+    test_proto_usb_send();
     test_midi_ctrl_and_ui();
     test_midi_store_fl_auto();
     test_midi_proto();

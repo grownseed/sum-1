@@ -114,6 +114,27 @@ typedef struct {
     volatile uint8_t rel;     /* 0..255 -> 50 ms..1.5 s (default 96) */
 } s1_duck_cfg_t;
 
+/* USB Audio Send (UAC1 ISO OUT) routing & TX ring constants */
+#define S1_SEND_DST_OFF     0u
+#define S1_SEND_DST_MAX     S1_MAX_CH /* 1..4 = hub ports P1..P4 */
+#define S1_SEND_SRC_CH1     0u
+#define S1_SEND_SRC_CH2     1u
+#define S1_SEND_SRC_CH3     2u
+#define S1_SEND_SRC_CH4     3u
+#define S1_SEND_SRC_MST     4u
+#define S1_SEND_SRC_COUNT   5u
+#define S1_SEND_TAP_PRE     0u
+#define S1_SEND_TAP_POST    1u
+#define S1_SEND_RING_FRAMES 1024u /* power of 2: ~46 ms @ 22.05 kHz, ~23 ms @ 44.1 kHz */
+#define S1_SEND_RING_MASK   (S1_SEND_RING_FRAMES - 1u)
+
+typedef struct {
+    volatile uint8_t dst;   /* 0=OFF, 1..4=P1..P4 */
+    volatile uint8_t src;   /* 0..3=CH1..CH4, 4=MST (mix-minus when dst shares a CH input) */
+    volatile uint8_t tap;   /* 0=PRE, 1=POST */
+    volatile uint8_t level; /* 0..255 (default 200 ~unity) */
+} s1_send_cfg_t;
+
 #define S1_SCENE_COUNT     2u
 #define S1_SCENE_CH_FX_CNT (S1_FX_AFB) /* 15 creative FX (LP..CH); preserves Anti-FB & Input Strip */
 
@@ -342,6 +363,26 @@ typedef struct {
     uint32_t          rec_w_pos;
     uint32_t          rec_r_pos;
     volatile uint32_t rec_drops;
+
+    /* Lock-free SPSC USB Audio Send (UAC1 ISO OUT) state (ring lives in file-scope .bss) */
+    s1_send_cfg_t     send;
+    volatile uint8_t  send_tx_en;        /* 1 when UAC1 OUT target is active */
+    volatile int8_t   send_dst_ch;       /* 0..3 if send.dst shares an input CH, else -1 */
+    volatile uint32_t send_tx_rate;      /* 8000..48000 Hz */
+    volatile uint8_t  send_tx_ch;        /* 1 or 2 */
+    volatile uint16_t send_tx_mps;       /* bytes/ms max packet size */
+    volatile uint8_t  send_loop_blocked; /* 1 when dst>0 && src==dst_ch */
+    volatile uint8_t  send_mix_minus;    /* 1 when dst>0 && src==MST && dst_ch>=0 */
+    volatile uint32_t send_w;            /* producer frame counter */
+    volatile uint32_t send_r;            /* consumer frame counter */
+    uint32_t          send_phase_q16;    /* 44.1 kHz -> tx_rate fractional phase */
+    int32_t           send_err_ema_q4;   /* producer drift-servo EMA */
+    int16_t           send_prev_l;
+    int16_t           send_prev_r;
+    uint32_t          send_rate_acc;     /* consumer Bresenham 1 ms accumulator */
+    uint8_t           send_primed;
+    volatile uint32_t send_underruns;
+    volatile uint32_t send_overruns;
 } s1_mixer_t;
 
 #define S1_REC_RING_BYTES 147456u /* 144 KiB: ~209 ms @ 4 ST (705.6 KB/s), ~239 ms @ 3 ST + 1 MO */
@@ -395,6 +436,15 @@ const char *s1_low_cut_name(uint8_t lc);
 void s1_eq_format_frq(uint8_t frq, char *out, size_t cap);
 void s1_duck_format_src(uint8_t src, char *out, size_t cap);
 void s1_duck_format_rel(uint8_t rel, char *out, size_t cap);
+
+/* USB Audio Send (UAC1 ISO OUT) configuration, TX ring & formatting */
+void        s1_mixer_reset_send(s1_send_cfg_t *cfg);
+void        s1_mixer_set_send_target(s1_mixer_t *m, bool enabled, int8_t dst_ch,
+                                     uint32_t rate, uint8_t channels, uint16_t mps);
+uint32_t    s1_mixer_pop_send_pcm(s1_mixer_t *m, uint8_t *dst_le, uint32_t max_bytes);
+void        s1_send_format_dst(uint8_t dst, char *out, size_t cap);
+const char *s1_send_src_name(uint8_t src);
+const char *s1_send_tap_name(uint8_t tap);
 
 /* Lock-free SPSC lossless 44.1 kHz / 16-bit stereo+mono PCM recorder */
 bool     s1_mixer_rec_start(s1_mixer_t *m, uint8_t mask, uint8_t mono_mask, uint8_t tap);

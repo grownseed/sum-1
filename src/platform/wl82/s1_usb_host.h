@@ -55,6 +55,7 @@ enum {
 
 static uint8_t s1h_rx[S1H_RX_CAP] __attribute__((aligned(64)));
 static uint8_t s1h_midi_tx[S1H_MAX_MIDI_OUT][64] __attribute__((aligned(64)));
+static uint8_t s1h_audio_tx[256] __attribute__((aligned(64)));
 static uint8_t s1h_cfg[2048];
 
 static inline void s1h_ep_txbuf(uint8_t hep, void *p) {
@@ -91,6 +92,39 @@ typedef struct {
     volatile uint8_t q_w;
     volatile uint8_t q_r;
 } s1h_midi_out_t;
+
+typedef struct {
+    uint8_t  used;
+    uint8_t  ep_inited;
+    uint8_t  alt_set;
+    uint8_t  hub_port;
+    uint8_t  port_idx;      /* logical 0..3 slot (hub_port 1..4 -> 0..3) */
+    uint8_t  addr;
+    uint8_t  iface;
+    uint8_t  alt;
+    uint8_t  ep;            /* device ISO OUT endpoint (1..15) */
+    uint8_t  interval;
+    uint16_t mps;           /* max packet size (4..256) */
+    uint8_t  channels;      /* 1 or 2 */
+    uint8_t  subframe;      /* 2 = 16-bit PCM */
+    uint8_t  sr_ctrl;
+    uint8_t  num_rates;
+    uint32_t rate;
+    uint8_t  host_ep;       /* local host TX endpoint (1..4; 4 required if mps > 64) */
+    uint8_t  disabled;      /* 1 = quarantined after >= 100 consecutive TX errors */
+    uint8_t  consec_errs;
+    uint8_t  last_csr;
+    uint8_t  logged_ok;
+    uint8_t  logged_err;
+    uint32_t pkts;
+    uint32_t errs;
+    uint32_t win_pkts;
+    uint32_t win_errs;
+    uint16_t pkts_per_s;
+    uint16_t errs_per_s;
+    uint64_t dev_id;
+    char     name[16];
+} s1h_audio_out_t;
 
 static struct {
     s1_usb_role_t role;
@@ -155,6 +189,15 @@ static struct {
     uint8_t           midi_tx_rr;      /* round-robin cursor for channel-voice queues */
     uint8_t           midi_tx_ticks;
 
+    /* UAC1 ISO OUT audio send targets (1 active target at a time) */
+    s1h_audio_out_t   audio_out[S1_MAX_CH];
+    uint8_t           audio_out_n;
+    uint8_t           audio_tx_idx_p1; /* 0 = none, 1..4 = audio_out[idx] */
+    uint8_t           audio_tx_pend;
+    uint8_t           audio_tx_ticks;
+    uint8_t           audio_tx_sof;
+    uint32_t          audio_win_ms;
+
     /* First-8-packet SIE trace (dumped to diag log in main loop) */
     volatile uint8_t  tr_n;
     uint8_t           tr_logged;
@@ -190,7 +233,17 @@ static void s1h_midi_clear_all(void) {
     s1h.midi_tx_cnt    = 0u;
 }
 
+static void s1h_audio_out_clear_all(void) {
+    s1_mixer_set_send_target(&g_s1_mixer, false, -1, 0u, 0u, 0u);
+    memset(s1h.audio_out, 0, sizeof(s1h.audio_out));
+    s1h.audio_out_n     = 0u;
+    s1h.audio_tx_idx_p1 = 0u;
+    s1h.audio_tx_pend   = 0u;
+    s1h.audio_tx_ticks  = 0u;
+}
+
 static void s1h_mixer_clear_all(void) {
+    s1h_audio_out_clear_all();
     for (uint8_t i = 0; i < S1_MAX_CH; i++) {
         if (s1h_sched.occupied[i]) {
             s1_on_usb_ch_removing(i, s1h_sched.cfg[i].dev_id);
@@ -286,6 +339,18 @@ static void s1h_abort_active_eps(void) {
         s1h.pending   = 0u;
         s1h.sweep_rem = 0u;
     }
+    if (s1h.audio_tx_pend) {
+        if (s1h.audio_tx_idx_p1 >= 1u && s1h.audio_tx_idx_p1 <= S1_MAX_CH) {
+            uint8_t hep = s1h.audio_out[s1h.audio_tx_idx_p1 - 1u].host_ep;
+            if (hep >= 1u && hep <= 4u) {
+                sie_wr(S_INDEX, hep);
+                sie_wr(S_TXCSR1, 0x08u); /* FlushFIFO */
+                sie_wr(S_TXCSR1, 0u);
+            }
+        }
+        s1h.audio_tx_pend  = 0u;
+        s1h.audio_tx_ticks = 0u;
+    }
     if (s1h.midi_tx_pend) {
         if (s1h.midi_tx_idx < S1H_MAX_MIDI_OUT) {
             uint8_t hep = s1h.midi_out[s1h.midi_tx_idx].host_ep;
@@ -330,9 +395,12 @@ static bool s1h_bus_lock(void) {
 }
 
 static void s1h_bus_unlock(bool was_run) {
-    if (was_run && s1h.on && !s1h.fault && (s1h_sched.n > 0u || s1h.midi_out_n > 0u)) {
+    if (was_run && s1h.on && !s1h.fault &&
+        (s1h_sched.n > 0u || s1h.midi_out_n > 0u || s1h.audio_tx_idx_p1 != 0u)) {
         s1h.pending         = 0u;
         s1h.sweep_rem       = 0u;
+        s1h.audio_tx_pend   = 0u;
+        s1h.audio_tx_ticks  = 0u;
         s1h.midi_tx_pend    = 0u;
         s1h.midi_tx_resume  = 0u;
         s1h.midi_tx_mode    = 0u;
@@ -510,22 +578,22 @@ static void s1h_add_midi_out(const vuh_dev_t *dev, uint8_t addr, uint8_t port,
     }
 
     uint8_t i = (uint8_t)free_i;
-    uint8_t hep = (port >= 1u && port <= S1H_MAX_MIDI_OUT) ? port : (uint8_t)(i + 1u);
-    for (uint8_t j = 0u; j < S1H_MAX_MIDI_OUT; j++) {
-        if (s1h.midi_out[j].used && s1h.midi_out[j].host_ep == hep) {
-            hep = 0u;
-            break;
+    uint8_t hep = 0u;
+    /* Prefer EP1..EP3 for MIDI so EP4 TX stays free for >64 B stereo Audio OUT. */
+    static const uint8_t k_midi_hep_order[4] = { 1u, 2u, 3u, 4u };
+    for (uint8_t k = 0u; k < 4u; k++) {
+        uint8_t cand = k_midi_hep_order[k];
+        bool used_ep = false;
+        for (uint8_t j = 0u; j < S1H_MAX_MIDI_OUT; j++) {
+            if (s1h.midi_out[j].used && s1h.midi_out[j].host_ep == cand) { used_ep = true; break; }
         }
-    }
-    if (hep == 0u) {
-        for (uint8_t cand = 1u; cand <= S1H_MAX_MIDI_OUT; cand++) {
-            bool used_ep = false;
-            for (uint8_t j = 0u; j < S1H_MAX_MIDI_OUT; j++) {
-                if (s1h.midi_out[j].used && s1h.midi_out[j].host_ep == cand) { used_ep = true; break; }
-            }
-            if (!used_ep) { hep = cand; break; }
+        if (s1h.audio_tx_idx_p1 >= 1u && s1h.audio_tx_idx_p1 <= S1_MAX_CH &&
+            s1h.audio_out[s1h.audio_tx_idx_p1 - 1u].host_ep == cand) {
+            used_ep = true;
         }
+        if (!used_ep) { hep = cand; break; }
     }
+    if (hep == 0u) hep = (uint8_t)((i % 3u) + 1u);
 
     uint16_t mps = (uint16_t)(dev->midi_out_mps & ~3u);
     if (mps < 4u) mps = 4u;
@@ -555,6 +623,243 @@ static void s1h_add_midi_out(const vuh_dev_t *dev, uint8_t addr, uint8_t port,
                 (unsigned)port, (unsigned)addr, (unsigned)m->ep, (unsigned)m->host_ep, m->name);
 }
 
+static uint8_t s1h_audio_out_count(void) {
+    uint8_t cnt = 0u;
+    for (uint8_t i = 0u; i < S1_MAX_CH; i++) {
+        if (s1h.audio_out[i].used && !s1h.audio_out[i].disabled) cnt++;
+    }
+    return cnt;
+}
+
+static bool s1h_has_audio_out_port(uint8_t port) {
+    for (uint8_t i = 0u; i < S1_MAX_CH; i++) {
+        if (s1h.audio_out[i].used && s1h.audio_out[i].hub_port == port) return true;
+    }
+    return false;
+}
+
+static void s1h_remove_audio_out_port(uint8_t port) {
+    for (uint8_t i = 0u; i < S1_MAX_CH; i++) {
+        if (s1h.audio_out[i].used && s1h.audio_out[i].hub_port == port) {
+            if (s1h.audio_tx_idx_p1 == (uint8_t)(i + 1u)) {
+                s1_mixer_set_send_target(&g_s1_mixer, false, -1, 0u, 0u, 0u);
+                s1h.audio_tx_idx_p1 = 0u;
+                s1h.audio_tx_pend   = 0u;
+            }
+            memset(&s1h.audio_out[i], 0, sizeof(s1h.audio_out[i]));
+        }
+    }
+    s1h.audio_out_n = s1h_audio_out_count();
+}
+
+static void s1h_add_audio_out(const vuh_dev_t *dev, uint8_t addr, uint8_t port,
+                              uint64_t dev_id, const char *name) {
+    if (!dev || !dev->uac_out_found || !dev->uac_out_ep) return;
+    s1h_remove_audio_out_port(port);
+
+    uint8_t pidx = (port >= 1u && port <= S1_MAX_CH) ? (uint8_t)(port - 1u) : 0u;
+    if (port < 1u || port > S1_MAX_CH) {
+        for (uint8_t cand = 0u; cand < S1_MAX_CH; cand++) {
+            if (!s1h.audio_out[cand].used) { pidx = cand; break; }
+        }
+    }
+    s1h_audio_out_t *ao = &s1h.audio_out[pidx];
+    memset(ao, 0, sizeof(*ao));
+    ao->used      = 1u;
+    ao->hub_port  = port;
+    ao->port_idx  = pidx;
+    ao->addr      = addr;
+    ao->iface     = dev->uac_out_iface;
+    ao->alt       = dev->uac_out_alt;
+    ao->ep        = dev->uac_out_ep;
+    ao->interval  = dev->uac_out_interval ? dev->uac_out_interval : 1u;
+    ao->mps       = dev->uac_out_mps;
+    ao->channels  = (dev->uac_out_channels == 1u) ? 1u : 2u;
+    ao->subframe  = 2u;
+    ao->sr_ctrl   = dev->uac_out_sr_ctrl;
+    ao->num_rates = dev->uac_out_num_rates;
+    ao->rate      = dev->uac_out_rate ? dev->uac_out_rate : 44100u;
+    ao->dev_id    = dev_id;
+    if (name && name[0]) {
+        snprintf(ao->name, sizeof(ao->name), "%s", name);
+    } else {
+        snprintf(ao->name, sizeof(ao->name), "OUT P%u", (unsigned)(pidx + 1u));
+    }
+    s1h.audio_out_n = s1h_audio_out_count();
+    s1_diag_log(&g_s1_diag, fm1_ms, "UAC OUT P%u A%u EP%u %uHz %ux16 mps=%u %s",
+                (unsigned)port, (unsigned)addr, (unsigned)ao->ep,
+                (unsigned)ao->rate, (unsigned)ao->channels, (unsigned)ao->mps, ao->name);
+}
+
+static uint32_t s1h_build_ep_mask(void) {
+    uint32_t ep_mask = (1u << 4);
+    for (uint8_t i = 0u; i < S1H_MAX_MIDI_OUT; i++) {
+        if (s1h.midi_out[i].used && !s1h.midi_out[i].disabled && s1h.midi_out[i].host_ep >= 1u &&
+            s1h.midi_out[i].host_ep <= 4u) {
+            ep_mask |= (1u << s1h.midi_out[i].host_ep);
+        }
+    }
+    if (s1h.audio_tx_idx_p1 >= 1u && s1h.audio_tx_idx_p1 <= S1_MAX_CH) {
+        const s1h_audio_out_t *ao = &s1h.audio_out[s1h.audio_tx_idx_p1 - 1u];
+        if (ao->used && !ao->disabled && ao->host_ep >= 1u && ao->host_ep <= 4u) {
+            ep_mask |= (1u << ao->host_ep);
+        }
+    }
+    return ep_mask;
+}
+
+static void s1h_configure_streaming_eps(bool reset_stats);
+
+static void s1h_sync_audio_out_target(void) {
+    if (!s1h.on) {
+        s1_mixer_set_send_target(&g_s1_mixer, false, -1, 0u, 0u, 0u);
+        s1h.audio_tx_idx_p1 = 0u;
+        s1h.audio_tx_pend   = 0u;
+        return;
+    }
+    uint8_t want_dst = g_s1_mixer.send.dst;
+    int new_idx = -1;
+    if (want_dst >= 1u && want_dst <= S1_MAX_CH) {
+        uint8_t want_pidx = (uint8_t)(want_dst - 1u);
+        for (uint8_t i = 0u; i < S1_MAX_CH; i++) {
+            if (s1h.audio_out[i].used && !s1h.audio_out[i].disabled &&
+                s1h.audio_out[i].port_idx == want_pidx) {
+                new_idx = (int)i;
+                break;
+            }
+        }
+    }
+    int old_idx = (s1h.audio_tx_idx_p1 >= 1u && s1h.audio_tx_idx_p1 <= S1_MAX_CH)
+                      ? (int)(s1h.audio_tx_idx_p1 - 1u) : -1;
+
+    bool was_run = s1h_bus_lock();
+    if (old_idx >= 0 && old_idx != new_idx) {
+        s1h_audio_out_t *old = &s1h.audio_out[old_idx];
+        if (old->used && old->alt_set) {
+            (void)s1h_ctl_to(old->addr, 0x01u, 11u, 0u, old->iface, 0u, NULL, 8u, 20u);
+            old->alt_set = 0u;
+        }
+        old->ep_inited = 0u;
+        s1h.audio_tx_idx_p1 = 0u;
+        s1h.audio_tx_pend   = 0u;
+    }
+
+    if (new_idx >= 0) {
+        s1h_audio_out_t *ao = &s1h.audio_out[new_idx];
+        uint8_t hep = (ao->mps > 64u) ? 4u : 0u;
+        if (hep == 0u) {
+            for (uint8_t cand = 1u; cand <= 4u; cand++) {
+                bool busy = false;
+                for (uint8_t j = 0u; j < S1H_MAX_MIDI_OUT; j++) {
+                    if (s1h.midi_out[j].used && !s1h.midi_out[j].disabled &&
+                        s1h.midi_out[j].host_ep == cand) {
+                        busy = true;
+                        break;
+                    }
+                }
+                if (!busy) { hep = cand; break; }
+            }
+            if (hep == 0u) hep = 4u;
+        }
+        /* Quarantine a 4th MIDI TX device if it collides with EP4 TX needed by Audio OUT */
+        for (uint8_t j = 0u; j < S1H_MAX_MIDI_OUT; j++) {
+            if (s1h.midi_out[j].used && !s1h.midi_out[j].disabled &&
+                s1h.midi_out[j].host_ep == hep) {
+                s1h.midi_out[j].disabled = 1u;
+                s1_diag_log(&g_s1_diag, fm1_ms, "MIDI HEP%u YIELD -> TX", (unsigned)hep);
+            }
+        }
+        s1h.midi_out_n = s1h_midi_active_count();
+
+        bool ok = true;
+        if (!ao->alt_set) {
+            int rc = s1h_ctl_to(ao->addr, 0x01u, 11u, ao->alt, ao->iface, 0u, NULL, 8u, was_run ? 25u : 200u);
+            if (rc < 0) {
+                ok = false;
+                ao->disabled = 1u;
+                s1_diag_log(&g_s1_diag, fm1_ms, "TX SET_IF P%u ERR %d", (unsigned)ao->hub_port, rc);
+            } else {
+                ao->alt_set = 1u;
+                if (ao->sr_ctrl || ao->num_rates > 1u) {
+                    uint8_t sr[3] = {
+                        (uint8_t)ao->rate,
+                        (uint8_t)(ao->rate >> 8),
+                        (uint8_t)(ao->rate >> 16)
+                    };
+                    (void)s1h_ctl_to(ao->addr, 0x22u, 0x01u, 0x0100u, (uint16_t)ao->ep,
+                                     3u, sr, 8u, was_run ? 25u : 200u);
+                }
+            }
+        }
+        if (ok) {
+            ao->host_ep   = hep;
+            ao->ep_inited = 1u;
+            s1h.audio_tx_idx_p1 = (uint8_t)(new_idx + 1u);
+            s1h.audio_tx_pend   = 0u;
+            s1h.audio_tx_ticks  = 0u;
+            s1h.audio_tx_sof    = (uint8_t)sie_rd(S_FRAME1);
+            sie_wr(S_INDEX, hep);
+            s1h_ep_txbuf(hep, s1h_audio_tx);
+            sie_wr(S_TXMAXP, 0xFFu);
+            sie_wr(S_TXCSR1, 0x48u); /* ClrDataTog | FlushFIFO */
+            sie_wr(S_TXCSR2, 0x20u); /* MODE: TX half */
+            fm1_usb_ep_enable(s1h_build_ep_mask());
+            int dst_ch = s1_sched_find_port(&s1h_sched, ao->hub_port);
+            s1_mixer_set_send_target(&g_s1_mixer, true, (int8_t)dst_ch,
+                                     ao->rate, ao->channels, ao->mps);
+            s1_diag_log(&g_s1_diag, fm1_ms, "TX ON P%u -> HEP%u %uHz %ux16 ch=%d",
+                        (unsigned)ao->hub_port, (unsigned)hep,
+                        (unsigned)ao->rate, (unsigned)ao->channels, dst_ch);
+        } else {
+            s1h.audio_tx_idx_p1 = 0u;
+            s1_mixer_set_send_target(&g_s1_mixer, false, -1, 0u, 0u, 0u);
+        }
+    } else {
+        s1h.audio_tx_idx_p1 = 0u;
+        s1_mixer_set_send_target(&g_s1_mixer, false, -1, 0u, 0u, 0u);
+    }
+    s1h.audio_out_n = s1h_audio_out_count();
+    s1h_bus_unlock(was_run);
+    if (!was_run && s1h.audio_tx_idx_p1 != 0u && s1h.on && !s1h.fault) {
+        s1h_configure_streaming_eps(false);
+    }
+}
+
+static void s1h_audio_out_stats_tick(uint32_t now_ms) {
+    if ((uint32_t)(now_ms - s1h.audio_win_ms) < 1000u) return;
+    s1h.audio_win_ms = now_ms;
+    for (uint8_t i = 0u; i < S1_MAX_CH; i++) {
+        s1h_audio_out_t *ao = &s1h.audio_out[i];
+        if (!ao->used) continue;
+        uint32_t wp = ao->win_pkts;
+        uint32_t we = ao->win_errs;
+        ao->win_pkts   = 0u;
+        ao->win_errs   = 0u;
+        ao->pkts_per_s = (uint16_t)((wp > 65535u) ? 65535u : wp);
+        ao->errs_per_s = (uint16_t)((we > 65535u) ? 65535u : we);
+    }
+}
+
+static void s1h_fill_audio_out_ports(s1_audio_out_info_t out[S1_MAX_CH]) {
+    memset(out, 0, sizeof(s1_audio_out_info_t) * S1_MAX_CH);
+    for (uint8_t i = 0u; i < S1_MAX_CH; i++) {
+        const s1h_audio_out_t *ao = &s1h.audio_out[i];
+        if (!ao->used) continue;
+        uint8_t pi = ao->port_idx;
+        if (pi >= S1_MAX_CH) continue;
+        out[pi].connected   = 1u;
+        out[pi].active      = (s1h.audio_tx_idx_p1 == (uint8_t)(i + 1u)) ? 1u : 0u;
+        out[pi].quarantined = ao->disabled ? 1u : 0u;
+        out[pi].channels    = ao->channels;
+        out[pi].subframe    = ao->subframe;
+        out[pi].hub_port    = ao->hub_port;
+        out[pi].host_ep     = ao->host_ep;
+        out[pi].mps         = ao->mps;
+        out[pi].rate        = ao->rate;
+        memcpy(out[pi].name, ao->name, sizeof(out[pi].name));
+    }
+}
+
 static void s1h_remove_channel(uint8_t idx) {
     if (idx >= S1_MAX_CH || !s1h_sched.occupied[idx]) return;
     uint8_t  port   = s1h_sched.cfg[idx].hub_port;
@@ -565,6 +870,7 @@ static void s1h_remove_channel(uint8_t idx) {
     s1_mixer_set_channel_source(&g_s1_mixer, idx, false, S1_DAC_RATE);
     s1_on_usb_ch_removed();
     s1h_remove_midi_port(port);
+    s1h_remove_audio_out_port(port);
     s1_diag_log(&g_s1_diag, fm1_ms, "CH%u REMOVED (P%u)", (unsigned)(idx + 1u), (unsigned)port);
 }
 
@@ -619,14 +925,17 @@ static int s1h_probe_one(uint8_t depth, uint8_t port, vuh_dev_t *dev,
     *cfgval_out = s1h_cfg[5];
     if (cls == 9u) return 2;
 
-    if (!vuh_parse_config(s1h_cfg, total, dev) || (!dev->uac_found && !(dev->midi_found && dev->midi_out_ep))) {
+    if (!vuh_parse_config(s1h_cfg, total, dev) ||
+        (!dev->uac_found && !dev->uac_out_found && !(dev->midi_found && dev->midi_out_ep))) {
         s1h.rejected++;
         s1_diag_record_dev(&g_s1_diag, port, addr, 0u, d8, s1h_cfg, (uint16_t)total, (uint16_t)orig_total);
         s1_diag_log(&g_s1_diag, fm1_ms, "P%u A%u SKIP cls=%02x len=%u",
                     (unsigned)port, (unsigned)addr, (unsigned)cls, (unsigned)total);
         return -1; /* valid descriptors read, genuine non-audio device */
     }
-    s1_diag_record_dev(&g_s1_diag, port, addr, dev->uac_found ? 1u : 2u, d8, s1h_cfg, (uint16_t)total, (uint16_t)orig_total);
+    s1_diag_record_dev(&g_s1_diag, port, addr,
+                       dev->uac_found ? 1u : (dev->uac_out_found ? 3u : 2u),
+                       d8, s1h_cfg, (uint16_t)total, (uint16_t)orig_total);
     if (s1h_ctl(addr, 0x00u, 9u, dev->cfg, 0u, 0u, NULL, mps) < 0) return 0;                 /* SET_CONFIGURATION */
 
     uint64_t comp_id = 0ULL;
@@ -664,7 +973,12 @@ static int s1h_probe_one(uint8_t depth, uint8_t port, vuh_dev_t *dev,
         s1h_add_midi_out(dev, addr, port, comp_id, full_name);
         s1h_bus_unlock(was_run);
     }
-    if (!dev->uac_found) return 3;
+    if (dev->uac_out_found && dev->uac_out_ep) {
+        bool was_run = s1h_bus_lock();
+        s1h_add_audio_out(dev, addr, port, comp_id, full_name);
+        s1h_bus_unlock(was_run);
+    }
+    if (!dev->uac_found) return dev->uac_out_found ? 4 : 3;
     if (s1h_ctl(addr, 0x01u, 11u, dev->uac_alt, dev->uac_iface, 0u, NULL, mps) < 0) return 0; /* SET_INTERFACE */
     if (dev->uac_sr_ctrl || dev->uac_num_rates > 1u) {
         uint8_t sr[3] = { (uint8_t)dev->uac_rate, (uint8_t)(dev->uac_rate >> 8), (uint8_t)(dev->uac_rate >> 16) };
@@ -786,13 +1100,13 @@ static int s1h_hub_port(uint8_t p) {
             }
             return s1h_add_channel(&dev, daddr, p, dev_id, dev_name);
         }
-        if (pr == 3) {
+        if (pr == 3 || pr == 4) {
             if (p < 8u) {
                 s1h.port_rej_mask    &= (uint8_t)~(1u << p);
                 s1h.port_retry_cnt[p] = 0u;
                 s1h.port_retry_ms[p]  = 0u;
             }
-            return -1; /* MIDI-only device accepted */
+            return -1; /* MIDI-only or UAC-OUT-only device accepted */
         }
         if (pr < 0) {
             if (p < 8u) {
@@ -1132,6 +1446,68 @@ static bool s1h_midi_isr_service(void) {
     return false;
 }
 
+/* Service 1 ms UAC1 ISO OUT audio send packet (after EP4 RX sweep, before MIDI TX / hub EP0) */
+static bool s1h_audio_tx_isr_service(void) {
+    if (s1h.audio_tx_idx_p1 < 1u || s1h.audio_tx_idx_p1 > S1_MAX_CH) return false;
+    s1h_audio_out_t *ao = &s1h.audio_out[s1h.audio_tx_idx_p1 - 1u];
+    if (!ao->used || ao->disabled || !ao->ep_inited) {
+        s1h.audio_tx_pend = 0u;
+        return false;
+    }
+
+    if (s1h.audio_tx_pend) {
+        sie_wr(S_INDEX, ao->host_ep);
+        uint32_t csr = sie_rd(S_TXCSR1);
+        ao->last_csr = (uint8_t)csr;
+        if (!(csr & 0x03u)) { /* TxPktRdy & FIFONotEmpty both clear -> clocked out! */
+            ao->pkts++;
+            ao->win_pkts++;
+            ao->consec_errs = 0u;
+            s1h.audio_tx_pend = 0u;
+            return false;
+        }
+        bool eof_abort = s1h_aux_must_abort();
+        if ((csr & 0xA4u) || eof_abort || ++s1h.audio_tx_ticks >= 20u) {
+            sie_wr(S_TXCSR1, 0x08u); /* FlushFIFO */
+            sie_wr(S_TXCSR1, 0u);
+            ao->errs++;
+            ao->win_errs++;
+            if (++ao->consec_errs >= 100u) {
+                ao->disabled = 1u;
+                s1_mixer_set_send_target(&g_s1_mixer, false, -1, 0u, 0u, 0u);
+            }
+            s1h.audio_tx_pend = 0u;
+            return false;
+        }
+        return true;
+    }
+
+    if (s1h.pause_req || s1h.pending || s1h.midi_tx_pend || s1h.hp_stage != 0u) return false;
+    uint8_t cur_sof = (s1h_sched.mode == S1_POLL_BULK_EMU && s1h_sched.n > 0u)
+                          ? s1h.last_sof_lo : (uint8_t)sie_rd(S_FRAME1);
+    if (cur_sof == s1h.audio_tx_sof) return false;
+
+    if (s1h_sched.n > 0u && s1h_sched.mode == S1_POLL_BULK_EMU) {
+        if (!s1h.sof_synced || s1h.sweep_rem != 0u) return false;
+        if ((uint8_t)sie_rd(S_FRAME1) != s1h.last_sof_lo) return false;
+        uint32_t est_tx_us = ((uint32_t)(ao->mps + 12u) * 9u) / 10u + 35u;
+        if (s1h_frame_us() + est_tx_us > S1H_FRAME_BUDGET_US) return false;
+    }
+
+    uint32_t nb = s1_mixer_pop_send_pcm(&g_s1_mixer, s1h_audio_tx, ao->mps);
+    if (nb == 0u) return false;
+    sie_wr(S_FADDR, ao->addr);
+    sie_wr(S_INDEX, ao->host_ep);
+    sie_wr(S1H_S_TXTYPE, (uint32_t)((1u << 4) | ao->ep)); /* ISO OUT */
+    sie_wr(S1H_S_TXINTERVAL, ao->interval ? ao->interval : 1u);
+    s1h_ep_send(ao->host_ep, s1h_audio_tx, nb);
+    sie_wr(S_TXCSR1, 0x01u); /* TxPktRdy */
+    s1h.audio_tx_sof   = cur_sof;
+    s1h.audio_tx_pend  = 1u;
+    s1h.audio_tx_ticks = 0u;
+    return true;
+}
+
 /* Non-blocking 3-stage ISR EP0 hub GET_PORT_STATUS poller (1 stage per 1 ms idle gap) */
 static bool s1h_hub_poll_isr_service(void) {
     if (s1h.hp_stage == 1u || s1h.hp_stage == 3u || s1h.hp_stage == 5u) {
@@ -1239,8 +1615,8 @@ static void s1h_isr_poll(void) {
 
     /* Clean idle-gap handoff FIRST (even if schedule became empty while paused/stopping) */
     if (s1h.pause_req &&
-        ((s1h_sched.n == 0u && s1h.midi_out_n == 0u) ||
-         (!s1h.pending && !s1h.midi_tx_pend &&
+        ((s1h_sched.n == 0u && s1h.midi_out_n == 0u && s1h.audio_tx_idx_p1 == 0u) ||
+         (!s1h.pending && !s1h.audio_tx_pend && !s1h.midi_tx_pend &&
           s1h.hp_stage != 1u && s1h.hp_stage != 3u && s1h.hp_stage != 5u &&
           (s1h_sched.mode != S1_POLL_BULK_EMU || s1h.sweep_rem == 0u)))) {
         if (s1h.hp_stage != 0u) {
@@ -1255,7 +1631,7 @@ static void s1h_isr_poll(void) {
         return;
     }
 
-    if (s1h_sched.n == 0u && s1h.midi_out_n == 0u) return;
+    if (s1h_sched.n == 0u && s1h.midi_out_n == 0u && s1h.audio_tx_idx_p1 == 0u) return;
     s1h.isr_ticks++;
     if (!fm1_usb_line()) {
         if (++s1h.line_idle >= S1H_LINE_IDLE_TK) { s1h.run = 0u; s1h.fault = 1u; }   /* ~16 ms of SE0: unplugged */
@@ -1263,10 +1639,14 @@ static void s1h_isr_poll(void) {
     }
     s1h.line_idle = 0u;
 
-    /* Service in-flight MIDI TX / hub EP0 stage or advance BPM clock accumulator */
+    /* Service in-flight audio TX / MIDI TX / hub EP0 stage or advance BPM clock accumulator */
+    if (s1h.audio_tx_pend && s1h_audio_tx_isr_service()) return;
     if (s1h_midi_isr_service()) return;
     if (s1h_hub_poll_isr_service()) return;
-    if (s1h_sched.n == 0u) return;
+    if (s1h_sched.n == 0u) {
+        (void)s1h_audio_tx_isr_service();
+        return;
+    }
 
     /* In BULK-EMU mode, start a fresh round-robin sweep of all occupied slots on each 1 ms SOF */
     if (s1h_sched.mode == S1_POLL_BULK_EMU && !s1h.pending && s1h.sweep_rem == 0u) {
@@ -1291,7 +1671,10 @@ static void s1h_isr_poll(void) {
     /* Up to 4 completions per tick so multi-channel sweeps finish within one 1 ms frame */
     for (uint32_t guard = 0; guard < 4u; guard++) {
         if (!s1h.pending) {
-            if (s1h_sched.mode == S1_POLL_BULK_EMU && s1h.sweep_rem == 0u) return;
+            if (s1h_sched.mode == S1_POLL_BULK_EMU && s1h.sweep_rem == 0u) {
+                (void)s1h_audio_tx_isr_service();
+                return;
+            }
             s1h_issue(s1h_sched.cur);
             return;
         }
@@ -1389,6 +1772,17 @@ static void s1h_configure_streaming_eps(bool reset_stats) {
         }
         ep_mask |= (1u << hep);
     }
+    if (s1h.audio_tx_idx_p1 >= 1u && s1h.audio_tx_idx_p1 <= S1_MAX_CH) {
+        s1h_audio_out_t *ao = &s1h.audio_out[s1h.audio_tx_idx_p1 - 1u];
+        if (ao->used && !ao->disabled && ao->host_ep >= 1u && ao->host_ep <= 4u) {
+            sie_wr(S_INDEX, ao->host_ep);
+            s1h_ep_txbuf(ao->host_ep, s1h_audio_tx);
+            sie_wr(S_TXMAXP, 0xFFu);
+            sie_wr(S_TXCSR1, 0x48u);
+            sie_wr(S_TXCSR2, 0x20u);
+            ep_mask |= (1u << ao->host_ep);
+        }
+    }
     sie_wr(S_INDEX, 4u);
     fm1_usb_ep4_rxbuf(s1h_rx);
     sie_wr(S_RXMAXP, 0xFFu);
@@ -1403,6 +1797,9 @@ static void s1h_configure_streaming_eps(bool reset_stats) {
     s1h_sched.cur     = s1_sched_first(&s1h_sched);
     s1h.pending       = 0u;
     s1h.sweep_rem     = 0u;
+    s1h.audio_tx_pend = 0u;
+    s1h.audio_tx_ticks = 0u;
+    s1h.audio_tx_sof  = (uint8_t)sie_rd(S_FRAME1);
     s1h.midi_tx_pend  = 0u;
     s1h.midi_tx_resume = 0u;
     s1h.midi_tx_mode  = 0u;
@@ -1474,11 +1871,14 @@ static void s1h_handle_hub_change(uint8_t chg_bits) {
             }
             bool was_run = s1h_bus_lock();
             if (existing >= 0) s1h_remove_channel((uint8_t)existing);
-            else s1h_remove_midi_port(p);
+            else {
+                s1h_remove_midi_port(p);
+                s1h_remove_audio_out_port(p);
+            }
             s1h_bus_unlock(was_run);
             s1_diag_log(&g_s1_diag, fm1_ms, "HOT UNPLUG P%u (CH=%u)", (unsigned)p, (unsigned)s1h_sched.n);
         } else if (!(b[1] & 0x02u)) {
-            if ((b[0] & 0x02u) && (existing >= 0 || s1h_has_midi_port(p))) {
+            if ((b[0] & 0x02u) && (existing >= 0 || s1h_has_midi_port(p) || s1h_has_audio_out_port(p))) {
                 /* Already connected, enabled & streaming: ignore stray change flag */
                 continue;
             }
@@ -1486,10 +1886,13 @@ static void s1h_handle_hub_change(uint8_t chg_bits) {
              * 1. Keep audio playing cleanly during the 150 ms contact/power debounce.
              * 2. Hold the Full-Speed hub bus quiet ONLY across PORT_RESET + Address-0 enum
              *    (~60-80 ms total) so the hub's repeater never hangs on concurrent traffic! */
-            if (existing >= 0 || s1h_has_midi_port(p)) {
+            if (existing >= 0 || s1h_has_midi_port(p) || s1h_has_audio_out_port(p)) {
                 bool was_run = s1h_bus_lock();
                 if (existing >= 0) s1h_remove_channel((uint8_t)existing);
-                else s1h_remove_midi_port(p);
+                else {
+                    s1h_remove_midi_port(p);
+                    s1h_remove_audio_out_port(p);
+                }
                 s1h_bus_unlock(was_run);
             }
             s1h_wait(150u); /* audio keeps streaming during debounce! */
@@ -1497,6 +1900,7 @@ static void s1h_handle_hub_change(uint8_t chg_bits) {
             int slot = s1h_hub_port(p);
             s1h_init_new_midi_eps_locked();
             s1h_bus_unlock(was_run);
+            s1h_sync_audio_out_target();
             if (slot >= 0) {
                 s1_diag_log(&g_s1_diag, fm1_ms, "HOT PLUG P%u -> CH%u", (unsigned)p, (unsigned)(slot + 1));
             } else {
@@ -1507,7 +1911,7 @@ static void s1h_handle_hub_change(uint8_t chg_bits) {
     s1h.hotplug_busy = 0u;
     s1h.dead_ch_mask = 0u;
 
-    if (s1h_sched.n > 0u || s1h_midi_active_count() > 0u) {
+    if (s1h_sched.n > 0u || s1h_midi_active_count() > 0u || s1h.audio_tx_idx_p1 != 0u) {
         snprintf(s1h.last_err, sizeof(s1h.last_err), "OK");
         if (!s1h.run) {
             s1h_resume_streaming();
@@ -1587,15 +1991,19 @@ static void s1h_enumerate_all(void) {
             s1h_add_channel(&dev, addr, 0u, dev_id, dev_name);
             break;
         }
+        if (r == 4) {
+            break; /* root-attached UAC1 OUT-only device accepted */
+        }
         if (s1h.answered) break;
     }
-    if (s1h_sched.n || s1h.midi_out_n) {
+    s1h_sync_audio_out_target();
+    if (s1h_sched.n || s1h.midi_out_n || s1h.audio_tx_idx_p1 != 0u) {
         s1h.tried        = 1u;
         s1h.root_retries = 0u;
         snprintf(s1h.last_err, sizeof(s1h.last_err), "OK");
-        s1_diag_log(&g_s1_diag, fm1_ms, "ENUM OK CH=%u MIDI=%u PRB=%u SKIP=%u",
+        s1_diag_log(&g_s1_diag, fm1_ms, "ENUM OK CH=%u MIDI=%u OUT=%u PRB=%u SKIP=%u",
                     (unsigned)s1h_sched.n, (unsigned)s1h.midi_out_n,
-                    (unsigned)s1h.probed, (unsigned)s1h.rejected);
+                    (unsigned)s1h.audio_out_n, (unsigned)s1h.probed, (unsigned)s1h.rejected);
         s1h_start_streaming();
     } else {
         if (s1h.hub_found) {
@@ -1856,13 +2264,28 @@ static void s1h_task(uint32_t now) {
                     s1h_remove_channel(idx);
                 }
             }
-            if (s1h_sched.n > 0u || s1h_midi_active_count() > 0u) {
+            if (s1h_sched.n > 0u || s1h_midi_active_count() > 0u || s1h.audio_tx_idx_p1 != 0u) {
                 s1h_resume_streaming();
             } else {
                 s1h.idle_hub_ms   = now;
                 s1h.idle_hub_port = 1u;
             }
             return;
+        }
+        for (uint8_t i = 0u; i < S1_MAX_CH; i++) {
+            s1h_audio_out_t *ao = &s1h.audio_out[i];
+            if (!ao->used) continue;
+            if (!ao->logged_ok && ao->pkts >= 100u) {
+                ao->logged_ok = 1u;
+                s1_diag_log(&g_s1_diag, now, "TX OK P%u A%u EP%u pkts=%u csr=%02x",
+                            (unsigned)ao->hub_port, (unsigned)ao->addr, (unsigned)ao->ep,
+                            (unsigned)ao->pkts, (unsigned)ao->last_csr);
+            } else if (!ao->logged_err && ao->disabled) {
+                ao->logged_err = 1u;
+                s1_diag_log(&g_s1_diag, now, "TX QUAR P%u A%u EP%u csr=%02x errs=%u",
+                            (unsigned)ao->hub_port, (unsigned)ao->addr, (unsigned)ao->ep,
+                            (unsigned)ao->last_csr, (unsigned)ao->errs);
+            }
         }
         /* Zero-drop async ISR EP0 hub port check (1 stage per 1 ms idle gap, zero bus locks!) */
         if (s1h.hp_done != 0u) {
@@ -1875,7 +2298,8 @@ static void s1h_task(uint32_t now) {
                 s1h.hub_soft_aborts = 0u;
                 bool conn    = ((b[0] & 0x01u) != 0u) && ((b[1] & 0x02u) == 0u);
                 bool enabled = ((b[0] & 0x02u) != 0u);
-                bool had     = (s1_sched_find_port(&s1h_sched, p) >= 0) || s1h_has_midi_port(p);
+                bool had     = (s1_sched_find_port(&s1h_sched, p) >= 0) ||
+                               s1h_has_midi_port(p) || s1h_has_audio_out_port(p);
                 bool rej     = (p < 8u) && ((s1h.port_rej_mask & (1u << p)) != 0u);
                 if (!conn && p < 8u) {
                     s1h.port_rej_mask    &= (uint8_t)~(1u << p);

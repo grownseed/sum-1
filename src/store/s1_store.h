@@ -53,6 +53,8 @@
 #define S1_MIDI_STORE_SLOT_SIZE 2048u
 #define S1_BLE_STORE_SIZE       70u
 #define S1_BLE_STORE_OFF        16u /* bytes 16..85 of s1_store_blob_t.reserved1 */
+#define S1_SEND_STORE_OFF       88u /* bytes 88..95 of s1_store_blob_t.reserved1 */
+#define S1_SEND_STORE_SIZE      8u
 #define S1_MIDI_STORE_SLOTS_SEC (S1_STORE_SECTOR_SIZE / S1_MIDI_STORE_SLOT_SIZE)
 
 /* 104-byte per-USB-MIDI-device profile record (zero padding, 8-byte aligned) */
@@ -180,6 +182,7 @@ typedef struct {
     uint8_t  master_lim;
     uint8_t  master_fx[S1_FX_COUNT][S1_FX_PARAMS];
     uint8_t  meq_duck[9]; /* exact mirror of s1_store_blob_t.reserved1[0..8] */
+    uint8_t  send_raw[S1_SEND_STORE_SIZE]; /* mirror of reserved1[88..95] */
 } s1_store_master_t;
 
 typedef struct {

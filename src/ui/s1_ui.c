@@ -1952,14 +1952,17 @@ void s1_ui_process_input(s1_ui_t *ui,
 
     if (ext_pressed & ((1u << S1_EXT_BTN_PREV) | (1u << S1_EXT_BTN_NEXT))) {
         if (ui->k_mode == S1_KMODE_EDIT) {
-            ui->edit_page ^= 1u;
             char msg[40];
             if (scope >= 0) {
+                ui->edit_page = (ui->edit_page == 0u) ? 1u : 0u;
                 snprintf(msg, sizeof(msg), "CH%d EDIT %u/2 %s", (int)scope + 1,
                          (unsigned)(ui->edit_page + 1u), (ui->edit_page == 0u) ? "KEY" : "IN");
             } else {
-                snprintf(msg, sizeof(msg), "MST EDIT %u/2 %s",
-                         (unsigned)(ui->edit_page + 1u), (ui->edit_page == 0u) ? "KEY" : "DUCK");
+                static const char *const k_me[3] = { "KEY", "DUCK", "SEND" };
+                int dir = (ext_pressed & (1u << S1_EXT_BTN_NEXT)) ? 1 : -1;
+                ui->edit_page = (uint8_t)wrap_i((int)ui->edit_page + dir, 3);
+                snprintf(msg, sizeof(msg), "MST EDIT %u/3 %s",
+                         (unsigned)(ui->edit_page + 1u), k_me[ui->edit_page % 3u]);
             }
             s1_ui_hud(ui, msg, now_ms);
         } else {
@@ -2034,7 +2037,7 @@ void s1_ui_process_input(s1_ui_t *ui,
         }
     }
 
-    /* ---- Multi-Page EDIT Button (2 pages on Master & Channel; release advances, long-press resets current page) ---- */
+    /* ---- Multi-Page EDIT Button (3 pages on Master, 2 pages on Channel; release advances, long-press resets current page) ---- */
     if (pressed & (1u << S1_BTN_EDIT)) {
         ui->edit_held        = 1u;
         ui->edit_down_ms     = now_ms;
@@ -2053,7 +2056,7 @@ void s1_ui_process_input(s1_ui_t *ui,
             if (scope >= 0) {
                 s1_ui_hudf(ui, now_ms, "CH%d EDIT 1/2 KEY", (int)scope + 1);
             } else {
-                s1_ui_hud(ui, "MST EDIT 1/2 KEY", now_ms);
+                s1_ui_hud(ui, "MST EDIT 1/3 KEY", now_ms);
             }
         } else {
             ui->edit_just_entered = 0u;
@@ -2068,9 +2071,13 @@ void s1_ui_process_input(s1_ui_t *ui,
                     mix->master_lim  = 0u;
                     mix->master_mono = 0u;
                     s1_ui_hud(ui, "MST KEY RESET", now_ms);
-                } else {
+                } else if (ui->edit_page == 1u) {
                     s1_mixer_reset_duck(&mix->duck);
                     s1_ui_hud(ui, "DUCKER RESET", now_ms);
+                } else {
+                    s1_mixer_reset_send(&mix->send);
+                    act->send_changed = 1u;
+                    s1_ui_hud(ui, "USB SEND RESET", now_ms);
                 }
             } else if (ui->edit_page == 0u) {
                 mix->ch[scope].voc.key_ovr = 0u;
@@ -2086,15 +2093,21 @@ void s1_ui_process_input(s1_ui_t *ui,
     } else if (ui->edit_held && !(in->buttons & (1u << S1_BTN_EDIT))) {
         ui->edit_held = 0u;
         if (!ui->edit_reset_fired && !ui->edit_just_entered) {
-            if (ui->edit_page == 0u) {
-                ui->edit_page = 1u;
-                char msg[40];
-                if (scope >= 0) {
-                    snprintf(msg, sizeof(msg), "CH%d EDIT 2/2 IN", (int)scope + 1);
+            if (scope >= 0) {
+                if (ui->edit_page == 0u) {
+                    ui->edit_page = 1u;
+                    s1_ui_hudf(ui, now_ms, "CH%d EDIT 2/2 IN", (int)scope + 1);
                 } else {
-                    snprintf(msg, sizeof(msg), "MST EDIT 2/2 DUCK");
+                    ui->k_mode    = ui->edit_prev_mode;
+                    ui->edit_page = 0u;
+                    s1_ui_hud(ui, "EDIT EXIT", now_ms);
                 }
-                s1_ui_hud(ui, msg, now_ms);
+            } else if (ui->edit_page == 0u) {
+                ui->edit_page = 1u;
+                s1_ui_hud(ui, "MST EDIT 2/3 DUCK", now_ms);
+            } else if (ui->edit_page == 1u) {
+                ui->edit_page = 2u;
+                s1_ui_hud(ui, "MST EDIT 3/3 SEND", now_ms);
             } else {
                 ui->k_mode    = ui->edit_prev_mode;
                 ui->edit_page = 0u;
@@ -2219,6 +2232,8 @@ void s1_ui_process_input(s1_ui_t *ui,
                 mix->master_mono = 0u;
                 s1_mixer_reset_eq(&mix->master_eq);
                 s1_mixer_reset_duck(&mix->duck);
+                s1_mixer_reset_send(&mix->send);
+                act->send_changed = 1u;
                 s1_ui_hud(ui, "MASTER RESET", now_ms);
             }
         }
@@ -2325,7 +2340,7 @@ void s1_ui_process_input(s1_ui_t *ui,
                         mix->master_mono = mix->master_mono ? 0u : 1u;
                         snprintf(msg, sizeof(msg), "MST OUT: %s", mix->master_mono ? "MONO" : "ST");
                     }
-                } else {
+                } else if (ui->edit_page == 1u) {
                     if (p == 0u) {
                         char sbuf[8];
                         mix->duck.src = (uint8_t)wrap_i((int)mix->duck.src + (int)d, (int)S1_DUCK_SRC_MAX + 1);
@@ -2344,6 +2359,24 @@ void s1_ui_process_input(s1_ui_t *ui,
                         char rbuf[10];
                         s1_duck_format_rel(mix->duck.rel, rbuf, sizeof(rbuf));
                         snprintf(msg, sizeof(msg), "DUCK REL: %s", rbuf);
+                    }
+                } else {
+                    if (p == 0u) {
+                        char dbuf[8];
+                        mix->send.dst = (uint8_t)wrap_i((int)mix->send.dst + (int)d, (int)S1_SEND_DST_MAX + 1);
+                        act->send_changed = 1u;
+                        s1_send_format_dst(mix->send.dst, dbuf, sizeof(dbuf));
+                        snprintf(msg, sizeof(msg), mix->send.dst ? "SEND DST: %s" : "SEND: OFF", dbuf);
+                    } else if (p == 1u) {
+                        mix->send.src = (uint8_t)wrap_i((int)mix->send.src + (int)d, (int)S1_SEND_SRC_COUNT);
+                        snprintf(msg, sizeof(msg), "SEND SRC: %s", s1_send_src_name(mix->send.src));
+                    } else if (p == 2u) {
+                        mix->send.tap = mix->send.tap ? S1_SEND_TAP_PRE : S1_SEND_TAP_POST;
+                        snprintf(msg, sizeof(msg), "SEND TAP: %s", s1_send_tap_name(mix->send.tap));
+                    } else {
+                        int v = clamp_i((int)mix->send.level + s1_fader_delta(d), 0, 255);
+                        mix->send.level = (uint8_t)v;
+                        snprintf(msg, sizeof(msg), "SEND LVL: %u%%", (unsigned)((v * 100 + 100) / 200));
                     }
                 }
             } else if (ui->edit_page == 0u) {
@@ -3328,6 +3361,13 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
         if (mix->duck.src > 0u && mix->duck_active) {
             draw_pill(fb, &mbx, my, mbmax, 15, "DK", amber, bg);
         }
+        if (mix->send.dst > 0u) {
+            if (mix->send_loop_blocked) {
+                draw_pill(fb, &mbx, my, mbmax, 15, "LP", red, bg);
+            } else if (sys->send_active) {
+                draw_pill(fb, &mbx, my, mbmax, 15, "TX", cyan, bg);
+            }
+        }
         if (mix->master_fade_out || mix->master_fade_q20 < (1 << 20)) {
             draw_pill(fb, &mbx, my, mbmax, 26, "FADE", cyan, bg);
         }
@@ -3519,7 +3559,8 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                 title_col = amber;
             } else if (km == S1_KMODE_EDIT) {
                 if (scope < 0) {
-                    snprintf(title, sizeof(title), "MST EDIT %u/2", (unsigned)((ui->edit_page & 1u) + 1u));
+                    uint8_t mp = (ui->edit_page < 3u) ? ui->edit_page : 0u;
+                    snprintf(title, sizeof(title), "MST EDIT %u/3", (unsigned)(mp + 1u));
                 } else {
                     snprintf(title, sizeof(title), "CH%d EDIT %u/2",
                              (int)scope + 1, (unsigned)((ui->edit_page & 1u) + 1u));
@@ -3596,8 +3637,33 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                 const s1_eq_cfg_t *eq = (scope >= 0) ? &mix->ch[scope].eq : &mix->master_eq;
                 draw_eq_mini_curve(fb, 140, py + 2, 94, 15, eq);
             } else if (km == S1_KMODE_EDIT) {
-                if (scope < 0 && (ui->edit_page & 1u) == 1u) {
+                if (scope < 0 && ui->edit_page == 1u) {
                     draw_duck_mini_meter(fb, 162, py + 3, 72, mix);
+                } else if (scope < 0 && ui->edit_page == 2u) {
+                    if (mix->send.dst == 0u) {
+                        draw_rtext(fb, py + 2, (S1_KNOB_LABEL_BASE > 1u) ? "PARA:PG" : "EDIT:PG", dim);
+                        draw_rtext(fb, py + 10, "HOLD:RST", dim);
+                    } else if (mix->send_loop_blocked) {
+                        draw_rtext(fb, py + 6, "LOOP BLOCK!", red);
+                    } else if (sys->audio_out[mix->send.dst - 1u].connected) {
+                        const s1_audio_out_info_t *ao = &sys->audio_out[mix->send.dst - 1u];
+                        char sinfo[24];
+                        if (mix->send_mix_minus && mix->send_dst_ch >= 0) {
+                            snprintf(sinfo, sizeof(sinfo), "%u.%uK %c -C%d",
+                                     (unsigned)(ao->rate / 1000u),
+                                     (unsigned)((ao->rate % 1000u) / 100u),
+                                     (ao->channels == 1u) ? 'M' : 'S',
+                                     (int)mix->send_dst_ch + 1);
+                        } else {
+                            snprintf(sinfo, sizeof(sinfo), "%u.%uK %c",
+                                     (unsigned)(ao->rate / 1000u),
+                                     (unsigned)((ao->rate % 1000u) / 100u),
+                                     (ao->channels == 1u) ? 'M' : 'S');
+                        }
+                        draw_rtext(fb, py + 6, sinfo, acc);
+                    } else {
+                        draw_rtext(fb, py + 6, "NO UAC OUT", amber);
+                    }
                 } else {
                     draw_rtext(fb, py + 2, (S1_KNOB_LABEL_BASE > 1u) ? "PARA:PG" : "EDIT:PG", dim);
                     draw_rtext(fb, py + 10, "HOLD:RST", dim);
@@ -3677,24 +3743,55 @@ static void render_mixer_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mixer_
                             kc.lbl = "OUT"; kc.val = mix->master_mono ? "MNO" : "ST";
                             kc.bar_val = mix->master_mono ? 1 : 0; kc.bar_max = 1;
                         }
+                    } else if (ui->edit_page == 1u) {
+                        if (p == 0u) {
+                            kc.lbl = "SRC";
+                            s1_duck_format_src(mix->duck.src, vbuf, sizeof(vbuf));
+                            kc.val = vbuf;
+                            if (mix->duck.src > 0u) kc.val_col = acc;
+                            kc.bar_val = (int)mix->duck.src; kc.bar_max = (int)S1_DUCK_SRC_MAX; kc.bar_col = acc;
+                        } else if (p == 1u) {
+                            unsigned db = ((uint32_t)mix->duck.depth * 24u + 127u) / 255u;
+                            kc.lbl = "DEP";
+                            if (db == 0u) kc.val = "0dB";
+                            else          snprintf(vbuf, sizeof(vbuf), "-%udB", db);
+                            kc.bar_val = (int)mix->duck.depth; kc.bar_col = amber;
+                        } else if (p == 2u) {
+                            kc.lbl = "THR"; snprintf(vbuf, sizeof(vbuf), "%u%%", pct255((int)mix->duck.thresh ));
+                            kc.bar_val = (int)mix->duck.thresh;
+                        } else {
+                            kc.lbl = "REL"; s1_duck_format_rel(mix->duck.rel, vbuf, sizeof(vbuf));
+                            kc.bar_val = (int)mix->duck.rel;
+                        }
                     } else if (p == 0u) {
-                        kc.lbl = "SRC";
-                        s1_duck_format_src(mix->duck.src, vbuf, sizeof(vbuf));
+                        bool ao_conn = (mix->send.dst > 0u && sys->audio_out[mix->send.dst - 1u].connected);
+                        kc.lbl = "DST";
+                        s1_send_format_dst(mix->send.dst, vbuf, sizeof(vbuf));
                         kc.val = vbuf;
-                        if (mix->duck.src > 0u) kc.val_col = acc;
-                        kc.bar_val = (int)mix->duck.src; kc.bar_max = (int)S1_DUCK_SRC_MAX; kc.bar_col = acc;
+                        if (mix->send.dst > 0u) kc.val_col = ao_conn ? acc : amber;
+                        kc.bar_val = (int)mix->send.dst; kc.bar_max = (int)S1_SEND_DST_MAX;
+                        kc.bar_col = ao_conn ? acc : amber;
                     } else if (p == 1u) {
-                        unsigned db = ((uint32_t)mix->duck.depth * 24u + 127u) / 255u;
-                        kc.lbl = "DEP";
-                        if (db == 0u) kc.val = "0dB";
-                        else          snprintf(vbuf, sizeof(vbuf), "-%udB", db);
-                        kc.bar_val = (int)mix->duck.depth; kc.bar_col = amber;
+                        kc.lbl = "SRC";
+                        kc.val = s1_send_src_name(mix->send.src);
+                        if (mix->send_loop_blocked) {
+                            kc.val_col = red;
+                            kc.bar_col = red;
+                        } else if (mix->send_mix_minus) {
+                            kc.val_col = acc;
+                            kc.bar_col = acc;
+                        }
+                        kc.bar_val = (int)mix->send.src; kc.bar_max = (int)S1_SEND_SRC_COUNT - 1;
                     } else if (p == 2u) {
-                        kc.lbl = "THR"; snprintf(vbuf, sizeof(vbuf), "%u%%", pct255((int)mix->duck.thresh ));
-                        kc.bar_val = (int)mix->duck.thresh;
+                        kc.lbl = "TAP";
+                        kc.val = s1_send_tap_name(mix->send.tap);
+                        kc.val_col = cyan;
+                        kc.bar_col = cyan;
+                        kc.bar_val = mix->send.tap ? 1 : 0; kc.bar_max = 1;
                     } else {
-                        kc.lbl = "REL"; s1_duck_format_rel(mix->duck.rel, vbuf, sizeof(vbuf));
-                        kc.bar_val = (int)mix->duck.rel;
+                        kc.lbl = "LVL";
+                        snprintf(vbuf, sizeof(vbuf), "%u%%", (unsigned)(((int)mix->send.level * 100 + 100) / 200));
+                        kc.bar_val = (int)mix->send.level;
                     }
                 } else if (ui->edit_page == 0u) {
                     s1_voc_cfg_t eff = s1_mixer_eff_voc(mix, (uint8_t)scope);
@@ -3792,47 +3889,87 @@ static void render_usb_tech_screen(const s1_ui_t *ui, uint16_t *fb, const s1_mix
     s1_text(fb, 4, 38, line, fg, 1);
 
     for (uint8_t i = 0; i < S1_MAX_CH; i++) {
-        int y = 50 + (int)i * 35;
-        draw_card(fb, 2, y, 236, 33, card, sched->occupied[i] ? s1_rgb(72, 148, 152) : s1_rgb(48, 58, 66));
+        int y = 48 + (int)i * 33;
+        const s1_audio_out_info_t *ao = &sys->audio_out[i];
+        bool has_any = sched->occupied[i] || sys->midi_ports[i].connected || ao->connected;
+        draw_card(fb, 2, y, 236, 31, card, has_any ? s1_rgb(72, 148, 152) : s1_rgb(48, 58, 66));
         if (sched->occupied[i]) {
             const s1_ch_cfg_t *c = &sched->cfg[i];
             const s1_ch_stats_t *st = &sched->st[i];
             uint32_t dpct = s1_delivery_pct(sched, i);
             char fbuf[24];
-            snprintf(line, sizeof(line), "C%u P%u", (unsigned)(i + 1u), (unsigned)c->hub_port);
-            s1_text(fb, 6, y + 4, line, fg, 1);
-            s1_text(fb, 42, y + 4, ch_dev_name(sched, sys, i), cyan, 1);
+            if (ao->connected) {
+                snprintf(line, sizeof(line), "C%u P%u+O", (unsigned)(i + 1u), (unsigned)c->hub_port);
+                s1_text(fb, 6, y + 3, line, acc, 1);
+            } else {
+                snprintf(line, sizeof(line), "C%u P%u", (unsigned)(i + 1u), (unsigned)c->hub_port);
+                s1_text(fb, 6, y + 3, line, fg, 1);
+            }
+            s1_text(fb, ao->connected ? 54 : 42, y + 3, ch_dev_name(sched, sys, i), cyan, 1);
             snprintf(fbuf, sizeof(fbuf), "%u.%uK %ux%u",
                      (unsigned)(c->rate / 1000u), (unsigned)((c->rate % 1000u) / 100u),
                      (unsigned)c->channels, (unsigned)(c->subframe * 8u));
-            draw_rtext(fb, y + 4, fbuf, fg);
+            draw_rtext(fb, y + 3, fbuf, fg);
 
             snprintf(line, sizeof(line), "A%u %u%% E:%u U:%u O:%u",
                      (unsigned)c->addr, (unsigned)dpct, (unsigned)st->errs,
                      (unsigned)mix->ch[i].underruns, (unsigned)mix->ch[i].overruns);
-            s1_text(fb, 6, y + 18, line, (dpct >= 95u && st->errs == 0u) ? acc : amber, 1);
-            draw_inline_meters(fb, 152, y + 17, 80,
+            s1_text(fb, 6, y + 17, line, (dpct >= 95u && st->errs == 0u) ? acc : amber, 1);
+            draw_inline_meters(fb, 152, y + 16, 80,
                                mix->ch[i].peak_l, mix->ch[i].peak_hold_l,
                                mix->ch[i].peak_r, mix->ch[i].peak_hold_r, s1_rgb(22, 28, 34));
+        } else if (ao->connected) {
+            const char *nm = ao->name[0] ? ao->name : "UAC OUT";
+            snprintf(line, sizeof(line), "C%u OUT: %.10s", (unsigned)(i + 1u), nm);
+            s1_text(fb, 6, y + 11, line, ao->quarantined ? red : (ao->active ? acc : cyan), 1);
+            char fbuf[24];
+            snprintf(fbuf, sizeof(fbuf), "%u.%uK %ux16",
+                     (unsigned)(ao->rate / 1000u), (unsigned)((ao->rate % 1000u) / 100u),
+                     (unsigned)ao->channels);
+            draw_rtext(fb, y + 11, fbuf, ao->active ? acc : fg);
         } else if (sys->midi_ports[i].connected) {
             const char *nm = sys->midi_ports[i].name[0] ? sys->midi_ports[i].name : "DEV";
             snprintf(line, sizeof(line), "C%u  MIDI: %.15s", (unsigned)(i + 1u), nm);
-            s1_text(fb, 6, y + 12, line, cyan, 1);
+            s1_text(fb, 6, y + 11, line, cyan, 1);
         } else {
             snprintf(line, sizeof(line), "C%u  -- EMPTY --", (unsigned)(i + 1u));
-            s1_text(fb, 6, y + 12, line, dim, 1);
+            s1_text(fb, 6, y + 11, line, dim, 1);
         }
+    }
+
+    if (mix->send.dst == 0u) {
+        s1_text(fb, 4, 183, "TX: OFF", dim, 1);
+    } else if (mix->send_loop_blocked) {
+        snprintf(line, sizeof(line), "TX P%u: LOOP BLOCKED", (unsigned)mix->send.dst);
+        s1_text(fb, 4, 183, line, red, 1);
+    } else if (sys->send_quarantined) {
+        snprintf(line, sizeof(line), "TX P%u: QUARANTINED", (unsigned)mix->send.dst);
+        s1_text(fb, 4, 183, line, red, 1);
+    } else if (sys->send_active) {
+        const s1_audio_out_info_t *ao = &sys->audio_out[mix->send.dst - 1u];
+        snprintf(line, sizeof(line), "TX P%u %u.%uK %ux16 %u/S E:%u U:%u",
+                 (unsigned)mix->send.dst,
+                 (unsigned)(ao->rate / 1000u), (unsigned)((ao->rate % 1000u) / 100u),
+                 (unsigned)ao->channels,
+                 (unsigned)sys->send_tx_pkts_s,
+                 (unsigned)sys->send_tx_errs_s,
+                 (unsigned)mix->send_underruns);
+        bool clean = (sys->send_tx_errs_s == 0u && mix->send_underruns == 0u);
+        s1_text(fb, 4, 183, line, clean ? acc : amber, 1);
+    } else {
+        snprintf(line, sizeof(line), "TX P%u: WAITING UAC OUT", (unsigned)mix->send.dst);
+        s1_text(fb, 4, 183, line, amber, 1);
     }
 
     snprintf(line, sizeof(line), "ISR:%uUS AUD:%uUS ERR:%s",
              (unsigned)sys->isr_max_us, (unsigned)sys->alnk_max_us,
              sys->usb_err ? sys->usb_err : "OK");
-    s1_text(fb, 4, 193, line, (sys->isr_overruns > 0u) ? red : dim, 1);
+    s1_text(fb, 4, 195, line, (sys->isr_overruns > 0u) ? red : dim, 1);
 
     snprintf(line, sizeof(line), "WIFI:%s  FW:%s",
              sys->wifi_ip_str ? sys->wifi_ip_str : "OFF",
              sys->version ? sys->version : "SUM1");
-    s1_text(fb, 4, 205, line, dim, 1);
+    s1_text(fb, 4, 207, line, dim, 1);
 
     bool hud_on = (ui->hud_msg[0] != '\0' && (int32_t)(ui->hud_until_ms - now_ms) > 0);
     s1_fill(fb, 2, 220, 236, 18, s1_rgb(16, 46, 44));
@@ -4643,7 +4780,7 @@ static void render_quick_map_overlay(const s1_ui_t *ui, uint16_t *fb) {
             s1_text(fb, 16, 127, "OCT-:FX BYP   OCT+:M FADE", cyn, 1);
             s1_text(fb, 16, 140, "ARP:TAP/CLK   ENV:LVLS/FX", fg, 1);
             s1_text(fb, 16, 153, "HOLD HOME: USB NAMES", fg, 1);
-            s1_text(fb, 16, 166, "HOLD REC: RST  EDIT: 1/2 PG", amb, 1);
+            s1_text(fb, 16, 166, "HOLD REC: RST  EDIT: 1-3 PG", amb, 1);
         }
     }
     s1_fill(fb, 10, 194, 220, 24, s1_rgb(16, 46, 44));

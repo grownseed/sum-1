@@ -140,10 +140,10 @@ void s1_voc_build_notes32(const s1_voc_cfg_t *cfg, uint32_t wkey_mask,
 bool s1_voc_is_root_wkey(const s1_voc_cfg_t *cfg, uint8_t wkey_idx);
 
 /* 12-bit pitch-class mask (bit 0 = C .. bit 11 = B) for root + scale */
-S1_RAMFN uint16_t s1_voc_scale_mask(uint8_t root, uint8_t scale);
+uint16_t s1_voc_scale_mask(uint8_t root, uint8_t scale);
 
 /* Semitone offset (clamped -12..+12) for shifting base_midi by `steps` scale degrees */
-S1_RAMFN int8_t s1_voc_diatonic_shift(uint8_t base_midi, int8_t steps, uint8_t root, uint8_t scale);
+int8_t s1_voc_diatonic_shift(uint8_t base_midi, int8_t steps, uint8_t root, uint8_t scale);
 
 const char *s1_voc_carrier_name(uint8_t id);
 const char *s1_voc_root_name(uint8_t id);

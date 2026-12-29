@@ -36,6 +36,7 @@ extern "C" {
 #define S1_PKT_MST_SNAP_LEN     96u
 #define S1_PKT_MIDI_SNAP_LEN    96u
 #define S1_PKT_MIDI_LBL_LEN     12u
+#define S1_PKT_SEND_SNAP_LEN    80u
 #define S1_PKT_SIMPLE_LEN       6u
 #define S1_PKT_DIAG_LEN         64u
 
@@ -49,7 +50,8 @@ typedef enum {
     S1_PKT_PING           = 0x07u,
     S1_PKT_PONG           = 0x08u,
     S1_PKT_MIDI_SNAPSHOT  = 0x09u,
-    S1_PKT_MIDI_LABEL     = 0x0Au
+    S1_PKT_MIDI_LABEL     = 0x0Au,
+    S1_PKT_SEND_SNAPSHOT  = 0x0Bu
 } s1_pkt_type_t;
 
 typedef enum {
@@ -61,7 +63,8 @@ typedef enum {
     S1_PG_ACTION = 5u,
     S1_PG_EQ     = 6u,
     S1_PG_DUCK   = 7u,
-    S1_PG_MIDI   = 8u
+    S1_PG_MIDI   = 8u,
+    S1_PG_SEND   = 9u
 } s1_param_group_t;
 
 /* Strip parameter IDs */
@@ -104,6 +107,14 @@ enum {
     S1_P_DUCK_DEP = 1u,
     S1_P_DUCK_THR = 2u,
     S1_P_DUCK_REL = 3u
+};
+
+/* USB Audio Send parameter IDs (scope = S1_SCOPE_MASTER) */
+enum {
+    S1_P_SEND_DST   = 0u,
+    S1_P_SEND_SRC   = 1u,
+    S1_P_SEND_TAP   = 2u,
+    S1_P_SEND_LEVEL = 3u
 };
 
 /* Vocoder parameter IDs (CH 0..3) */
@@ -218,6 +229,10 @@ size_t   s1_proto_pack_midi_snapshot(uint8_t out[S1_PKT_MIDI_SNAP_LEN],
                                      uint8_t port,
                                      const s1_midi_ctrl_t *mc,
                                      const s1_midi_port_info_t *info);
+
+size_t   s1_proto_pack_send_snapshot(uint8_t out[S1_PKT_SEND_SNAP_LEN],
+                                     const s1_mixer_t *mix,
+                                     const s1_sys_status_t *sys);
 
 size_t   s1_proto_pack_midi_label(uint8_t out[S1_PKT_MIDI_LBL_LEN],
                                   uint8_t port,

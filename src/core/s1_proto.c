@@ -384,6 +384,68 @@ size_t s1_proto_pack_sys_diag(uint8_t out[S1_PKT_DIAG_LEN],
     return S1_PKT_DIAG_LEN;
 }
 
+size_t s1_proto_pack_send_snapshot(uint8_t out[S1_PKT_SEND_SNAP_LEN],
+                                   const s1_mixer_t *mix,
+                                   const s1_sys_status_t *sys) {
+    if (!out || !mix) return 0u;
+    memset(out, 0, S1_PKT_SEND_SNAP_LEN);
+    put_hdr(out, S1_PKT_SEND_SNAPSHOT);
+
+    out[4] = mix->send.dst;
+    out[5] = mix->send.src;
+    out[6] = mix->send.tap;
+    out[7] = mix->send.level;
+
+    uint8_t dch_code = (mix->send_dst_ch >= 0 && mix->send_dst_ch < (int8_t)S1_MAX_CH)
+                           ? (uint8_t)(mix->send_dst_ch + 1) : 0u;
+    uint8_t flags = (uint8_t)(((sys && sys->send_active) ? 0x01u : 0x00u) |
+                              (mix->send_loop_blocked ? 0x02u : 0x00u) |
+                              (mix->send_mix_minus ? 0x04u : 0x00u) |
+                              ((sys && sys->send_quarantined) ? 0x08u : 0x00u) |
+                              ((dch_code & 0x07u) << 4));
+    out[8] = flags;
+    out[9] = sys ? sys->send_host_ep : 0u;
+    put_u16_le(out + 10, sys ? sys->send_tx_pkts_s : 0u);
+    put_u16_le(out + 12, sys ? sys->send_tx_errs_s : 0u);
+    put_u16_le(out + 14, (uint16_t)(mix->send_underruns > 65535u ? 65535u : mix->send_underruns));
+    put_u16_le(out + 16, (uint16_t)(mix->send_overruns > 65535u ? 65535u : mix->send_overruns));
+
+    uint32_t arate = mix->send_tx_rate;
+    uint8_t  ach   = mix->send_tx_ch;
+    uint8_t  asub  = 2u;
+    uint16_t amps  = mix->send_tx_mps;
+    if (sys && mix->send.dst >= 1u && mix->send.dst <= S1_MAX_CH &&
+        sys->audio_out[mix->send.dst - 1u].connected) {
+        const s1_audio_out_info_t *ao = &sys->audio_out[mix->send.dst - 1u];
+        arate = ao->rate;
+        ach   = ao->channels;
+        asub  = ao->subframe;
+        amps  = ao->mps;
+    }
+    put_u32_le(out + 18, arate);
+    out[22] = (uint8_t)((ach & 0x0Fu) | ((asub & 0x0Fu) << 4));
+    out[23] = 0u;
+    put_u16_le(out + 24, amps);
+
+    if (sys) {
+        for (uint8_t p = 0u; p < S1_MAX_CH; p++) {
+            const s1_audio_out_info_t *ao = &sys->audio_out[p];
+            size_t base = 30u + (size_t)p * 12u;
+            uint8_t pf = (uint8_t)((ao->connected ? 0x01u : 0x00u) |
+                                   (ao->active ? 0x02u : 0x00u) |
+                                   (ao->quarantined ? 0x04u : 0x00u) |
+                                   ((ao->channels & 0x03u) << 4));
+            out[base + 0u] = pf;
+            put_u16_le(out + base + 1u, (uint16_t)(ao->rate / 10u));
+            out[base + 3u] = (uint8_t)(ao->mps > 255u ? 255u : ao->mps);
+            copy_str_pad(out + base + 4u, 8u, ao->name);
+        }
+    }
+
+    put_u16_le(out + 78, s1_crc16(out, 78u));
+    return S1_PKT_SEND_SNAP_LEN;
+}
+
 size_t s1_proto_pack_midi_snapshot(uint8_t out[S1_PKT_MIDI_SNAP_LEN],
                                    uint8_t port,
                                    const s1_midi_ctrl_t *mc,
@@ -707,6 +769,8 @@ bool s1_proto_apply_param(s1_mixer_t *mix,
         case S1_P_ACT_RESET_BUS:
             if (sc == S1_SCOPE_MASTER) {
                 s1_mixer_reset_master(mix);
+                s1_mixer_reset_send(&mix->send);
+                if (act) act->send_changed = 1u;
                 if (ui) s1_ui_hud(ui, "MST RESET", now_ms);
                 return true;
             }
@@ -784,6 +848,30 @@ bool s1_proto_apply_param(s1_mixer_t *mix,
         case S1_P_DUCK_THR: mix->duck.thresh = (uint8_t)clamp_i(v, 0, 255); return true;
         case S1_P_DUCK_REL: mix->duck.rel    = (uint8_t)clamp_i(v, 0, 255); return true;
         default: return false;
+        }
+
+    case S1_PG_SEND:
+        if (sc != S1_SCOPE_MASTER) return false;
+        switch (evt->param) {
+        case S1_P_SEND_DST: {
+            uint8_t nd = (uint8_t)clamp_i(v, 0, (int)S1_SEND_DST_MAX);
+            if (nd != mix->send.dst) {
+                mix->send.dst = nd;
+                if (act) act->send_changed = 1u;
+            }
+            return true;
+        }
+        case S1_P_SEND_SRC:
+            mix->send.src = (uint8_t)clamp_i(v, 0, (int)S1_SEND_SRC_COUNT - 1);
+            return true;
+        case S1_P_SEND_TAP:
+            mix->send.tap = v ? S1_SEND_TAP_POST : S1_SEND_TAP_PRE;
+            return true;
+        case S1_P_SEND_LEVEL:
+            mix->send.level = (uint8_t)clamp_i(v, 0, 255);
+            return true;
+        default:
+            return false;
         }
 
     case S1_PG_MIDI: {

@@ -163,6 +163,7 @@ static void store_unpack_blob(s1_store_t *st, const s1_store_blob_t *b) {
     memcpy(st->master.master_fx, b->master_fx, sizeof(st->master.master_fx));
     memcpy(st->master.meq_duck, b->reserved1, sizeof(st->master.meq_duck));
     memcpy(st->ble_dev_raw, b->reserved1 + S1_BLE_STORE_OFF, S1_BLE_STORE_SIZE);
+    memcpy(st->master.send_raw, b->reserved1 + S1_SEND_STORE_OFF, S1_SEND_STORE_SIZE);
     memcpy(st->profiles, b->profiles, sizeof(st->profiles));
     memcpy(st->voc_profiles, b->voc_profiles, sizeof(st->voc_profiles));
 }
@@ -184,6 +185,7 @@ static void store_pack_blob(const s1_store_t *st, s1_store_blob_t *b) {
     memcpy(b->master_fx, st->master.master_fx, sizeof(b->master_fx));
     memcpy(b->reserved1, st->master.meq_duck, sizeof(st->master.meq_duck));
     memcpy(b->reserved1 + S1_BLE_STORE_OFF, st->ble_dev_raw, S1_BLE_STORE_SIZE);
+    memcpy(b->reserved1 + S1_SEND_STORE_OFF, st->master.send_raw, S1_SEND_STORE_SIZE);
     memcpy(b->profiles, st->profiles, sizeof(b->profiles));
     memcpy(b->voc_profiles, st->voc_profiles, sizeof(b->voc_profiles));
 }
@@ -532,6 +534,17 @@ void s1_store_apply_master(const s1_store_t *st, s1_mixer_t *m) {
     } else {
         s1_mixer_reset_duck(&m->duck);
     }
+    if (st->master.send_raw[0] & 0x80u) {
+        uint8_t dst = st->master.send_raw[0] & 0x07u;
+        uint8_t src = (st->master.send_raw[0] >> 3) & 0x07u;
+        uint8_t tap = (st->master.send_raw[0] >> 6) & 0x01u;
+        m->send.dst   = (dst <= S1_SEND_DST_MAX) ? dst : S1_SEND_DST_OFF;
+        m->send.src   = (src < S1_SEND_SRC_COUNT) ? src : S1_SEND_SRC_CH1;
+        m->send.tap   = tap;
+        m->send.level = st->master.send_raw[1];
+    } else {
+        s1_mixer_reset_send(&m->send);
+    }
 }
 
 static void pack_voc(const s1_voc_cfg_t *v, s1_store_voc_t *out, uint8_t ext_out[2]) {
@@ -809,6 +822,12 @@ static void s1_store_capture_master(s1_store_t *st, const s1_mixer_t *m) {
     st->master.meq_duck[6] = m->duck.thresh;
     st->master.meq_duck[7] = m->duck.rel;
     st->master.meq_duck[8] = 0x03u;
+    memset(st->master.send_raw, 0, sizeof(st->master.send_raw));
+    st->master.send_raw[0] = (uint8_t)(0x80u |
+                                       (m->send.dst & 0x07u) |
+                                       ((m->send.src & 0x07u) << 3) |
+                                       ((m->send.tap & 0x01u) << 6));
+    st->master.send_raw[1] = m->send.level;
 }
 
 void s1_store_capture_all(s1_store_t *st, const s1_mixer_t *m, const s1_sched_t *sched) {
@@ -852,7 +871,7 @@ static uint32_t s1_store_live_sig(const s1_store_t *st, const s1_mixer_t *m, con
         for (uint8_t k = 0; k < S1_FX_PARAMS; k++) fp[k] = m->master_fx[f].p[k];
         crc = s1_store_crc32_cont(crc, fp, sizeof(fp));
     }
-    uint8_t meq_d[8] = {
+    uint8_t meq_d[12] = {
         (uint8_t)m->master_eq.low_db,
         (uint8_t)m->master_eq.mid_db,
         (uint8_t)m->master_eq.hi_db,
@@ -860,7 +879,11 @@ static uint32_t s1_store_live_sig(const s1_store_t *st, const s1_mixer_t *m, con
         m->duck.src,
         m->duck.depth,
         m->duck.thresh,
-        m->duck.rel
+        m->duck.rel,
+        m->send.dst,
+        m->send.src,
+        m->send.tap,
+        m->send.level
     };
     crc = s1_store_crc32_cont(crc, meq_d, sizeof(meq_d));
     for (uint8_t ch = 0; ch < S1_MAX_CH; ch++) {
