@@ -14,13 +14,22 @@ together and plays the result out of the unit's **3.5 mm headphone/line jack**.
 
 > [!NOTE]
 > **Status:** 4-channel simultaneous UAC1 capture (`BULK-EMU`, 0 errors) is
-> verified live on both **FM-1** and **SMK-37 Elite**, with flash persistence,
-> 3-band EQ, Talkover Ducker, Quick Mix scenes, Browser-Based "Sister" (BBS),
-> and the 4-port USB-MIDI Controller all live — see [Testing](docs/TESTING.md).
+> verified live on both **FM-1** and **SMK-37 Elite**, and full-duplex
+> **USB Audio Send (`UAC1 ISO OUT`)** (4-in + 1-out `22.05 kHz` mono `1000 pkt/s`
+> `E:0 U:0` + 2-MIDI) is verified live on **SMK-37 Elite + HUM-1**, with flash
+> persistence, 3-band EQ, Talkover Ducker, Quick Mix scenes, Browser-Based
+> "Sister" (BBS), and the 4-port USB-MIDI Controller all live — see
+> [Testing](docs/TESTING.md).
 
 ## What you can do with it
 
 - **Mix up to 4 USB audio sources** and hear them on speakers or headphones.
+- **Route audio back over USB (`USB Audio Send`, `MST EDIT 3/3 SEND`):** Send
+  `CH1–CH4` or `Master` (`PRE` / `POST`, compact mono `22.05 / 16 / 32 kHz` or
+  stereo `44.1 / 48 kHz` UAC1 ISO OUT) digitally over the USB hub to a
+  companion receiver (e.g. HUM-1 on another FM-1/SMK-37) or a USB DAC/FX box —
+  with automatic **Self-Loop Guard** and **Master Mix-Minus**. Firmware authors
+  can follow [docs/USB_AUDIO_SEND_SPEC.md](docs/USB_AUDIO_SEND_SPEC.md).
 - **Shape every input separately** — volume, left/right position, input strip
   (pre-gain, stereo/L/R routing, phase, low-cut), 3-band EQ, Sidechain / Ducker
   (`CH1–CH4`, `LP` kick low-pass, `PR` pre-fader ghost key),

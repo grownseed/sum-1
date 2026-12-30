@@ -203,10 +203,15 @@ In the audio ISR (`s1_mixer_render()`), a single Send bus taps `CH1–CH4` or
 `Master` (`PRE`/`POST`, with XIP-placed `S1_FAR` helpers to protect the
 `24 KiB` `.ram_text` budget), applies a `44.1 kHz → tx_rate` drift-servo
 resampler into a `1024`-frame lock-free SPSC TX ring, and feeds `TIMER5` via
-`s1_mixer_pop_send_pcm()` using exact 1 ms Bresenham packet sizing after each
-`EP4 RX` sweep. When `DST` shares an input channel on the same hub port:
-`SRC == DST` engages the **self-loop guard** (silent TX), and `SRC == MST`
-engages automatic **Master mix-minus** (subtracting that port's own input).
+`s1_mixer_pop_send_pcm()` using exact 1 ms Bresenham packet sizing. Because
+the WL82 MUSB host SIE holds Isochronous TX (`TxPktRdy | FIFONotEmpty`, `0x03`)
+until the **next 1 ms SOF boundary**, `s1h_audio_tx_isr_service()` pre-arms
+each packet after the `EP4 RX` sweep / MIDI TX / hub EP0 gap and holds
+`S_FADDR` undisturbed across SOF (flushing only on hardware error `0xA4`,
+`> 350 µs` past target SOF, or `2.0 ms`). When `DST` shares an input channel
+on the same hub port: `SRC == DST` engages the **self-loop guard** (silent
+TX), and `SRC == MST` engages automatic **Master mix-minus** (subtracting that
+port's own input).
 
 Settings persist inside `s1_store_blob_t.reserved1[88..95]` (backwards
 compatible with v3 flash blobs). Wire control uses `S1_PG_SEND = 9` and
@@ -300,9 +305,12 @@ framebuffer, gradient meters). Fully portable and covered by host tests.
   bus (preventing accidental live wipes); `SEL` toggles channel solo on tap and clears
   all solos on a `550 ms` hold from any channel scope (or immediately in Master scope); outside Vocoder/GLO, `OCT−` toggles bus FX bypass (tap latch, `>= 350 ms` hold for momentary A-B peek) and `OCT+` triggers smooth Master Fade-Out/In.
 - **Direct 3-Band EQ (`S1_KMODE_EQ`)** is toggled from Home via **Black key 11 (`F♯5`)** on FM-1 (LED mirrors FX states; `HOLD` in `LFO`/`SEQ SCL`) or **`KNOB BANK`** on SMK-37 (re-tap exits to `MIX LEVELS`, long-press `550 ms` resets the active bus EQ flat, bus-hopping via `CH1–CH4` stays in EQ mode). Encoded in `METERS` as `km = 3` with `vcode = 0`.
-- **EDIT** opens 2-page setup: on Master, `1/2 KEY` (Song Root/Scale + Limiter/Mono) and `2/2 DUCK` (Sidechain / Ducker `SRC`/`DEP`/`THR`/`REL`);
-  on a channel, `1/2 KEY` (`GLB`/`CH` link, Root, Scale, Range) and `2/2 IN`
-  (`PRE` gain, `IN` routing, `PHS` polarity, `LC` low-cut). Long-press resets the active page.
+- **EDIT** opens multi-page setup: on Master (3 pages), `1/3 KEY` (Song
+  Root/Scale + Limiter/Mono), `2/3 DUCK` (Sidechain / Ducker
+  `SRC`/`DEP`/`THR`/`REL`), and `3/3 SEND` (USB Audio Send
+  `DST`/`SRC`/`TAP`/`LVL`); on a channel (2 pages), `1/2 KEY` (`GLB`/`CH` link,
+  Root, Scale, Range) and `2/2 IN` (`PRE` gain, `IN` routing, `PHS` polarity,
+  `LC` low-cut). Long-press resets the active page.
 - **Home screen** (`x = 2, w = 236` high-contrast stage layout): top bar (brand, scope pill, BPM + beat blink, USB/Wi-Fi/BLE/battery icons with USB charging bolt, active-channel count `n/4`), `MST` + 4 channel strips with rate-colored mono `○` / interlocking stereo `oo` ring icons (`48 kHz` cyan, `44.1 kHz` green, `≤ 32 kHz` amber), aligned inline gradient L/R meters (peak-hold tick + clip badge), a 16-slot warm-thermal FX tag row per active bus (pale yellow → gold → orange → coral-red by `p[0]`; muted amber on `BYP`; omitted on unplugged slots), and an expanded `2×2` `scale = 2` parameter card panel (`MIX LEVELS` muted red tint, EQ boost mint / cut cyan, dry FX `K2–K4` dimming, live dry chromatic tuner bar on `TN`). Holding `HOME` (`PATCH` on SMK-37) peeks USB `iProduct` names (`s1_ch_cfg_t.name[16]`) across `CH1–CH4` without resetting scope. All 4 screens display centered `scale = 2` HUD banners (`1.5 s`, auto-falling back to `scale = 1` over 18 chars).
 - **GLO screen** (1st press of `GLO`: role, poll mode, rescan, Wi-Fi mode, BLE MIDI,
   DAC out, MIDI clock; 4-bar STA RSSI meter; header shows `SUM-1 v<version>`) and **USB Tech screen**

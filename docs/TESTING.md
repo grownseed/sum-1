@@ -234,6 +234,30 @@ Live BBS REC deck (4 tracks: 3 ST + 1 MO, 617.4 KB/s):
   Drops: 0 — clean audio output with zero crackle across all stems.
 ```
 
+### 2026-12-29 — Full-duplex USB Audio Send (`UAC1 ISO OUT`) pass on SMK-37 Elite + HUM-1 (`v0.14.1`)
+
+Verified live on **SMK-37 Elite (`SMK-37 Elite_8915`)** with 4 simultaneous UAC1 inputs, 2 USB-MIDI TX devices, and active UAC1 ISO OUT streaming (`DST = P2`, `SRC = CH3`, `TAP = PRE`) to a second FM-1 running **HUM-1** while connected to Wi-Fi STA (`192.168.86.155`, `RSSI -27 dBm`):
+
+```text
+POLL: BULK-EMU   HUB: 4P   CH: 4   STATUS: STREAMING (4 PROBED, 0 SKIPPED)
+BUS LOAD: 47%   TXN/S: 3999   ISR: 44..55 us (ovr=0)   WIFI RSSI: -27 dBm
+  CH | P | A | Format      | Deliv% | PKT/S | ERR/S | NR/DE/ST/TO       | Peak L/R
+  ---+---+---+-------------+--------+-------+-------+-------------------+----------
+  1  | 1 | 2 | 44.1K 2x16  |    99% |   999 |     0 | 0/0/0/0           |     0/0
+  2  | 2 | 3 | 44.1K 2x16  |   100% |  1000 |     0 | 0/0/0/0           |     0/0
+  3  | 3 | 4 | 44.1K 2x16  |   100% |  1000 |     0 | 0/0/0/0           |  9022/9022
+  4  | 4 | 5 | 16.0K 1x16  |   100% |  1000 |     0 | 0/0/0/0           |  2273/2273
+
+USB Audio Send (USB TECH + Wi-Fi log):
+  CH1 P1: M-VAVE FM-1 (44.1K 2x16, MIDI TX OK A2 EP1)
+  CH2 P2+O: HUM-1 FM-1 (44.1K 2x16, MIDI TX OK A3 EP1, UAC OUT EP4 22050Hz 1x16 mps=48)
+  CH3 P3+O: Yeti Stereo Mic (44.1K 2x16, UAC OUT EP1 44100Hz 2x16 mps=200)
+  CH4 P4: USB Audio (16.0K 1x16)
+  TX P2 22.0K 1x16 1000/S E:0 U:0   (HEP3, TX OK P2 A3 EP4 pkts=117 csr=03)
+```
+
+Notes: An initial run quarantined both `P2` and `P3` (`csr=03 errs=100`) because the WL82 MUSB host SIE holds ISO TX (`TxPktRdy | FIFONotEmpty`) until the **next 1 ms SOF boundary** — aborting mid-frame at `880 µs` flushed packets before SOF could clock them out. Pre-arming ISO OUT after the post-sweep idle gap and holding `S_FADDR` undisturbed across SOF resolved it completely (`1000 pkt/s`, `E:0 U:0`, `ISR 44..55 us`, `ovr=0`).
+
 ## 8. Results log template
 
 Copy per test run and fill it in.

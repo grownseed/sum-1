@@ -3,7 +3,7 @@
 This guide defines how to make **any** USB audio firmware (such as **HUM-1**, a second M-VAVE FM-1 / SMK-37, an STM32/ESP32/RP2040 pedal, or a custom synth) receive digital audio directly from **SUM-1's USB Audio Send** bus over a USB hub.
 
 > [!NOTE]
-> **Implementation status:** SUM-1's host descriptor parser, drift-servo mixer TX ring, Bresenham packetizer, flash persistence, UI/BBS controls, and WL82 firmware builds are verified by host unit tests (`make test`) and cross-compiles. Live WL82 ISO OUT hardware bench validation against companion firmware (HUM-1) is the upcoming hardware milestone — the device-side handler skeleton in Section 5 is an un-flashed reference template.
+> **Implementation status:** Verified **live on hardware** with **SMK-37 Elite (SUM-1 v0.14.1) + FM-1 (HUM-1)** running full-duplex `4× UAC1 IN` + `1× UAC1 OUT` (`22.05 kHz` mono 16-bit, `1000 pkt/s`, `E:0 U:0`) + `2× USB-MIDI OUT` (`ISR 44–55 µs, ovr=0`) — see [TESTING.md](TESTING.md). Host descriptor parsing, mixer TX ring, Bresenham packetizer, persistence, UI/BBS controls, and WL82 builds are also covered by `make test`. The generic device-side handler skeleton in Section 5.3 remains an un-flashed reference template.
 
 ---
 

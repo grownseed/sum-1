@@ -127,7 +127,10 @@
               <div class="info-content">
                 <p>Accepts <strong>USB Audio Class 1</strong> (full-speed 12 Mbps, 16- or 24-bit, mono or stereo,
                   8&ndash;48 kHz). Each input gets its own drift-locked resampler so mixed sample rates stay in sync;
-                  unplugging or plugging keeps remaining channels playing.</p>
+                  unplugging or plugging keeps remaining channels playing. Also supports full-duplex
+                  <strong>USB Audio Send</strong> (<code>UAC1 ISO OUT</code>, <code>MST EDIT 3/3 SEND</code>) to route
+                  any channel or <code>Master</code> (<code>PRE</code>/<code>POST</code>, with automatic mix-minus
+                  &amp; self-loop guard) back out to a companion FM-1/SMK-37 or USB DAC.</p>
               </div>
             </div>
             <p>Plug microphones, webcams, headsets, or other FM-1s into a regular USB hub and hear them all blended
@@ -1166,6 +1169,13 @@
                 <dd>44.1 kHz stereo via CS4344 3.5 mm headphone/line DAC</dd>
               </div>
               <div>
+                <dt>USB Audio Send</dt>
+                <dd>Full-duplex <code>UAC1 ISO OUT</code> (16-bit LE PCM, compact mono <code>22.05/16/32 kHz</code> or
+                  stereo <code>44.1/48 kHz</code>) from <code>CH1&ndash;CH4</code> or <code>MST</code>
+                  (<code>PRE</code>/<code>POST</code>) to hub ports <code>P1&ndash;P4</code>, with automatic Self-Loop
+                  Guard &amp; Master Mix-Minus (<code>MST EDIT 3/3 SEND</code> or BBS)</dd>
+              </div>
+              <div>
                 <dt>Hot-plug</dt>
                 <dd>Plug or unplug devices live without stopping remaining inputs (~0.1 s one-time pause on connect;
                   seamless disconnect)</dd>
@@ -1200,7 +1210,8 @@
                 <dd>Trim, balance, soft-limiter (<code>0&ndash;100%</code>), stereo/mono fold, smooth fade-out/in
                   (<code>OCT+</code>), Sidechain / Ducker (<code>CH1&ndash;CH4</code>, <code>1&ndash;4 LP</code> kick low-pass,
                   <code>1&ndash;4 PR</code> pre-fader ghost key, <code>0</code> to
-                  <code>&minus;24 dB</code>, <code>50 ms&ndash;1.5 s</code> release)
+                  <code>&minus;24 dB</code>, <code>50 ms&ndash;1.5 s</code> release), and USB Audio Send
+                  (<code>P1&ndash;P4</code>, <code>PRE</code>/<code>POST</code>, mix-minus)
                 </dd>
               </div>
             </dl>
