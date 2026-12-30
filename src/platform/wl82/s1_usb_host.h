@@ -1299,11 +1299,9 @@ static void s1h_midi_tx_next_target(uint8_t start_idx, uint8_t rt_byte) {
     s1h.midi_tx_mode   = 0u;
 }
 
-/* Poll/advance safe USB-MIDI clock & channel-voice TX ONLY in idle bus gaps between audio sweeps */
-static bool s1h_midi_isr_service(void) {
-    /* 1. Generate continuous 24 PPQN MIDI Clock (0xF8) whenever MIDI CLK is ON,
-     *    so connected synths/loopers track BPM live even while transport is stopped.
-     *    At 20 kHz ISR rate: 20000 * bpm / 50000 = 24 * bpm / 60 Hz. */
+/* Advance continuous 24 PPQN MIDI Clock (0xF8) accumulator at 20 kHz ISR rate:
+ * 20000 * bpm / 50000 = 24 * bpm / 60 Hz. */
+static void s1h_midi_clk_tick(void) {
 #ifndef S1_CAP_TRS_MIDI_OUT
 #define S1_CAP_TRS_MIDI_OUT 0u
 #endif
@@ -1320,8 +1318,11 @@ static bool s1h_midi_isr_service(void) {
     } else {
         s1h.clk_acc = 0u;
     }
+}
 
-    /* 2. Complete an in-flight MIDI OUT transfer (per felucca-bsp usb_host.c) */
+/* Poll/advance safe USB-MIDI clock & channel-voice TX ONLY in idle bus gaps between audio sweeps */
+static bool s1h_midi_isr_service(void) {
+    /* 1. Complete an in-flight MIDI OUT transfer (per felucca-bsp usb_host.c) */
     if (s1h.midi_tx_pend) {
         s1h_midi_out_t *m = &s1h.midi_out[s1h.midi_tx_idx];
         sie_wr(S_INDEX, m->host_ep);
@@ -1416,8 +1417,8 @@ static bool s1h_midi_isr_service(void) {
         return true;
     }
 
-    /* 3. Start/resume MIDI TX only when audio RX & hub EP0 are idle, within frame budget, and not pausing */
-    if (!s1h.pause_req && !s1h.pending && s1h.hp_stage == 0u && s1h_aux_can_start()) {
+    /* 2. Start/resume MIDI TX only when audio RX, audio TX & hub EP0 are idle, within frame budget, and not pausing */
+    if (!s1h.pause_req && !s1h.pending && !s1h.audio_tx_pend && s1h.hp_stage == 0u && s1h_aux_can_start()) {
         if (s1h.midi_tx_resume) {
             s1h.midi_tx_resume = 0u;
             if (s1h.midi_clk_on && s1h.midi_out_n > 0u) {
@@ -1446,7 +1447,9 @@ static bool s1h_midi_isr_service(void) {
     return false;
 }
 
-/* Service 1 ms UAC1 ISO OUT audio send packet (after EP4 RX sweep, before MIDI TX / hub EP0) */
+/* Service 1 ms UAC1 ISO OUT audio send packet:
+ * Pre-arm after EP4 RX sweep / MIDI TX / hub EP0; MUSB host ISO TX holds TxPktRdy|FIFONotEmpty (0x03)
+ * until the NEXT 1 ms SOF boundary, so keep S_FADDR undisturbed until that SOF clocks it out. */
 static bool s1h_audio_tx_isr_service(void) {
     if (s1h.audio_tx_idx_p1 < 1u || s1h.audio_tx_idx_p1 > S1_MAX_CH) return false;
     s1h_audio_out_t *ao = &s1h.audio_out[s1h.audio_tx_idx_p1 - 1u];
@@ -1466,8 +1469,8 @@ static bool s1h_audio_tx_isr_service(void) {
             s1h.audio_tx_pend = 0u;
             return false;
         }
-        bool eof_abort = s1h_aux_must_abort();
-        if ((csr & 0xA4u) || eof_abort || ++s1h.audio_tx_ticks >= 20u) {
+        bool sof_passed = (s1h.last_sof_lo != s1h.audio_tx_sof);
+        if ((csr & 0xA4u) || (sof_passed && s1h_frame_us() >= 350u) || ++s1h.audio_tx_ticks >= 40u) {
             sie_wr(S_TXCSR1, 0x08u); /* FlushFIFO */
             sie_wr(S_TXCSR1, 0u);
             ao->errs++;
@@ -1482,16 +1485,13 @@ static bool s1h_audio_tx_isr_service(void) {
         return true;
     }
 
-    if (s1h.pause_req || s1h.pending || s1h.midi_tx_pend || s1h.hp_stage != 0u) return false;
-    uint8_t cur_sof = (s1h_sched.mode == S1_POLL_BULK_EMU && s1h_sched.n > 0u)
-                          ? s1h.last_sof_lo : (uint8_t)sie_rd(S_FRAME1);
-    if (cur_sof == s1h.audio_tx_sof) return false;
+    if (s1h.pause_req || s1h.pending || s1h.midi_tx_pend ||
+        s1h.hp_stage == 1u || s1h.hp_stage == 3u || s1h.hp_stage == 5u) return false;
+    if (s1h.audio_tx_sof == s1h.last_sof_lo) return false;
 
     if (s1h_sched.n > 0u && s1h_sched.mode == S1_POLL_BULK_EMU) {
         if (!s1h.sof_synced || s1h.sweep_rem != 0u) return false;
-        if ((uint8_t)sie_rd(S_FRAME1) != s1h.last_sof_lo) return false;
-        uint32_t est_tx_us = ((uint32_t)(ao->mps + 12u) * 9u) / 10u + 35u;
-        if (s1h_frame_us() + est_tx_us > S1H_FRAME_BUDGET_US) return false;
+        if (s1h_frame_us() > 900u) return false;
     }
 
     uint32_t nb = s1_mixer_pop_send_pcm(&g_s1_mixer, s1h_audio_tx, ao->mps);
@@ -1502,7 +1502,7 @@ static bool s1h_audio_tx_isr_service(void) {
     sie_wr(S1H_S_TXINTERVAL, ao->interval ? ao->interval : 1u);
     s1h_ep_send(ao->host_ep, s1h_audio_tx, nb);
     sie_wr(S_TXCSR1, 0x01u); /* TxPktRdy */
-    s1h.audio_tx_sof   = cur_sof;
+    s1h.audio_tx_sof   = s1h.last_sof_lo;
     s1h.audio_tx_pend  = 1u;
     s1h.audio_tx_ticks = 0u;
     return true;
@@ -1564,7 +1564,7 @@ static bool s1h_hub_poll_isr_service(void) {
         return true;
     }
 
-    if (!s1h.pause_req && !s1h.pending && !s1h.midi_tx_pend && !s1h.midi_tx_resume &&
+    if (!s1h.pause_req && !s1h.pending && !s1h.audio_tx_pend && !s1h.midi_tx_pend && !s1h.midi_tx_resume &&
         (s1h.hp_req || s1h.hp_stage == 2u || s1h.hp_stage == 4u) && s1h_aux_can_start()) {
         uint8_t cur_sof = (s1h_sched.mode == S1_POLL_BULK_EMU) ? s1h.last_sof_lo : (uint8_t)sie_rd(S_FRAME1);
         if (s1h.hp_last_sof == cur_sof) return false;
@@ -1639,120 +1639,134 @@ static void s1h_isr_poll(void) {
     }
     s1h.line_idle = 0u;
 
-    /* Service in-flight audio TX / MIDI TX / hub EP0 stage or advance BPM clock accumulator */
-    if (s1h.audio_tx_pend && s1h_audio_tx_isr_service()) return;
-    if (s1h_midi_isr_service()) return;
-    if (s1h_hub_poll_isr_service()) return;
-    if (s1h_sched.n == 0u) {
-        (void)s1h_audio_tx_isr_service();
-        return;
-    }
+    /* Advance BPM clock accumulator every 50 us tick even while ISO OUT awaits SOF */
+    s1h_midi_clk_tick();
 
-    /* In BULK-EMU mode, start a fresh round-robin sweep of all occupied slots on each 1 ms SOF */
-    if (s1h_sched.mode == S1_POLL_BULK_EMU && !s1h.pending && s1h.sweep_rem == 0u) {
-        uint8_t fno = (uint8_t)sie_rd(S_FRAME1);
-        if (fno != s1h.last_sof_lo) {
-            s1h.last_sof_lo     = fno;
+    /* Track 1 ms SOF edges first so sof_t0 is stamped accurately at t = 0 us even while ISO OUT clocks out */
+    {
+        uint8_t cur_fno = (uint8_t)sie_rd(S_FRAME1);
+        if (cur_fno != s1h.last_sof_lo) {
+            s1h.last_sof_lo     = cur_fno;
             s1h.sof_t0          = fm1_ticks();
             s1h.sof_synced      = 1u;
             s1h.sof_stall_ticks = 0u;
-            s1h_sched.cur       = s1_sched_first(&s1h_sched);
-            s1h.sweep_rem       = s1h_sched.n;
-        } else {
-            if (s1h_frame_us() >= S1H_SOF_STALL_US) { /* ~25 ms with frozen S_FRAME1 -> babble/session drop */
-                s1h.run   = 0u;
-                s1h.fault = 2u;
-                RING_PUBLISH();
+            if (s1h_sched.mode == S1_POLL_BULK_EMU && s1h_sched.n > 0u && !s1h.pause_req && !s1h.pending) {
+                s1h_sched.cur = s1_sched_first(&s1h_sched);
+                s1h.sweep_rem = s1h_sched.n;
             }
+        } else if (s1h_sched.mode == S1_POLL_BULK_EMU && s1h_sched.n > 0u &&
+                   !s1h.pending && s1h.sweep_rem == 0u && s1h.sof_synced &&
+                   s1h_frame_us() >= S1H_SOF_STALL_US) {
+            /* ~25 ms with frozen S_FRAME1 -> babble/session drop */
+            s1h.run   = 0u;
+            s1h.fault = 2u;
+            RING_PUBLISH();
             return;
         }
     }
 
-    /* Up to 4 completions per tick so multi-channel sweeps finish within one 1 ms frame */
-    for (uint32_t guard = 0; guard < 4u; guard++) {
-        if (!s1h.pending) {
-            if (s1h_sched.mode == S1_POLL_BULK_EMU && s1h.sweep_rem == 0u) {
-                (void)s1h_audio_tx_isr_service();
+    /* Hold S_FADDR undisturbed while a pre-armed ISO OUT packet clocks out across SOF */
+    if (s1h.audio_tx_pend) {
+        if (s1h_audio_tx_isr_service()) return;
+        if (s1h.pause_req) return;
+    }
+
+    /* Service in-flight MIDI TX or hub EP0 stage */
+    if (s1h.midi_tx_pend && s1h_midi_isr_service()) return;
+    if ((s1h.hp_stage == 1u || s1h.hp_stage == 3u || s1h.hp_stage == 5u) && s1h_hub_poll_isr_service()) return;
+
+    /* Run round-robin EP4 RX sweep when channels need polling */
+    if (s1h_sched.n > 0u && (s1h.pending || s1h_sched.mode != S1_POLL_BULK_EMU || s1h.sweep_rem > 0u)) {
+        /* Up to 4 completions per tick so multi-channel sweeps finish within one 1 ms frame */
+        for (uint32_t guard = 0; guard < 4u; guard++) {
+            if (!s1h.pending) {
+                if (s1h_sched.mode == S1_POLL_BULK_EMU && s1h.sweep_rem == 0u) break;
+                s1h_issue(s1h_sched.cur);
                 return;
             }
-            s1h_issue(s1h_sched.cur);
-            return;
-        }
-        uint8_t idx = s1h.pend_idx;
-        sie_wr(S_INDEX, 4u);
-        uint32_t csr = sie_rd(S_RXCSR1);
-        if (csr & 0x01u) {                                       /* RxPktRdy */
-            uint32_t n = sie_rd(S_RXCOUNT1) | (sie_rd(S_RXCOUNT2) << 8);
-            if (n > S1H_RX_CAP) n = S1H_RX_CAP;
-            fm1_usb_rx_sync();
-            s1_on_packet(&s1h_sched, idx, s1h_rx, n, fm1_ms);
-            if (n > 0u) {
-                const s1_ch_cfg_t *mc = &s1h_sched.cfg[idx];
-                s1_mixer_push_pcm(&g_s1_mixer, idx, s1h_rx, n, mc->channels, mc->subframe);
-            }
-            sie_wr(S_RXCSR1, 0x10u);                             /* FlushFIFO */
-            if (s1h.tr_n < 8u) {
-                uint8_t c_fl = (uint8_t)sie_rd(S_RXCSR1);
-                sie_wr(S_RXCSR1, 0x00u);                         /* explicit clear RxPktRdy */
-                uint8_t c_z  = (uint8_t)sie_rd(S_RXCSR1);
-                s1h_finish_and_next();
-                sie_wr(S_INDEX, 4u);
-                uint8_t c_rq = (uint8_t)sie_rd(S_RXCSR1);
-                uint8_t ti = s1h.tr_n++;
-                s1h.tr[ti].us      = fm1_ticks() / FM1_TICKS_PER_US;
-                s1h.tr[ti].cnt     = (uint16_t)n;
-                s1h.tr[ti].csr_in  = (uint8_t)csr;
-                s1h.tr[ti].csr_fl  = c_fl;
-                s1h.tr[ti].csr_z   = c_z;
-                s1h.tr[ti].csr_req = c_rq;
-                s1h.tr[ti].s0      = (n >= 2u) ? (uint16_t)((uint16_t)s1h_rx[0] | ((uint16_t)s1h_rx[1] << 8)) : 0u;
-            } else {
-                sie_wr(S_RXCSR1, 0x00u);                         /* explicit clear RxPktRdy */
-                s1h_finish_and_next();
-            }
-            continue;
-        }
-        if (csr & 0x40u) {                                       /* RxStall */
-            g_s1_diag.isr_last_csr_err = csr;
-            s1_on_error(&s1h_sched, idx, S1_ERR_STALL);
-            if (!s1h.hotplug_busy && s1h_sched.st[idx].consec_errs >= S1H_DEAD_ERR_THRESH) s1h.dead_ch_mask |= (uint8_t)(1u << idx);
-            sie_wr(S_RXCSR1, 0u);
-            s1h_finish_and_next();
-            continue;
-        }
-        if (csr & 0x0Cu) {                                       /* Error / DataError(ISO) / NAK timeout(bulk) */
-            g_s1_diag.isr_last_csr_err = csr;
-            s1_on_error(&s1h_sched, idx, (csr & 0x04u) ? S1_ERR_NORESP : S1_ERR_DATA);
-            if (!s1h.hotplug_busy && s1h_sched.st[idx].consec_errs >= S1H_DEAD_ERR_THRESH) s1h.dead_ch_mask |= (uint8_t)(1u << idx);
-            sie_wr(S_RXCSR1, 0x10u);
-            sie_wr(S_RXCSR1, 0u);
-            s1h_finish_and_next();
-            continue;
-        }
-        if (s1h_sched.mode == S1_POLL_BULK_EMU) {
-            bool eof_hit = (s1h_frame_us() >= S1H_FRAME_ABORT_US) || ((uint8_t)sie_rd(S_FRAME1) != s1h.last_sof_lo);
-            if (eof_hit || ++s1h.pend_ticks >= 16u) {
-                s1_on_error(&s1h_sched, idx, S1_ERR_TIMEOUT);
-                if (!s1h.hotplug_busy && s1h_sched.st[idx].consec_errs >= S1H_DEAD_ERR_THRESH) s1h.dead_ch_mask |= (uint8_t)(1u << idx);
-                sie_wr(S_RXCSR1, 0u);                            /* drop ReqPkt */
-                sie_wr(S_RXCSR1, 0x10u);
-                if (eof_hit) {
-                    s1h.pending   = 0u;
-                    s1h.sweep_rem = 0u;
-                    return;
+            uint8_t idx = s1h.pend_idx;
+            sie_wr(S_INDEX, 4u);
+            uint32_t csr = sie_rd(S_RXCSR1);
+            if (csr & 0x01u) {                                       /* RxPktRdy */
+                uint32_t n = sie_rd(S_RXCOUNT1) | (sie_rd(S_RXCOUNT2) << 8);
+                if (n > S1H_RX_CAP) n = S1H_RX_CAP;
+                fm1_usb_rx_sync();
+                s1_on_packet(&s1h_sched, idx, s1h_rx, n, fm1_ms);
+                if (n > 0u) {
+                    const s1_ch_cfg_t *mc = &s1h_sched.cfg[idx];
+                    s1_mixer_push_pcm(&g_s1_mixer, idx, s1h_rx, n, mc->channels, mc->subframe);
                 }
+                sie_wr(S_RXCSR1, 0x10u);                             /* FlushFIFO */
+                if (s1h.tr_n < 8u) {
+                    uint8_t c_fl = (uint8_t)sie_rd(S_RXCSR1);
+                    sie_wr(S_RXCSR1, 0x00u);                         /* explicit clear RxPktRdy */
+                    uint8_t c_z  = (uint8_t)sie_rd(S_RXCSR1);
+                    s1h_finish_and_next();
+                    sie_wr(S_INDEX, 4u);
+                    uint8_t c_rq = (uint8_t)sie_rd(S_RXCSR1);
+                    uint8_t ti = s1h.tr_n++;
+                    s1h.tr[ti].us      = fm1_ticks() / FM1_TICKS_PER_US;
+                    s1h.tr[ti].cnt     = (uint16_t)n;
+                    s1h.tr[ti].csr_in  = (uint8_t)csr;
+                    s1h.tr[ti].csr_fl  = c_fl;
+                    s1h.tr[ti].csr_z   = c_z;
+                    s1h.tr[ti].csr_req = c_rq;
+                    s1h.tr[ti].s0      = (n >= 2u) ? (uint16_t)((uint16_t)s1h_rx[0] | ((uint16_t)s1h_rx[1] << 8)) : 0u;
+                } else {
+                    sie_wr(S_RXCSR1, 0x00u);                         /* explicit clear RxPktRdy */
+                    s1h_finish_and_next();
+                }
+                continue;
+            }
+            if (csr & 0x40u) {                                       /* RxStall */
+                g_s1_diag.isr_last_csr_err = csr;
+                s1_on_error(&s1h_sched, idx, S1_ERR_STALL);
+                if (!s1h.hotplug_busy && s1h_sched.st[idx].consec_errs >= S1H_DEAD_ERR_THRESH) s1h.dead_ch_mask |= (uint8_t)(1u << idx);
+                sie_wr(S_RXCSR1, 0u);
                 s1h_finish_and_next();
                 continue;
             }
-        } else if (++s1h.pend_ticks >= S1H_TXN_TIMEOUT_TK) {
-            s1_on_error(&s1h_sched, idx, S1_ERR_TIMEOUT);
-            if (!s1h.hotplug_busy && s1h_sched.st[idx].consec_errs >= S1H_DEAD_ERR_THRESH) s1h.dead_ch_mask |= (uint8_t)(1u << idx);
-            sie_wr(S_RXCSR1, 0u);                                /* drop ReqPkt */
-            sie_wr(S_RXCSR1, 0x10u);
-            s1h_finish_and_next();
-            continue;
+            if (csr & 0x0Cu) {                                       /* Error / DataError(ISO) / NAK timeout(bulk) */
+                g_s1_diag.isr_last_csr_err = csr;
+                s1_on_error(&s1h_sched, idx, (csr & 0x04u) ? S1_ERR_NORESP : S1_ERR_DATA);
+                if (!s1h.hotplug_busy && s1h_sched.st[idx].consec_errs >= S1H_DEAD_ERR_THRESH) s1h.dead_ch_mask |= (uint8_t)(1u << idx);
+                sie_wr(S_RXCSR1, 0x10u);
+                sie_wr(S_RXCSR1, 0u);
+                s1h_finish_and_next();
+                continue;
+            }
+            if (s1h_sched.mode == S1_POLL_BULK_EMU) {
+                bool eof_hit = (s1h_frame_us() >= S1H_FRAME_ABORT_US) || ((uint8_t)sie_rd(S_FRAME1) != s1h.last_sof_lo);
+                if (eof_hit || ++s1h.pend_ticks >= 16u) {
+                    s1_on_error(&s1h_sched, idx, S1_ERR_TIMEOUT);
+                    if (!s1h.hotplug_busy && s1h_sched.st[idx].consec_errs >= S1H_DEAD_ERR_THRESH) s1h.dead_ch_mask |= (uint8_t)(1u << idx);
+                    sie_wr(S_RXCSR1, 0u);                            /* drop ReqPkt */
+                    sie_wr(S_RXCSR1, 0x10u);
+                    if (eof_hit) {
+                        s1h.pending   = 0u;
+                        s1h.sweep_rem = 0u;
+                        return;
+                    }
+                    s1h_finish_and_next();
+                    continue;
+                }
+            } else if (++s1h.pend_ticks >= S1H_TXN_TIMEOUT_TK) {
+                s1_on_error(&s1h_sched, idx, S1_ERR_TIMEOUT);
+                if (!s1h.hotplug_busy && s1h_sched.st[idx].consec_errs >= S1H_DEAD_ERR_THRESH) s1h.dead_ch_mask |= (uint8_t)(1u << idx);
+                sie_wr(S_RXCSR1, 0u);                                /* drop ReqPkt */
+                sie_wr(S_RXCSR1, 0x10u);
+                s1h_finish_and_next();
+                continue;
+            }
+            return;                                                  /* still in flight */
         }
-        return;                                                  /* still in flight */
+    }
+
+    /* Post-sweep idle gap: service MIDI TX and Hub EP0 first, then pre-arm ISO OUT for next SOF */
+    if (!s1h.pending && (s1h_sched.mode != S1_POLL_BULK_EMU || s1h.sweep_rem == 0u)) {
+        if (s1h_midi_isr_service()) return;
+        if (s1h_hub_poll_isr_service()) return;
+        (void)s1h_audio_tx_isr_service();
     }
 }
 
